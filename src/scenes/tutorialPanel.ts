@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { advance, currentStep, newTutorial, skipAll, stepCounter, stepText, tutButtons, type TutEvent, type TutorialMode, type TutProgress } from '../data/bossTutorial';
+import { advance, currentStep, enterStage, newTutorial, skipAll, stageCounter, stepCounter, stepText, tutButtons, type TutEvent, type TutorialMode, type TutProgress, type TutStage } from '../data/bossTutorial';
 import { GAME_VIEW, H } from '../ui/layout';
 import { drawBox, FONT, HEX } from '../ui/theme';
 import { hudFont } from '../ui/uiScale';
@@ -7,7 +7,7 @@ import { sfx } from '../ui/audio';
 
 /**
  * Cartel del tutorial de práctica (bossTutorial.ts), abajo de la sala como los consejos. Avanza con la acción que pide
- * cada paso o con «Continuar» (T, R3 del mando, clic o toque) y se salta con «Saltar» (N, L3, clic o toque).
+ * cada paso (también entrar en la sala siguiente o limpiar la sala) o con «Continuar» (T, R3 del mando, clic o toque) y se salta con «Saltar» (N, L3, clic o toque).
  * Teclado, ratón, mando y táctil funcionan cada uno por separado.
  */
 export class TutorialPanel {
@@ -32,6 +32,13 @@ export class TutorialPanel {
   event(ev: TutEvent) {
     if (!advance(this.progress, ev)) return;
     sfx(ev === 'continue' ? 'select' : 'levelup');
+    this.draw();
+  }
+
+  /** El jugador entra en la sala de la etapa `stage`: la guía pasa a los pasos de esa sala si iba por una anterior. */
+  enterStage(stage: TutStage) {
+    if (!enterStage(this.progress, stage)) return;
+    sfx('levelup');
     this.draw();
   }
 
@@ -69,7 +76,7 @@ export class TutorialPanel {
     const x = GAME_VIEW.x;
     const pad = 16;
     const btnW = 190;
-    const title = s.add.text(x + pad, 0, `Tutorial · ${step.title} · ${stepCounter(this.progress)}`, {
+    const title = s.add.text(x + pad, 0, `${stageCounter(this.progress)} · ${step.title} · ${stepCounter(this.progress)}`, {
       fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: '#b8860b',
     }).setOrigin(0, 0);
     const body = s.add.text(x + pad, 0, stepText(step, touch), {

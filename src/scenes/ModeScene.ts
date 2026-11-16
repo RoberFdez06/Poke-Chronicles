@@ -117,7 +117,7 @@ export class ModeScene extends Phaser.Scene {
       c.on('pointerdown', () => this.resume());
     }
 
-    // Tutorial de práctica del modo elegido (bossTutorial.ts): Arceus, jugador potenciado y nada se guarda
+    // Tutorial de práctica del modo elegido (bossTutorial.ts): sala de entrenamiento, dos combates, Arceus y nada se guarda
     this.tutBtn = this.add
       .text(480, 79, '', { fontFamily: UI.FONT, fontSize: '14px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#2b3a67' })
       .setOrigin(0.5).setPadding(10, 3).setDepth(5).setInteractive({ useHandCursor: true });
@@ -244,7 +244,7 @@ export class ModeScene extends Phaser.Scene {
     this.leaving = true;
     this.scene.launch('ItemChoice', {
       title: 'PRIMERA VEZ',
-      text: 'Hay un tutorial de práctica contra Arceus: vas muy potenciado y te explica jefes, fases, parry, esquiva y transformaciones. No guarda nada.',
+      text: 'Hay un tutorial de práctica: una sala sin enemigos para probar los controles, dos combates contra enemigos normales (parry y esquiva) y, al final, un jefe. No puedes caer y no guarda nada.',
       options: ['Jugar el tutorial (recomendado)', 'Jugar ya'],
       cancel: 'Volver',
       onChoice: (k: number) => {

@@ -244,7 +244,7 @@ import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } fr
 import { locomotionOf } from '../data/locomotion';
 import { CX, CY, DCX, DCY, GAME_VIEW, GAME_ZOOM, H, HUD, LW, OFF, W } from '../ui/layout';
 import { HUD_LEFT_SEGS, HUD_RIGHT_SEGS, hudPanelSlices, hudSlices, hudToScreen, screenToHud, type HudSeg } from '../data/wideLayout';
-import { bossHpFloor, enterSandbox, hasTutorial, leaveSandbox, refillHp, shortCooldown, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialStats, type TutorialMode } from '../data/bossTutorial';
+import { bossHpFloor, currentStep, enterSandbox, hasTutorial, leaveSandbox, needsMoreFoes, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialFloor, tutorialStats, type TutorialMode } from '../data/bossTutorial';
 import { TutorialPanel } from './tutorialPanel';
 import { counterRowLayout, hudLayout, itemGrid, nameFontSize, HUD_BADGE_MAX_W, HUD_ITEM_R, HUD_PROGRESS_FONT } from '../data/hudLayout';
 import {
@@ -494,7 +494,7 @@ export interface GameData {
   seeded?: SeedRun | null;
   /** T72: piso de la Torre desde el que se empieza (punto de control elegido en ModeScene). */
   towerStart?: number;
-  /** Tutorial de práctica de ese modo (bossTutorial.ts): Arceus, jugador potenciado y nada se guarda. */
+  /** Tutorial de práctica de ese modo (bossTutorial.ts): cuatro salas (entrenamiento, dos combates y Arceus) y nada se guarda. */
   tutorial?: TutorialMode;
 }
 
@@ -1033,6 +1033,10 @@ export class GameScene extends Phaser.Scene {
   private tutMode: TutorialMode | null = null;
   private tutPanel?: TutorialPanel;
   private tutEnding = false;
+  /** Tutorial: ya se ha entrado en la sala del jefe (solo ahí va potenciado el daño, ver tutorialStats). */
+  private tutBoss = false;
+  /** Tutorial: hasta cuándo se espera al grupo de enemigos de repuesto que ya está pedido (sala del parry). */
+  private tutRefillUntil = 0;
   private adminUi = { floor: 1, boss: 150, biome: 0, form: 0, mode: 0, syn: 0, ptype: 1 };
   private adminKey?: Phaser.Input.Keyboard.Key;
   private adminPadPrev = false;
@@ -1121,9 +1125,12 @@ export class GameScene extends Phaser.Scene {
     if (!data?.carry || this.resume) this.shinyChain = newShinyChain();
     this.diff = this.resume ? this.resume.difficulty : (data?.difficulty ?? 'normal');
     this.towerStart = !this.resume && !data?.carry && this.mode === 'tower' ? Math.max(1, Math.floor(data?.towerStart ?? 1)) : 1;
-    // Tutorial: una arena con Arceus (versión normal) y el guardado en una copia en memoria que se tira al salir
+    // Tutorial: un piso de cuatro salas (entrenamiento, dos combates de práctica y Arceus en su versión normal) y el
+    // guardado en una copia en memoria que se tira al salir. Usa las reglas del Rush (sin eventos, clima ni minijefes)
     this.tutMode = !this.resume && !data?.carry && hasTutorial(data?.tutorial) ? data.tutorial : null;
     this.tutEnding = false;
+    this.tutBoss = false;
+    this.tutRefillUntil = 0;
     this.tutPanel = undefined;
     if (this.tutMode) {
       enterSandbox();
@@ -1452,7 +1459,8 @@ export class GameScene extends Phaser.Scene {
       this.floor = towerFloor(this.towerSpec, this.floorSeed);
       // Cofre del piso (en la última casilla, lejos de donde apareces); en la Torre se abre sin llave
       if (towerHasChest(this.floorNum, this.towerSeed)) this.floor = { ...this.floor, chestRooms: [this.floor.rooms.length - 1] };
-    } else if (this.mode === 'waves') this.floor = arenaFloor(this.floorSeed, 'combat');
+    } else if (this.tutMode) this.floor = tutorialFloor(this.floorSeed);
+    else if (this.mode === 'waves') this.floor = arenaFloor(this.floorSeed, 'combat');
     else if (this.mode === 'bossrush' || isFinalFloor(this.mode, this.floorNum)) this.floor = arenaFloor(this.floorSeed, 'boss');
     else {
       this.layout = r?.layout ?? FLOOR_LAYOUT;
@@ -1852,7 +1860,7 @@ export class GameScene extends Phaser.Scene {
     // Inicial oscuro: más vida, daño, velocidad y cadencia (darkMon.ts)
     const out = this.dark ? darkPlayerStats(stats) : stats;
     // Modo admin: modo dios
-    return isGodMode() ? godStats(out) : this.tutMode ? tutorialStats(out) : out;
+    return isGodMode() ? godStats(out) : this.tutMode ? tutorialStats(out, this.tutBoss) : out;
   }
 
   /** Multiplicador de daño de Ataque X mientras dura. */
@@ -3597,7 +3605,8 @@ export class GameScene extends Phaser.Scene {
     void this.loadAbility(this.formId);
     if (usingOfflineData()) this.notifyOffline();
     // En Oleadas el cartel de la ronda lo pone startWave
-    if (this.mode !== 'waves') {
+    if (this.tutMode) this.notify('Tutorial de práctica\nSala de entrenamiento: aquí no hay enemigos', { kind: 'info', icon: 'star' });
+    else if (this.mode !== 'waves') {
       const where = progressText(this.mode, this.floorNum);
       const head = r ? 'Partida cargada' : this.runLabel();
       this.notify(`${head}
@@ -5718,10 +5727,15 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     this.notify(`¡Semilla de ${GARDEN_BERRIES[berry].name}!\nPlántala en el huerto`, { kind: 'reward', icon: 'heart' });
   }
 
-  /** Tutorial de práctica: Mega Piedra, medidor lleno, vida llena y el cartel de la guía. */
+  /** Tutorial de práctica: Mega Piedra, objeto activo cargado, medidor lleno, vida llena y el cartel de la guía. */
   private tutStart() {
     if (!this.tutMode || this.ended) return;
     if (!this.passives.includes(MEGA_STONE_ID)) this.passives.push(MEGA_STONE_ID);
+    const act = activeById(TUTORIAL_ACTIVE);
+    if (act && !this.active) {
+      this.active = { id: act.id, charge: act.charge };
+      if (this.activeHud) this.activeHud.shown = '';
+    }
     this.refreshInventory();
     if (this.megaHud) this.megaHud.shown = '';
     this.powerMeter.value = POWER_METER_MAX;
@@ -5750,8 +5764,25 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       if (this.powerMeterHud) this.powerMeterHud.shown = '';
     }
     this.hp = refillHp(this.hp, this.stats.maxHp);
+    // El objeto activo está cargado mientras su paso lo pide (en una partida se carga limpiando salas)
+    const act = this.active ? activeById(this.active.id) : undefined;
+    if (this.active && act && this.active.charge < act.charge && currentStep(p.progress)?.until === 'active') this.active.charge = act.charge;
     const v = (this.player.body as Body | null)?.velocity;
     if (v && v.lengthSq() > 900) p.event('move');
+  }
+
+  /**
+   * Tutorial: al entrar en una sala la guía pasa a los pasos de esa sala (bossTutorial.ts, enterStage). En la del jefe
+   * el jugador pasa a ir potenciado también en daño, cadencia y velocidad (antes solo en vida).
+   */
+  private tutEnterRoom(room: Room) {
+    if (!this.tutMode) return;
+    const stage = stageOfRoom(room);
+    if (stage === 'boss' && !this.tutBoss) {
+      this.tutBoss = true;
+      this.stats = this.calcStats();
+    }
+    this.tutPanel?.enterStage(stage);
   }
 
   /** Fin del tutorial (Arceus vencido, saltado o «caído»): vuelve a la pantalla de modos. */
@@ -6492,6 +6523,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       if (why) return this.notify(`${a.name}: ${why}`, { kind: 'warning', icon: 'pokeball' });
     }
     this.active.charge = 0;
+    this.tutPanel?.event('active');
     const now = this.time.now;
     sfx('heal');
     const all = this.enemies.getChildren() as Sprite[];
@@ -7045,6 +7077,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     for (const id of this.groupIds(room)) this.visited.add(id);
     if (this.trail[this.trail.length - 1] !== room.id) this.trail.push(room.id);
     if (this.trail.length > 40) this.trail.shift();
+    this.tutEnterRoom(room);
     this.huntEnterRoom(room);
     // Tutorial: la primera vez que pasa cada cosa
     if (room.kind === 'start') this.tip('move');
@@ -7096,7 +7129,8 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       } else {
         // Una sala grande lleva más enemigos (algo menos por casilla)
         const cells = this.groupIds(room).length;
-        const n = Math.round(Phaser.Math.Between(...this.difficulty.enemies) * (cells > 1 ? cells * 0.75 : 1));
+        // Tutorial: pocos enemigos normales y siempre los mismos (dos en el primer combate, tres en la sala del parry)
+        const n = this.tutMode ? PRACTICE_FOES[stageOfRoom(room)] : Math.round(Phaser.Math.Between(...this.difficulty.enemies) * (cells > 1 ? cells * 0.75 : 1));
         this.spawnEnemies(n);
         this.applyRoomRule(room);
       }
@@ -11378,7 +11412,8 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       const m = Math.min(60, Math.max(14, Math.min(body.width, body.height) / 2));
       fix(e, m);
     }
-    if (this.roomLocked() || this.mode === 'waves' || this.mode === 'bossrush') {
+    // En el tutorial (reglas del Rush, pero con varias salas) el jugador tiene que poder cruzar las puertas
+    if (this.roomLocked() || this.mode === 'waves' || (this.mode === 'bossrush' && !this.tutMode)) {
       const pb = this.player.body as Body | null;
       if (pb) fix(this.player, Math.max(12, Math.min(pb.width, pb.height) / 2));
     }
@@ -12279,6 +12314,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
   private castSlot(i: number, time: number, aimDir?: Phaser.Math.Vector2) {
     const m = this.slots[i];
     if (!m || time < this.slotReady[i]) return;
+    this.tutPanel?.event('power');
     // Cada movimiento sale con su estilo (catálogo de ataques): chorro, rayo, onda, lluvia, bumerán…
     const fstyle = fusionStyleOf(m);
     const style = styleForMove(m);
@@ -13566,6 +13602,19 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       return;
     }
     if (this.cleared.has(room.id) || this.enemies.countActive(true) > 0) return;
+    // Tutorial: la sala del parry no se da por limpia hasta haberlo practicado (o saltado el paso): sale otro grupo
+    if (this.tutPanel && room.kind === 'combat' && needsMoreFoes(this.tutPanel.progress, stageOfRoom(room))) {
+      // Una sola vez por grupo, aunque checkClear se llame varias veces mientras la sala está vacía
+      if (this.time.now < this.tutRefillUntil) return;
+      this.tutRefillUntil = this.time.now + 1200;
+      this.notify('Salen más enemigos\nPractica el parry con ellos', { kind: 'info', icon: 'sword' });
+      this.clearHoldUntil = this.time.now + 900 + 1500;
+      this.time.delayedCall(900, () => {
+        if (this.ended || this.current.id !== room.id || this.cleared.has(room.id) || this.enemies.countActive(true) > 0) return;
+        this.spawnEnemies(PRACTICE_FOES[stageOfRoom(room)]);
+      });
+      return;
+    }
     if (this.rivalWave > 0 && this.roomEvent?.roomId === room.id && this.rivalWave < this.rivalTeam) {
       this.rivalWave++;
       const w = this.rivalWave;
@@ -13587,6 +13636,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     this.chargeActive();
     this.mission({ kind: 'room' });
     this.tip('pause');
+    this.tutPanel?.event('clear');
     if (room.kind === 'boss') this.bossBeaten();
     sfx('clear');
     this.setGroupDoorsLocked(room, false, true);

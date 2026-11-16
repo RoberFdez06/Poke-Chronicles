@@ -2888,3 +2888,84 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   (`moneyFieldOk` en `firestore.rules`, ver `docs/SEGURIDAD.md`); no es una validación completa del resto del
   guardado, eso pediría Cloud Functions.
 - Lanzar la escena `Game` desde la consola sin pasar por el menú ni elegir equipo: se detiene sola, sin romperse.
+
+## Tutorial de verdad: salas de práctica antes del jefe (rama `tutorial-de-verdad`, 16/11)
+
+Motivo, dicho por Roberto: «si le das [al tutorial] no te enseña las mecánicas, simplemente te deja contra el jefe».
+
+**Qué pasaba.** El tutorial de práctica (`data/bossTutorial.ts`) sí gateaba cada cartel a la acción real, pero todo
+ocurría dentro de un único combate contra Arceus desde el primer segundo: la arena del Rush, el jefe delante, su
+barra arriba y sus ataques en marcha mientras el cartel pedía «muévete con W A S D». Aunque la guía funcionara, lo
+que se veía era un jefe legendario, no un sitio donde aprender.
+
+**Investigación** (búsqueda web; al lado de cada juego, lo concreto que saqué y de dónde):
+- *Enter the Gungeon* (wiki, diálogo de Ser Manuel y «Halls of Knowledge»): una fila de salas, casi todas en línea
+  recta, y una lección por sala. Primero interactuar y volcar mesas, luego la voltereta contra balas, la voltereta
+  sobre fosos, los fogueos, y solo entonces disparar a un primer enemigo suelto; más adelante el objeto activo
+  (un botiquín que te da el propio Manuel) y el teletransporte. El jefe (Manuel) va al final y lo presenta como el
+  examen de todo lo aprendido.
+- *Hollow Knight* (análisis de King's Pass en Indie Game Culture): casi sin texto. Un obstáculo que hay que golpear
+  enseña a atacar; después, los primeros enemigos son Crawlids que solo andan; después el salto, y más tarde un
+  enemigo volador en un sitio seguro. No hay jefe en toda la zona.
+- *The Binding of Isaac* (wiki de Rebirth, «Rooms» y «The Basement»): no se puede salir de una sala con enemigos
+  hasta vencerlos, la sala del jefe suele ser la más alejada de la de inicio y los enemigos del Sótano son moscas
+  (alguna ni hace daño al tocarla) y bichos lentos. Que la sala inicial no tiene enemigos y lleva los controles
+  pintados en el suelo lo sé de haberlo visto, no lo pude confirmar en las páginas que abrí.
+- *Dead Cells* (wiki, «Prisoners' Quarters»): la primera zona usa el nivel de enemigos y de equipo más bajo de la
+  tabla del juego y no tiene jefe; el primero llega zonas después.
+- *Hades* (wiki, «Skelly»; reseña de Game Wisdom): Skelly es un muñeco de entrenamiento que no ataca y se
+  recompone al «caer», para probar armas sin riesgo antes de salir; la esquiva (con invulnerabilidad) es la defensa
+  principal y el pico de dificultad llega bastante después. Cómo es exactamente la primera cámara no lo pude
+  confirmar con las fuentes abiertas.
+- *Risk of Rain 2* (análisis MDA en Mechanics of Magic): la amenaza sube con un reloj a la vista; se empieza con
+  poco y crece.
+
+**Patrón común.** (1) Lo básico se prueba primero en un sitio sin amenaza. (2) Una lección por sala, y se pasa de
+sala haciendo la acción. (3) Los primeros enemigos son pocos y débiles, y aparecen después de saber moverse y
+atacar. (4) El jefe va al final, como examen, nunca como aula. (5) Poco texto y pegado a la acción.
+
+**Qué he hecho.** El tutorial ya no es una arena con Arceus: es un piso pequeño de cuatro salas en fila
+(`tutorialFloor`), con puertas de verdad como en el modo Normal:
+1. **Sala de entrenamiento** (sala de inicio, sin enemigos ni obstáculos): moverse, disparar, usar un poder, usar el
+   objeto activo (se lleva un Ataque X cargado) y esquivar. Cada paso espera a la acción real.
+2. **Primer combate**: dos enemigos normales del primer piso. Las puertas se cierran al entrar y se abren al limpiar,
+   como en una partida. El paso espera a limpiar la sala.
+3. **Defensa**: tres enemigos normales y el parry contra ellos. Si caen antes de hacer un parry, sale otro grupo
+   (`needsMoreFoes`), así la sala no se «limpia» sin haberlo practicado; con «Saltar paso» deja de pedirlos.
+4. **Jefe**: Arceus (versión normal), ya solo para lo que es de jefes: barra y escudo, fases, ataques frenéticos,
+   transformaciones, fusiones, guía/minimapa/trampilla, el texto del modo y la despedida. Se reutiliza lo que había
+   (`bossHpFloor`, `refillHp`, los carteles).
+
+Decisiones tomadas sin poder preguntar:
+- **Arquitectura**: salas dentro de `GameScene`, no una escena aparte. El piso del tutorial es un `Floor` normal
+  (tres salas y una arena de jefe 2×2 en grupo), así puertas, cierre de salas, cámara, minimapa, flechas guía y la
+  entrada del jefe son los del juego de verdad y lo aprendido vale tal cual. Sigue con las reglas del Rush (sin
+  eventos, clima, minijefes, santuario ni puzzle de gimnasio), que es lo que ya usaba.
+- **Sin maniquí nuevo**: no hizo falta. Disparar, poderes, activo y esquiva se practican sin enemigos, y el parry
+  contra enemigos normales con la vida que se rellena sola.
+- **Potenciado solo contra el jefe**: en las tres primeras salas el daño, la cadencia y la velocidad son los de
+  verdad (`tutorialStats(s, false)`), para que los enemigos normales no caigan de un golpe y se pueda practicar.
+  La vida máxima va multiplicada en todas (no cambia al entrar al jefe) y no se puede caer en ninguna.
+- **No encierro en la sala de entrenamiento**: su puerta está abierta. Si se cruza antes de acabar sus pasos, la
+  guía salta a los pasos de la sala nueva (`enterStage`) y nunca explica una sala que ya quedó atrás. Volver atrás
+  no retrocede la guía.
+- El cartel dice ahora la sala además del paso («Sala 2/4 · Primer combate · … · Paso 8/20»). Son 20 pasos (antes 13).
+- Se mantienen el sandbox en memoria, «Saltar» en cualquier momento, el texto táctil aparte y el texto de cada modo.
+  No se tocan los consejos cortos (`data/tutorial.ts`) ni los de la Defensa de torres.
+
+Archivos: `src/data/bossTutorial.ts` (pasos por sala, `tutorialFloor`, `stageOfRoom`, `enterStage`, `needsMoreFoes`,
+`stageCounter`, `tutorialStats` con dos niveles), `src/scenes/tutorialPanel.ts` (`enterStage`, sala en el título),
+`src/scenes/GameScene.ts` (piso del tutorial, el jugador puede cruzar puertas con las reglas del Rush, etapa al entrar
+en cada sala, enemigos de práctica, grupo de repuesto en la sala del parry, eventos `power`, `active` y `clear`,
+objeto activo del tutorial), `src/scenes/ModeScene.ts` (texto de la oferta), `tests/bossTutorial.test.ts`.
+
+Comprobado: `npx tsc --noEmit` sin errores y `npm test` 1306/1306 (antes 1302; 4 tests nuevos del orden de las
+salas, el piso y sus puertas, el salto de etapa y el repuesto de enemigos, más los adaptados).
+
+**Sin comprobar a ojo: todo.** No lo he visto jugado ni un segundo: aquí no se puede arrancar el juego ni abrir un
+navegador. Lo que hay es código que compila y lógica pura con tests. Falta probar en pantalla, como mínimo: que se
+puede cruzar la puerta de la sala de entrenamiento y que la cámara pasa bien de sala; que en los combates salen 2 y
+3 enemigos y las puertas se cierran y se abren; que en la sala del parry sale el grupo de repuesto una sola vez cada
+vez (y no en bucle); que al entrar en la arena aparece Arceus con su intro y el daño potenciado; que el objeto
+activo se ve cargado en su cuadro y el paso avanza al usarlo; que el cartel (ahora con más texto en el título) cabe
+en móvil; que «Saltar» funciona en las cuatro salas; y que con mando y en táctil cada paso se puede hacer.
