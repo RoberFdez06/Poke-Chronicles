@@ -2888,3 +2888,14 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   (`moneyFieldOk` en `firestore.rules`, ver `docs/SEGURIDAD.md`); no es una validación completa del resto del
   guardado, eso pediría Cloud Functions.
 - Lanzar la escena `Game` desde la consola sin pasar por el menú ni elegir equipo: se detiene sola, sin romperse.
+
+## Vida de jefes y minijefes (rama `vida-jefes`, 23/12)
+
+- **Qué pasaba**: la vida del minijefe era la de su especie en ese piso por (6 + nivel × 0,6). Esa vida ya lleva el escalado
+  del piso, así que se escalaba dos veces: en el piso 5 un minijefe medio tenía 4061 PS y el jefe 3018; en el 20, el triple.
+- **Arreglo** (`minibossHp` en `data/guardians.ts`): multiplicador fijo (3,2) y tope en partes de la vida del jefe del piso
+  (70 % el minijefe, 85 % el guardián de la Mega Piedra y el de la Torre). Se baja al minijefe; al jefe no se le sube, que
+  los combates ya se hacen largos.
+- **Jefes parejos**: el reparto de estadísticas mueve su vida entre ×0,9 y ×1,25 (`BOSS_HP_RANGE`); antes iba de ×0,75
+  (Deoxys) a ×1,53 (Regidrago).
+- Test: en ningún piso ni con ninguna especie el minijefe aguanta más que el jefe.

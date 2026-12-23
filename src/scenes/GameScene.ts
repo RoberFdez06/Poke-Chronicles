@@ -194,7 +194,7 @@ import { zImpactFx, zMoveFx } from '../ui/art/formsFx';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark, type DarkWho } from '../data/darkMon';
 import { guardianReward, MEGA_DESCENT_MS, megaAltarMode, megaGuardianBeatenKey } from '../level/megaAltar';
-import { guardianKindLabel, MEGA_GUARDIAN, pickGuardian } from '../data/guardians';
+import { guardianKindLabel, MEGA_GUARDIAN, minibossHp, pickGuardian } from '../data/guardians';
 import { drawMegaCine, drawMegaStoneHud, drawPowerMeterFill, drawPowerSelHud, megaCineBurst, playerFormAura } from '../ui/art/megaFx';
 import { megaCamRestore, megaCineFrame, megaCinePlan, megaTypeStyle, type MegaCamHome } from './megaCinematic';
 import { formCineFrame, formCinePlan, formCineSwapAt, type FormCineKind } from './formCinematic';
@@ -257,7 +257,7 @@ import {
   Grid,
   TILE,
 } from '../level/roomLayouts';
-import { bossStats, playerBaseStats, shapeEnemyStats, AVERAGE_STATS, BaseStats } from '../data/pokeStats';
+import { BOSS_BASE, bossStats, playerBaseStats, shapeEnemyStats, AVERAGE_STATS, BaseStats } from '../data/pokeStats';
 import {
   BERRIES,
   POTIONS,
@@ -7879,17 +7879,13 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     const size = guardian ? MEGA_GUARDIAN.size : 112;
     e.setDisplaySize(size, size).setData('size', size).setData('sheet', kind.key);
     this.applyPmd(e, this.foePmdId(e, id), size);
-    const hp = Math.round((e.getData('maxHp') as number) * (6 + this.level() * 0.6));
+    // Siempre por debajo del jefe del piso (guardians.ts, minibossHp)
+    const tower = this.mode === 'tower';
+    const hp = minibossHp(e.getData('maxHp') as number, BOSS_BASE.hp * this.difficulty.hp, guardian ? 'guardian' : tower ? 'tower' : 'mini', guardian ? MEGA_GUARDIAN.hpMul : tower ? TOWER_MINIBOSS_HP_MUL : 1);
     e.setData('hp', hp).setData('maxHp', hp).setData('dmg', Math.round((e.getData('dmg') as number) * 1.3)).setData('miniboss', true);
-    if (this.mode === 'tower') {
-      // T72: minijefe «chetado» de la Torre: más vida y daño; encadena un segundo movimiento y suelta un objeto épico
-      const thp = Math.round(hp * TOWER_MINIBOSS_HP_MUL);
-      e.setData('hp', thp).setData('maxHp', thp).setData('dmg', Math.round((e.getData('dmg') as number) * TOWER_MINIBOSS_DMG_MUL));
-    }
-    if (guardian) {
-      const ghp = Math.round((e.getData('maxHp') as number) * MEGA_GUARDIAN.hpMul);
-      e.setData('hp', ghp).setData('maxHp', ghp).setData('dmg', Math.round((e.getData('dmg') as number) * MEGA_GUARDIAN.damageMul)).setData('megaGuardian', true);
-    }
+    // T72: minijefe «chetado» de la Torre: más vida y daño; encadena un segundo movimiento y suelta un objeto épico
+    if (tower) e.setData('dmg', Math.round((e.getData('dmg') as number) * TOWER_MINIBOSS_DMG_MUL));
+    if (guardian) e.setData('dmg', Math.round((e.getData('dmg') as number) * MEGA_GUARDIAN.damageMul)).setData('megaGuardian', true);
     const ai = e.getData('ai') as EnemyAI;
     ai.moves = bossStyles(kind.types, id);
     ai.eliteMove = ai.moves[0];

@@ -113,11 +113,18 @@ export function shapeEnemyStats(st: EnemyStats, b: BaseStats): EnemyStats {
 }
 
 export const BOSS_BASE = { hp: 1300, damage: 26 } as const;
+/**
+ * Cuánto puede mover la vida del jefe su reparto de estadísticas. Sin esto, un jefe con pocos PS (Deoxys) se quedaba en
+ * ×0,75 y el minijefe del mismo piso aguantaba más que él; y uno con muchos (Regidrago) duraba el doble que otro.
+ */
+export const BOSS_HP_RANGE = [0.9, 1.25] as const;
 
 /** Jefe: base fija por piso (como antes) repartida según sus estadísticas. */
 export function bossStats(b: BaseStats, d: FloorDifficulty): EnemyStats {
   // T32: bastante más vida y daño (antes 500 y 20): un jefe del piso 1 dura ~30-60 s sin mejoras
-  return shapeEnemyStats({ hp: Math.round(BOSS_BASE.hp * d.hp), damage: Math.round(BOSS_BASE.damage * d.damage), speed: Math.round(70 * d.speed) }, b);
+  const base = Math.round(BOSS_BASE.hp * d.hp);
+  const st = shapeEnemyStats({ hp: base, damage: Math.round(BOSS_BASE.damage * d.damage), speed: Math.round(70 * d.speed) }, b);
+  return { ...st, hp: Math.round(clamp(st.hp, base * BOSS_HP_RANGE[0], base * BOSS_HP_RANGE[1])) };
 }
 
 /** Para mostrar en barras: fracción sobre un máximo razonable (255 es el tope de los juegos). */

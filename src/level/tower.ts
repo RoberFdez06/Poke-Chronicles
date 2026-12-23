@@ -20,7 +20,7 @@ export const TOWER_SEGMENT = 10;
 /** Caramelos por cada tramo que te saltas al empezar desde un punto de control (constante fácil de cambiar). */
 export const TOWER_CHECKPOINT_CANDY = 40;
 /** El minijefe «chetado» de la Torre: multiplicadores sobre un minijefe normal. */
-export const TOWER_MINIBOSS_HP_MUL = 1.8;
+export const TOWER_MINIBOSS_HP_MUL = 1.3;
 export const TOWER_MINIBOSS_DMG_MUL = 1.35;
 
 export type TowerFloorKind = 'combat' | 'miniboss' | 'boss' | 'final' | 'rest' | 'supply';
