@@ -103,7 +103,7 @@ export function withDailyResult(s: DailyState, day: number, floors: number): { s
 }
 
 /** Tickets extra al completar el desafío de hoy cuando la racha llega a estos días (premio de racha, T58). */
-export const STREAK_TICKETS: Readonly<Record<number, number>> = { 3: 10, 7: 25, 14: 50, 30: 100 };
+export const STREAK_TICKETS: Readonly<Record<number, number>> = { 3: 20, 7: 50, 14: 100, 30: 200 };
 
 /** Tickets de premio por la racha de hoy (0 si no es un día de premio). Solo se da una vez: la racha de hoy sube una sola vez. */
 export const streakReward = (streak: number): number => STREAK_TICKETS[streak] ?? 0;

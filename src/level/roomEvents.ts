@@ -288,7 +288,7 @@ export const RUNAWAY_SECONDS = 12;
 /** Vida respecto a un enemigo normal (aguanta algo, pero se puede vencer a tiempo). */
 export const RUNAWAY_HP_MUL = 2.5;
 /** Tickets por vencerlo (además de un objeto). */
-export const runawayTickets = (floorNum: number): number => 3 + Math.max(1, Math.floor(floorNum));
+export const runawayTickets = (floorNum: number): number => 8 + 2 * Math.max(1, Math.floor(floorNum));
 
 // --- Mercader ---
 

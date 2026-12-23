@@ -124,10 +124,12 @@ Hay dos monedas distintas:
 - **Monedas** (dentro de la partida, `src/data/loot.ts`): caen a veces de los enemigos y al limpiar salas, se recogen
   pisándolas, se ven en el HUD (●) y en la pausa, y solo sirven en la tienda. Se pierden al acabar la partida.
 
-Los tickets se ganan jugando (1 por sala limpiada y 1 × número de piso por el jefe: una partida completa da unos 60, una tirada cada 2-3 partidas buenas) y se guardan en el navegador; nunca se
-compran con dinero real. Todos los nombres (Pokémon, movimientos y tipos) salen en español: los de Pokémon vienen en
-`species-index.json` (`nameEs`) y, si faltan, de `pokemon-species/{id}`. Una tirada cuesta 100 y da un Pokémon según su rareza (común, raro, épico, ultraente
-o legendario, de menos a más valiosa; probabilidades en `src/data/gacha.ts`). Si ya lo tenías, devuelve 30 tickets. La lista de especies
+Los tickets se ganan jugando y se guardan en el navegador; nunca se compran con dinero real. En Normal: 6 por sala limpiada
+(+1 por piso, hasta +4), el doble por el minijefe y 12 + 4 × piso por el jefe. Hasta el piso 1 son unos 60, hasta el 3 unos
+250 y la partida completa unos 580, más el premio por rendimiento y la primera victoria del día (`src/data/economy.ts`).
+Las cuentas las hace `src/data/balance.ts` y las vigila `tests/balance.test.ts`. Todos los nombres (Pokémon, movimientos y tipos) salen en español: los de Pokémon vienen en
+`species-index.json` (`nameEs`) y, si faltan, de `pokemon-species/{id}`. Una tirada cuesta 10 tickets (la de diez, 100) y da un Pokémon de la región elegida según su rareza (común, raro, épico, ultraente
+o legendario, de menos a más valiosa; probabilidades en `src/data/gacha.ts`). Si ya lo tenías, devuelve 5 tickets. La lista de especies
 se genera sola la primera vez con `npm run dev` (necesita internet); a mano: `node scripts/buildSpeciesIndex.mjs`.
 
 ## Cuentas y guardado en la nube

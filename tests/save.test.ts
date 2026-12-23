@@ -91,7 +91,8 @@ test('sin almacenamiento o con almacenamiento que falla, no lanza', () => {
   assert.deepEqual(unlockPokemon(25, broken), [1, 4, 7, 25]);
 });
 
-import { addTickets, loadTickets, spendTickets, COINS_KEY, TICKETS_KEY } from '../src/data/save.ts';
+import { addTickets, claimFirstStarter, loadTickets, spendTickets, COINS_KEY, TICKETS_KEY, WELCOME_TICKETS } from '../src/data/save.ts';
+import { PULL10_COST } from '../src/data/gacha.ts';
 
 test('tickets: se suman, se gastan y no bajan de 0', () => {
   const st = fakeStorage();
@@ -105,6 +106,17 @@ test('tickets: se suman, se gastan y no bajan de 0', () => {
   st.data.set(TICKETS_KEY, 'basura');
   assert.equal(loadTickets(st), 0);
   assert.equal(loadTickets(null), 0);
+});
+
+test('el primer Pokémon trae tickets para una tirada de 10, y solo una vez', () => {
+  assert.equal(WELCOME_TICKETS, PULL10_COST);
+  const st = fakeStorage();
+  assert.equal(claimFirstStarter(152, st), WELCOME_TICKETS);
+  assert.deepEqual(loadUnlocked(st), [152]);
+  assert.equal(loadTickets(st), WELCOME_TICKETS);
+  assert.equal(claimFirstStarter(155, st), 0, 'ya tenía uno');
+  assert.equal(loadTickets(st), WELCOME_TICKETS);
+  assert.equal(claimFirstStarter(1, null), 0, 'sin almacenamiento, nada');
 });
 
 test('migración: el saldo de monedas de antes pasa a tickets sin perder nada', () => {

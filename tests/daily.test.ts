@@ -103,7 +103,7 @@ test('T58: la racha da tickets solo en los días de premio', async () => {
   assert.equal(streakReward(1), 0);
   assert.equal(streakReward(2), 0);
   assert.equal(streakReward(3), STREAK_TICKETS[3]);
-  assert.equal(streakReward(7), 25);
-  assert.equal(streakReward(30), 100);
+  assert.equal(streakReward(7), 50);
+  assert.equal(streakReward(30), 200);
   assert.equal(streakReward(31), 0);
 });

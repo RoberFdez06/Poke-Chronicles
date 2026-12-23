@@ -86,9 +86,9 @@ export const waveDropsItem = (round: number): boolean => round > 0 && round % WA
 
 /**
  * Tickets por ronda completada en Oleadas (menos que una sala, porque son más seguidas). Economía (06/11): 2 y +1
- * cada 4 rondas (antes 1 y +1 cada 5: 17 tickets hasta la ronda 10; ahora 30).
+ * cada 4 rondas (30 tickets hasta la ronda 10). 23/12: el doble (4 y +1 cada 2: 65 hasta la ronda 10).
  */
-export const waveTickets = (round: number): number => 2 + Math.floor(Math.max(0, Math.floor(round)) / 4);
+export const waveTickets = (round: number): number => 4 + Math.floor(Math.max(0, Math.floor(round)) / 2);
 
 // --- Sala única para Oleadas y Rush de jefes ---
 

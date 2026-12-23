@@ -35,4 +35,4 @@ export function pickGuardian(rng: () => number, exclude: Iterable<number> = [], 
 }
 
 /** El jefe defensor de la Mega Piedra es más duro que un minijefe normal (vida y daño sobre los del minijefe). */
-export const MEGA_GUARDIAN = { hpMul: 1.6, damageMul: 1.2, size: 128, tickets: 6 } as const;
+export const MEGA_GUARDIAN = { hpMul: 1.6, damageMul: 1.2, size: 128, tickets: 14 } as const;

@@ -2888,3 +2888,13 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   (`moneyFieldOk` en `firestore.rules`, ver `docs/SEGURIDAD.md`); no es una validación completa del resto del
   guardado, eso pediría Cloud Functions.
 - Lanzar la escena `Game` desde la consola sin pasar por el menú ni elegir equipo: se detiene sola, sin romperse.
+
+## Gacha por región a la vista y el doble de tickets (rama `gacha-tickets`, 23/12)
+
+- **Región**: el Gacha ya dejaba tirar por región desde el 06/11, pero con once iconos de 16 px sin rótulo que se llamaban «banners»; nadie los reconocía. Ahora hay un cuadro «¿De qué región quieres tirar?» con un botón por región, con nombre y emblema (`BANNER_ROWS`, `bannerShort`, `bannerVertical` en `gachaBanners.ts`). La confirmación también dice la región.
+- **Botones**: «Tirar 1 vez · 10 tickets» en vez de «x1 · 10», y apagados con «Te faltan N» si no llega. Las flechas de la ficha apuntaban hacia dentro.
+- **Mala conexión**: la tirada esperaba a todas las imágenes sin tope; ahora 8 s como mucho y sale la bola en su lugar.
+- **Tickets**: el doble en todos los modos (salas 6-10, minijefe, jefe 12 + 4 × piso, oleadas, Torre, Defensa de torres, misiones, logros, racha, medallas, primera victoria y premio por rendimiento). Los repetidos devuelven 5 en vez de 3.
+- **Regalo**: el primer Pokémon trae 100 tickets, una tirada de 10 (`claimFirstStarter`).
+- **Caramelos**: de 3 a 2 por ticket para que no se disparen; en total suben alrededor de un 40 %.
+- Cuentas (`balance.ts`): partida completa de ~28 a ~58 tiradas; hasta el piso 1, de ~3 a ~6.

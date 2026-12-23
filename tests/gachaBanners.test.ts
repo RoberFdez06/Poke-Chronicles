@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GACHA_RATES, RARITIES, classifyRarity, type Rarity, type SpeciesFact } from '../src/data/gacha.ts';
 import {
-  ALL_BANNER, BANNERS, BANNERS_KEY, FORMS_BANNER, PITY, advancePity, bannerById, bannerProgress, bannerTop, buildBannerPools,
+  ALL_BANNER, BANNER_ROWS, BANNERS, BANNERS_KEY, FORMS_BANNER, PITY, advancePity, bannerById, bannerProgress, bannerShort, bannerTop, bannerVertical, buildBannerPools,
   effectiveRates, featuredOf, formsProgress, loadBannerState, parseBannerState, pityLeft, pityOf, poolIds, pullBanner,
   rememberBanner, saveBannerState,
 } from '../src/data/gachaBanners.ts';
@@ -208,4 +208,19 @@ test('cada banner tiene su emblema pixel art 16×16 y su color', () => {
       for (const c of row) assert.ok(c === '.' || c in icon.palette, `${b.id}: color ${c}`);
     }
   }
+});
+
+test('selector de región: están todas, con su nombre, y arriba/abajo pasa a la más cercana de la otra fila', () => {
+  assert.deepEqual(BANNER_ROWS.flat().map((b) => b.id), BANNERS.map((b) => b.id));
+  assert.equal(bannerShort(bannerById(FORMS_BANNER)!), 'Formas');
+  for (const r of REGIONS) assert.ok(BANNERS.some((b) => bannerShort(b) === r.name), r.name);
+  const [top, bottom] = BANNER_ROWS;
+  assert.equal(bannerVertical(top[0].id, 1), bottom[0].id);
+  assert.equal(bannerVertical(top.at(-1)!.id, 1), bottom.at(-1)!.id);
+  assert.equal(bannerVertical(bottom[0].id, -1), top[0].id);
+  assert.equal(bannerVertical(top[2].id, -1), null, 'desde la fila de arriba no se sube más');
+  assert.equal(bannerVertical(bottom[2].id, 1), null, 'desde la de abajo se pasa a los botones');
+  // Desde cualquier botón se llega a la otra fila sin salirse
+  for (const b of top) assert.ok(bottom.some((x) => x.id === bannerVertical(b.id, 1)), b.id);
+  for (const b of bottom) assert.ok(top.some((x) => x.id === bannerVertical(b.id, -1)), b.id);
 });

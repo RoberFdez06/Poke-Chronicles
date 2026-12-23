@@ -36,10 +36,10 @@ export function difficultyFor(floor: number): FloorDifficulty {
   };
 }
 
-/** Tickets por sala limpiada: 3 y +1 cada dos pisos, hasta +2 (3, 3, 4, 4, 5, 5…). Antes, 3 en todos los pisos. */
+/** Tickets por sala limpiada: 6 y +1 por piso, hasta +4 (6, 7, 8, 9, 10, 10…). */
 export const roomTicketsFor = (floor: number): number =>
-  ROOM_TICKETS + Math.min(ROOM_TICKETS_MAX_EXTRA, Math.floor((Math.max(1, Math.floor(floor)) - 1) / 2));
-/** Tickets por vencer al jefe: una base y 2 por número de piso (8, 10, 12, 14, 16…). Antes, solo 2 × piso. */
+  ROOM_TICKETS + Math.min(ROOM_TICKETS_MAX_EXTRA, Math.max(1, Math.floor(floor)) - 1);
+/** Tickets por vencer al jefe: una base y 4 por número de piso (16, 20, 24, 28, 32…). */
 export const bossTicketsFor = (floor: number): number => BOSS_BASE_TICKETS + BOSS_TICKETS * Math.max(1, Math.floor(floor));
 /** Tickets por vencer al minijefe del piso (uno por piso): lo que dos salas. */
 export const minibossTicketsFor = (floor: number): number => roomTicketsFor(floor) * 2;

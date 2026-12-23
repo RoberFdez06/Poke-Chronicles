@@ -32,7 +32,7 @@ export interface Reward {
 }
 
 /** Caramelos por ticket de premio de misiones, logros y encargos (igual que CANDY_PER_TICKET de save.ts, que importa este módulo). */
-export const MISSION_CANDY_PER_TICKET = 3;
+export const MISSION_CANDY_PER_TICKET = 2;
 /** Caramelos que da un premio de misión: al cambio de siempre (antes las misiones solo daban tickets). */
 export const missionCandies = (r: Reward): number => Math.max(0, Math.floor(r.tickets)) * MISSION_CANDY_PER_TICKET;
 
@@ -78,37 +78,37 @@ const DAILY_TEMPLATES: ((rng: () => number) => DailyMission)[] = [
       id: `tipo-${type}`,
       text: `Vence a ${goal} enemigos de tipo ${name}`,
       goal,
-      reward: { tickets: 6 },
+      reward: { tickets: 12 },
       count: (e) => (e.kind === 'defeat' && e.types.includes(type) ? 1 : 0),
     };
   },
   (rng) => {
     const goal = 2 + Math.floor(rng() * 2);
-    return { id: 'sin-curar', text: `Llega al piso ${goal} sin curarte`, goal: 1, reward: { tickets: 8 }, count: reachedNoHeal(goal) };
+    return { id: 'sin-curar', text: `Llega al piso ${goal} sin curarte`, goal: 1, reward: { tickets: 16 }, count: reachedNoHeal(goal) };
   },
   (rng) => {
     const goal = 2 + Math.floor(rng() * 2);
-    return { id: 'cofres', text: `Abre ${goal} cofres`, goal, reward: { tickets: 6 }, count: each('chest') };
+    return { id: 'cofres', text: `Abre ${goal} cofres`, goal, reward: { tickets: 12 }, count: each('chest') };
   },
   (rng) => {
     const goal = 30 + Math.floor(rng() * 3) * 10;
-    return { id: 'monedas', text: `Recoge ${goal} monedas`, goal, reward: { tickets: 5 }, count: (e) => (e.kind === 'coins' ? e.amount : 0) };
+    return { id: 'monedas', text: `Recoge ${goal} monedas`, goal, reward: { tickets: 10 }, count: (e) => (e.kind === 'coins' ? e.amount : 0) };
   },
   (rng) => {
     const goal = 1 + Math.floor(rng() * 2);
-    return { id: 'jefes', text: goal === 1 ? 'Derrota a un jefe' : `Derrota a ${goal} jefes`, goal, reward: { tickets: 8 }, count: each('boss') };
+    return { id: 'jefes', text: goal === 1 ? 'Derrota a un jefe' : `Derrota a ${goal} jefes`, goal, reward: { tickets: 16 }, count: each('boss') };
   },
   (rng) => {
     const goal = 8 + Math.floor(rng() * 3) * 2;
-    return { id: 'salas', text: `Limpia ${goal} salas`, goal, reward: { tickets: 5 }, count: each('room') };
+    return { id: 'salas', text: `Limpia ${goal} salas`, goal, reward: { tickets: 10 }, count: each('room') };
   },
   (rng) => {
     const goal = 3 + Math.floor(rng() * 2);
-    return { id: 'objetos', text: `Coge ${goal} objetos`, goal, reward: { tickets: 5 }, count: each('item') };
+    return { id: 'objetos', text: `Coge ${goal} objetos`, goal, reward: { tickets: 10 }, count: each('item') };
   },
   (rng) => {
     const goal = 25 + Math.floor(rng() * 3) * 5;
-    return { id: 'enemigos', text: `Vence a ${goal} enemigos`, goal, reward: { tickets: 5 }, count: each('defeat') };
+    return { id: 'enemigos', text: `Vence a ${goal} enemigos`, goal, reward: { tickets: 10 }, count: each('defeat') };
   },
 ];
 
@@ -128,16 +128,16 @@ export function dailyMissions(day: number): DailyMission[] {
 
 /** Logros permanentes. Algunos desbloquean un Pokémon o un objeto nuevo en el sorteo. */
 export const ACHIEVEMENTS: readonly Achievement[] = [
-  { id: 'primer-jefe', name: 'Primer legendario', text: 'Derrota a tu primer jefe', goal: 1, reward: { tickets: 5 }, count: each('boss') },
-  { id: 'cazador', name: 'Cazador', text: 'Vence a 300 enemigos', goal: 300, reward: { tickets: 10, item: 'cinta-elegida' }, count: each('defeat') },
-  { id: 'cofres', name: 'Buscatesoros', text: 'Abre 15 cofres', goal: 15, reward: { tickets: 8, item: 'moneda-amuleto' }, count: each('chest') },
-  { id: 'intocable', name: 'Intocable', text: 'Llega al piso 3 sin curarte', goal: 1, reward: { tickets: 8, item: 'banda-focus' }, count: reachedNoHeal(3) },
-  { id: 'explorador', name: 'Explorador', text: 'Llega al piso 4', goal: 1, reward: { tickets: 8, pokemon: 133, pokemonName: 'Eevee' },
+  { id: 'primer-jefe', name: 'Primer legendario', text: 'Derrota a tu primer jefe', goal: 1, reward: { tickets: 10 }, count: each('boss') },
+  { id: 'cazador', name: 'Cazador', text: 'Vence a 300 enemigos', goal: 300, reward: { tickets: 20, item: 'cinta-elegida' }, count: each('defeat') },
+  { id: 'cofres', name: 'Buscatesoros', text: 'Abre 15 cofres', goal: 15, reward: { tickets: 16, item: 'moneda-amuleto' }, count: each('chest') },
+  { id: 'intocable', name: 'Intocable', text: 'Llega al piso 3 sin curarte', goal: 1, reward: { tickets: 16, item: 'banda-focus' }, count: reachedNoHeal(3) },
+  { id: 'explorador', name: 'Explorador', text: 'Llega al piso 4', goal: 1, reward: { tickets: 16, pokemon: 133, pokemonName: 'Eevee' },
     count: (e) => (e.kind === 'floor' && e.floor >= 4 ? 1 : 0) },
-  { id: 'brillante', name: 'Brillo', text: 'Encuentra un Pokémon shiny', goal: 1, reward: { tickets: 10 }, count: each('shiny') },
-  { id: 'matajefes', name: 'Domador de leyendas', text: 'Derrota a 10 jefes', goal: 10, reward: { tickets: 15, item: 'gafas-elegidas' }, count: each('boss') },
-  { id: 'campeon', name: 'Campeón', text: 'Completa todos los pisos', goal: 1, reward: { tickets: 20, pokemon: 147, pokemonName: 'Dratini' }, count: each('win') },
-  { id: 'ahorrador', name: 'Ahorrador', text: 'Recoge 1000 monedas', goal: 1000, reward: { tickets: 10 }, count: (e) => (e.kind === 'coins' ? e.amount : 0) },
+  { id: 'brillante', name: 'Brillo', text: 'Encuentra un Pokémon shiny', goal: 1, reward: { tickets: 20 }, count: each('shiny') },
+  { id: 'matajefes', name: 'Domador de leyendas', text: 'Derrota a 10 jefes', goal: 10, reward: { tickets: 30, item: 'gafas-elegidas' }, count: each('boss') },
+  { id: 'campeon', name: 'Campeón', text: 'Completa todos los pisos', goal: 1, reward: { tickets: 40, pokemon: 147, pokemonName: 'Dratini' }, count: each('win') },
+  { id: 'ahorrador', name: 'Ahorrador', text: 'Recoge 1000 monedas', goal: 1000, reward: { tickets: 20 }, count: (e) => (e.kind === 'coins' ? e.amount : 0) },
 ];
 
 /** Objetos que no salen hasta conseguir el logro que los da. */
@@ -164,21 +164,21 @@ const defeatType = (type: string): Counter => (e) => (e.kind === 'defeat' && e.t
 
 export const NPC_MISSIONS: readonly NpcMission[] = [
   { id: 'npc-agua', npc: 'Pescador Tomás', dialog: '¡Los Pokémon de agua no me dejan pescar! ¿Me echas una mano?',
-    text: 'Derrota a 3 Pokémon de tipo Agua', goal: 3, runs: 2, reward: { tickets: 4 }, count: defeatType('water') },
+    text: 'Derrota a 3 Pokémon de tipo Agua', goal: 3, runs: 2, reward: { tickets: 8 }, count: defeatType('water') },
   { id: 'npc-fuego', npc: 'Bombera Lidia', dialog: 'Hay fuegos por todas partes. Calma a esos Pokémon de fuego.',
-    text: 'Derrota a 5 Pokémon de tipo Fuego', goal: 5, runs: 3, reward: { tickets: 5 }, count: defeatType('fire') },
+    text: 'Derrota a 5 Pokémon de tipo Fuego', goal: 5, runs: 3, reward: { tickets: 10 }, count: defeatType('fire') },
   { id: 'npc-bicho', npc: 'Cazabichos Leo', dialog: '¡Quiero ver cómo se lucha contra los Pokémon bicho!',
-    text: 'Derrota a 6 Pokémon de tipo Bicho', goal: 6, runs: 3, reward: { tickets: 4 }, count: defeatType('bug') },
+    text: 'Derrota a 6 Pokémon de tipo Bicho', goal: 6, runs: 3, reward: { tickets: 8 }, count: defeatType('bug') },
   { id: 'npc-piso8', npc: 'Montañera Sara', dialog: 'Los valientes bajan sin parar a curarse. ¿Llegas al piso 8 sin curarte?',
-    text: 'Llega al piso 8 sin curarte', goal: 1, runs: 3, reward: { tickets: 12 }, count: reachedNoHeal(8) },
+    text: 'Llega al piso 8 sin curarte', goal: 1, runs: 3, reward: { tickets: 24 }, count: reachedNoHeal(8) },
   { id: 'npc-piso4', npc: 'Enfermera en prácticas', dialog: 'Estoy aprendiendo… ¿Podrías llegar al piso 4 sin que te cure?',
-    text: 'Llega al piso 4 sin curarte', goal: 1, runs: 2, reward: { tickets: 6 }, count: reachedNoHeal(4) },
+    text: 'Llega al piso 4 sin curarte', goal: 1, runs: 2, reward: { tickets: 12 }, count: reachedNoHeal(4) },
   { id: 'npc-baya', npc: 'Granjera Rosa', dialog: 'Mi huerto se ha secado. ¿Me traes una baya de las tuyas?',
-    text: 'Entrega una baya', goal: 1, runs: 3, reward: { tickets: 5 }, count: each('berry') },
+    text: 'Entrega una baya', goal: 1, runs: 3, reward: { tickets: 10 }, count: each('berry') },
   { id: 'npc-cofres', npc: 'Arqueólogo Iván', dialog: 'Busco tesoros antiguos. Abre cofres y cuéntame qué hay.',
-    text: 'Abre 4 cofres', goal: 4, runs: 2, reward: { tickets: 4 }, count: each('chest') },
+    text: 'Abre 4 cofres', goal: 4, runs: 2, reward: { tickets: 8 }, count: each('chest') },
   { id: 'npc-jefe', npc: 'Entrenador Álex', dialog: 'Dicen que el jefe de este piso es imbatible. Demuéstrales que no.',
-    text: 'Derrota a 2 jefes', goal: 2, runs: 2, reward: { tickets: 6 }, count: each('boss') },
+    text: 'Derrota a 2 jefes', goal: 2, runs: 2, reward: { tickets: 12 }, count: each('boss') },
 ];
 
 /** Como mucho, 3 encargos de NPC a la vez. */
