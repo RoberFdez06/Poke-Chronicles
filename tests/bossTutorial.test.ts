@@ -269,3 +269,7 @@ test('copia de un almacenamiento con claves (localStorage) y oferta la primera v
   assert.equal(shouldOfferTutorial(s, null), false);
   assert.equal(markPracticed(markPracticed(s, 'tower'), 'tower').practice.length, 1);
 });
+
+test('poco texto en cada cartel: se lee mientras se juega', () => {
+  for (const m of TUTORIAL_MODES) for (const s of tutorialSteps(m)) for (const t of [s.text, s.touch ?? '']) assert.ok(t.length <= 200, `${m} ${s.id}: ${t.length} letras`);
+});

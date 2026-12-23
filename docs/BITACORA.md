@@ -2969,3 +2969,9 @@ puede cruzar la puerta de la sala de entrenamiento y que la cámara pasa bien de
 vez (y no en bucle); que al entrar en la arena aparece Arceus con su intro y el daño potenciado; que el objeto
 activo se ve cargado en su cuadro y el paso avanza al usarlo; que el cartel (ahora con más texto en el título) cabe
 en móvil; que «Saltar» funciona en las cuatro salas; y que con mando y en táctil cada paso se puede hacer.
+
+**Probado en pantalla el 23/12** (Chromium, a 1366×768 y a 852×393): se cruza la puerta de la sala de entrenamiento, salen
+2 y 3 enemigos, las puertas se cierran y se abren, el grupo de repuesto del parry sale una sola vez, Arceus entra con su
+intro y el daño potenciado, el objeto activo se ve cargado y su paso avanza, y «Saltar» vuelve al menú. El cartel cabe en
+móvil. De paso: los textos, a la mitad (como mucho 200 letras por cartel), y las salas del tutorial ya no anuncian unos
+tickets que no se guardan. Queda por probar con un mando de verdad y en un móvil de verdad.

@@ -2902,6 +2902,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Tickets ganados con la dificultad (T40): se suman al total y a los de la partida; devuelve cuántos. */
   private giveTickets(base: number): number {
+    // Tutorial de práctica: nada se guarda, así que tampoco se anuncia un premio que luego no está
+    if (this.tutMode) return 0;
     const n = scaleTickets(base, this.diff);
     if (n > 0) {
       this.earned += n;
@@ -13746,12 +13748,13 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     }
 
     // A veces la sala limpiada deja un objeto, como en Isaac
+    const got = reward > 0 ? ` +${reward} tickets` : '';
     if (this.rng(RNG.clear)() < CLEAR_DROP_CHANCE) {
       const i = this.interior(room);
       this.dropItem(room.id, i.cx, i.cy);
-      this.notify(`¡Sala limpia! +${reward} tickets\nHa caído un objeto`, { kind: 'reward', icon: 'ticket' });
+      this.notify(`¡Sala limpia!${got}\nHa caído un objeto`, { kind: 'reward', icon: 'ticket' });
     } else {
-      this.notify(`¡Sala limpia! +${reward} tickets`, { kind: 'reward', icon: 'ticket' });
+      this.notify(`¡Sala limpia!${got}`, { kind: 'reward', icon: 'ticket' });
     }
     this.saveNow();
   }

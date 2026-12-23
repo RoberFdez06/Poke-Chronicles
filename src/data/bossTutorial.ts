@@ -108,11 +108,11 @@ export interface TutStep {
 }
 
 const MODE_TEXT: Readonly<Record<TutorialMode, string>> = {
-  normal: 'En Normal recorres pisos de salas como estas. Limpia salas, coge objetos y busca la sala del jefe (el minimapa la marca). Al vencerlo se abre la trampilla: písala para bajar al siguiente piso.',
-  waves: 'En Oleadas no hay puertas: aguantas rondas de enemigos cada vez más duras en una sola sala y cae un objeto cada 3 rondas. Lo que aprendes del parry y la esquiva es lo que te mantiene vivo.',
-  endless: 'En Infinito los pisos no se acaban y cada uno es más difícil. Igual que en Normal: jefe al final de cada piso y trampilla para bajar. Llega lo más hondo que puedas.',
-  bossrush: 'En Rush de jefes solo hay jefes legendarios, uno tras otro, con un objeto entre jefe y jefe. Aquí el escudo, las fases y el parry lo son todo.',
-  tower: 'En la Torre subes 100 pisos de una sola sala: minijefe cada 5 y jefe y descanso cada 10. En el piso 100 te espera Arceus Supremo, mucho más fuerte que este.',
+  normal: 'En Normal recorres pisos de salas como estas: límpialas, coge objetos y busca al jefe para bajar al siguiente.',
+  waves: 'En Oleadas aguantas rondas de enemigos cada vez más duras en una sola sala. Cae un objeto cada 3 rondas.',
+  endless: 'Infinito es como Normal, pero los pisos no se acaban y cada uno es más difícil. Llega lo más hondo que puedas.',
+  bossrush: 'En Rush de jefes solo hay jefes legendarios, uno tras otro, con un objeto entre jefe y jefe.',
+  tower: 'En la Torre subes 100 pisos de una sola sala: minijefe cada 5, jefe y descanso cada 10, y Arceus Supremo en el 100.',
 };
 
 /** Pasos del tutorial del modo `mode`, en orden (los de cada sala van seguidos y las salas en el orden de TUT_STAGES). */
@@ -121,90 +121,90 @@ export function tutorialSteps(mode: TutorialMode): TutStep[] {
     // --- Sala 1: entrenamiento, sin enemigos ---
     {
       id: 'intro', stage: 'calm', until: 'continue', title: 'Sala de entrenamiento',
-      text: 'Aquí no hay enemigos: es una sala para probar los controles con calma. Después vienen dos salas con enemigos normales y, al final, un jefe. No puedes caer y nada de lo que pase aquí se guarda: ni monedas, ni objetos, ni récords.',
+      text: 'Aquí no hay enemigos: prueba los controles con calma. No puedes caer y nada de esto se guarda.',
     },
     {
       id: 'move', stage: 'calm', until: 'move', title: 'Moverse',
-      text: 'Muévete con W A S D, el stick izquierdo o manteniendo el clic derecho hacia donde quieras ir.',
-      touch: 'Pon el dedo en la mitad izquierda de la pantalla y arrástralo hacia donde quieras ir.',
+      text: 'Muévete con W A S D, con el stick izquierdo o manteniendo el clic derecho.',
+      touch: 'Pon el dedo en la mitad izquierda y arrástralo hacia donde quieras ir.',
     },
     {
       id: 'shoot', stage: 'calm', until: 'shoot', title: 'Disparar',
-      text: 'Dispara con las flechas, el stick derecho o manteniendo el clic izquierdo hacia el cursor. Prueba contra una pared: el disparo básico no se gasta.',
-      touch: 'Pon el dedo en la mitad derecha y arrástralo hacia donde quieras disparar. Prueba contra una pared: el disparo básico no se gasta.',
+      text: 'Dispara con las flechas, con el stick derecho o manteniendo el clic izquierdo. No se gasta.',
+      touch: 'Pon el dedo en la mitad derecha y arrástralo hacia donde quieras disparar. No se gasta.',
     },
     {
       id: 'power', stage: 'calm', until: 'power', title: 'Poderes',
-      text: 'Las ranuras de la derecha son tus poderes: pegan más que el disparo básico y luego tardan en recargarse. Lanza uno con las teclas 1-4, con A B X Y o con un clic en la ranura.',
-      touch: 'Las ranuras de la derecha son tus poderes: pegan más que el disparo básico y luego tardan en recargarse. Toca una ranura y el poder sale solo.',
+      text: 'Tus poderes pegan más, pero tardan en recargarse. Lanza uno con las teclas 1-4, con A B X Y o con un clic en su ranura.',
+      touch: 'Tus poderes pegan más, pero tardan en recargarse. Toca una ranura y el poder sale solo.',
     },
     {
       id: 'active', stage: 'calm', until: 'active', title: 'Objeto activo',
-      text: 'Llevas un objeto activo, el Ataque X (más daño durante unos segundos). Úsalo con Espacio, LB o un clic en su cuadro. En una partida se recarga limpiando salas.',
-      touch: 'Llevas un objeto activo, el Ataque X (más daño durante unos segundos). Toca su botón para usarlo. En una partida se recarga limpiando salas.',
+      text: 'Llevas el Ataque X: más daño unos segundos. Úsalo con Espacio, con LB o con un clic en su cuadro. Se recarga limpiando salas.',
+      touch: 'Llevas el Ataque X: más daño unos segundos. Toca su botón para usarlo. Se recarga limpiando salas.',
     },
     {
       id: 'dash', stage: 'calm', until: 'dash', title: 'Esquiva',
-      text: 'Esquiva con Mayús, doble clic derecho o la cruceta abajo: un impulso corto en el que no te pueden dar. Aquí se recarga casi al momento. Esquiva una vez.',
-      touch: 'Toca el botón de la flecha: un impulso corto hacia donde te mueves en el que no te pueden dar. Esquiva una vez.',
+      text: 'Un impulso corto en el que no te pueden dar. Esquiva con Mayús, con doble clic derecho o con la cruceta abajo.',
+      touch: 'Un impulso corto en el que no te pueden dar. Toca el botón de la flecha.',
     },
     {
       id: 'door', stage: 'calm', until: 'room', title: 'Puertas',
-      text: 'Ya sabes lo básico. Sal por la puerta de la derecha: en la sala de al lado hay dos enemigos. En las salas con enemigos las puertas se cierran al entrar y se abren al limpiar la sala.',
+      text: 'Sal por la puerta de la derecha: al lado hay dos enemigos. Las puertas se cierran al entrar y se abren al limpiar la sala.',
     },
     // --- Sala 2: primer combate, enemigos normales ---
     {
       id: 'fight', stage: 'fight', until: 'clear', title: 'Primer combate',
-      text: 'Estos son enemigos normales, de los del primer piso, y pegan de verdad: si te tocan o te alcanzan sus disparos pierdes vida. Aquí vas con tu daño normal. Derrótalos con el disparo básico y los poderes.',
+      text: 'Si te tocan o te da un disparo, pierdes vida. Derrótalos con el disparo básico y los poderes.',
     },
     {
       id: 'door2', stage: 'fight', until: 'room', title: 'Sala limpia',
-      text: 'Al limpiar una sala se abren sus puertas y a veces cae un objeto (acércate para cogerlo). Sigue por la puerta de la derecha.',
+      text: 'Las puertas se han abierto. A veces cae un objeto: acércate para cogerlo. Sigue por la derecha.',
     },
     // --- Sala 3: defensa (parry) contra enemigos normales ---
     {
       id: 'parry', stage: 'defend', until: 'parry', needsFoes: true, title: 'Parry',
-      text: 'Pulsa F, clic central o RT justo antes del golpe (cuando la marca ! se pone blanca): lo anulas y lo devuelves. Tras un parry, tu siguiente golpe es crítico. Haz uno contra estos enemigos; si caen antes, salen más.',
-      touch: 'Toca el botón del escudo justo antes del golpe (cuando la marca ! se pone blanca): lo anulas y lo devuelves. Tras un parry, tu siguiente golpe es crítico. Haz uno contra estos enemigos; si caen antes, salen más.',
+      text: 'Cuando la marca ! se ponga blanca, pulsa F, clic central o RT: anulas el golpe y lo devuelves. Haz uno. Si caen antes, salen más.',
+      touch: 'Cuando la marca ! se ponga blanca, toca el botón del escudo: anulas el golpe y lo devuelves. Haz uno. Si caen antes, salen más.',
     },
     {
       id: 'finishoff', stage: 'defend', until: 'clear', title: 'Esquivar y rematar',
-      text: 'Ahora acaba con ellos. La esquiva también atraviesa disparos y embestidas: úsala cuando no llegues al parry.',
+      text: 'Ahora acaba con ellos. Si no llegas al parry, esquiva: atraviesas disparos y embestidas.',
     },
     {
       id: 'bossdoor', stage: 'defend', until: 'room', title: 'La sala del jefe',
-      text: 'Detrás de la puerta de la derecha espera un jefe, Arceus (el minimapa marca su sala). Contra él vas muy potenciado y sigues sin poder caer. Entra cuando quieras.',
+      text: 'Detrás de la puerta roja espera Arceus. Contra él vas muy potenciado y sigues sin poder caer. Entra cuando quieras.',
     },
     // --- Sala 4: el jefe, solo para lo que es de jefes ---
     {
       id: 'bars', stage: 'boss', until: 'continue', title: 'Vida y escudo del jefe',
-      text: 'Arriba ves la barra de vida del jefe. Al bajar al 33 % le sale un escudo (barra azul): primero hay que romperlo y luego vuelve a perder vida.',
+      text: 'Arriba está la vida del jefe. Al bajar al 33 % le sale un escudo, la barra azul: rómpelo para volver a hacerle daño.',
     },
     {
       id: 'phases', stage: 'boss', until: 'continue', title: 'Fases',
-      text: 'La barra tiene marcas (umbrales). Al llegar a una, el jefe se para con una animación y cambia de fase: ataca más rápido y con más cosas. Ningún golpe se salta una fase: no hay muertes de un solo golpe.',
+      text: 'La barra tiene marcas. Al llegar a una, el jefe cambia de fase: ataca más rápido y con más cosas.',
     },
     {
       id: 'frenzy', stage: 'boss', until: 'continue', title: 'Ataques frenéticos',
-      text: 'Cascadas de líneas: busca el hueco que deja cada línea. Círculos con rayo: sal del círculo antes de que caiga. Tormentas: muévete sin parar. Todo avisa antes de golpear, y el parry y la esquiva valen igual que en la sala anterior.',
+      text: 'Todo avisa antes de golpear. Con las líneas, busca el hueco; con los círculos, sal antes de que caiga el rayo. El parry y la esquiva también valen.',
     },
     {
       id: 'transform', stage: 'boss', until: 'transform', title: 'Transformaciones',
-      text: 'Llevas la Mega Piedra y el medidor de poder lleno. Elige forma (Mega, Dinamax, Teracristal o Movimiento Z) con X, la cruceta izquierda/derecha o la rueda, y úsala con M, la cruceta arriba o clic en el icono junto a la Poké Ball.',
-      touch: 'Llevas la Mega Piedra y el medidor lleno. Toca una casilla del selector de formas y luego el icono junto a la Poké Ball para transformarte.',
+      text: 'Llevas la Mega Piedra y el medidor lleno. Elige forma con X, la rueda o la cruceta izquierda/derecha, y transfórmate con M, la cruceta arriba o un clic en el icono junto a la Poké Ball.',
+      touch: 'Llevas la Mega Piedra y el medidor de poder lleno. Toca una forma en el selector y luego el icono junto a la Poké Ball.',
     },
     {
       id: 'fusion', stage: 'boss', until: 'continue', title: 'Fusiones',
-      text: 'En las partidas normales, dos poderes compatibles se pueden fusionar en uno más fuerte (en la forja o al coger un poder con las ranuras llenas). Las sinergias de objetos también suman.',
+      text: 'Dos poderes compatibles se pueden fusionar en uno más fuerte, en la forja o al coger un poder con las ranuras llenas.',
     },
     {
       id: 'guide', stage: 'boss', until: 'continue', title: 'Flechas, minimapa y trampilla',
-      text: 'Las flechas guía del borde señalan salas y objetos importantes. El minimapa (arriba a la derecha) marca el jefe, la tienda y los cofres. Al vencer a un jefe se abre la trampilla: písala para seguir.',
+      text: 'Las flechas del borde y el minimapa marcan el jefe, la tienda y los cofres. Al vencer a un jefe se abre la trampilla: písala para seguir.',
     },
     { id: 'mode', stage: 'boss', until: 'continue', title: 'Este modo', text: MODE_TEXT[mode] },
     {
       id: 'finish', stage: 'boss', until: 'continue', title: '¡A por Arceus!',
-      text: 'Ya lo sabes todo. Derrota a Arceus para terminar, o pulsa Saltar para volver al menú. Al salir todo vuelve a la normalidad.',
+      text: 'Ya lo sabes todo. Derrota a Arceus para terminar, o pulsa Saltar para volver al menú.',
     },
   ];
 }
