@@ -185,8 +185,9 @@ export class BossIntroScene extends Phaser.Scene {
 
     // Fin solo o al saltar
     this.time.delayedCall(dur, () => this.finish());
-    // Por si el juego va a pocos FPS: termina también en tiempo real
-    window.setTimeout(() => this.finish(), dur + 1200);
+    // Por si el juego va a pocos FPS: termina también en tiempo real. Si se salta, se quita: si no, cortaría la siguiente
+    const late = window.setTimeout(() => this.finish(), dur + 1200);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.clearTimeout(late));
     const skipAfter = this.time.now + 350;
     const skip = () => this.time.now > skipAfter && this.finish();
     this.input.keyboard?.on('keydown', (e: KeyboardEvent) => ['Enter', ' ', 'Escape', 'Backspace'].includes(e.key) && skip());

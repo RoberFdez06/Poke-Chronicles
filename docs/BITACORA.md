@@ -2900,6 +2900,8 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   Probado en salas de 2 y 3 casillas: las limpia todas.
 - **Disparos enemigos que pegaban sin tocarte.** El dibujo es un núcleo con un halo casi transparente, y el halo también
   daba. Ahora pega el núcleo (`FOE_SHOT_HIT`, 60 % del radio de la imagen).
+- **Presentaciones de jefe y de piso**: al saltarlas quedaba un temporizador que podía cortar la siguiente, o fallar si la
+  pantalla ya se había cerrado. Se quita al cerrarse.
 - **Pruebas de navegador**: 8 de 19 fallaban sin que el juego fallara, por contar pulsaciones en menús que han cambiado y
   por tiempos de espera. Ahora van a cada opción por su nombre (`pick`), adelantan el juego sin dibujar (`advance`,
   `until`) y comparten el recorrido hasta la partida (`toGame`). Pasan todas también sin tarjeta gráfica.

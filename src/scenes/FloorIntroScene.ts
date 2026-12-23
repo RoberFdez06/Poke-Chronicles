@@ -105,7 +105,8 @@ export class FloorIntroScene extends Phaser.Scene {
       this.tweens.add({ targets: bottom, y: H + H / 4, duration: 520, delay: 120, ease: 'Cubic.easeIn', onComplete: () => this.finish() });
     });
     // Por si el reloj del juego va lento: también en tiempo real
-    window.setTimeout(() => this.finish(), STAY + 1400);
+    const late = window.setTimeout(() => this.finish(), STAY + 1400);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.clearTimeout(late));
 
     const skip = () => this.finish();
     this.input.keyboard?.once('keydown-ENTER', skip);
