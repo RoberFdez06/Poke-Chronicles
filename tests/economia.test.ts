@@ -123,12 +123,13 @@ test('partidas necesarias (simulador): primer Pokémon y primera mejora en la pr
   // Una partida media (la simulación muere antes que un jugador real) da más de 55 tickets y 200 caramelos
   assert.ok(r.ticketsPerRun >= 55 && r.candiesPerRun >= 200, `${r.ticketsPerRun} / ${r.candiesPerRun}`);
   assert.ok(r.runsFirstPokemon < 1 && r.runsFirstUpgrade < 1);
-  // La x10 (Épico asegurado) y una estadística al máximo en 1-2 partidas (antes ~2 y ~1,5)
-  assert.ok(r.runsPull10 >= 1 && r.runsPull10 <= 2, `x10: ${r.runsPull10}`);
-  assert.ok(r.runsMaxStat >= 0.8 && r.runsMaxStat <= 1.5, `estadística: ${r.runsMaxStat}`);
+  // Desde el 23/12 se llega más lejos en cada partida, así que se gana más: una x10 (Épico asegurado) en menos de una
+  // partida, y una estadística al máximo en media
+  assert.ok(r.runsPull10 >= 0.5 && r.runsPull10 <= 1, `x10: ${r.runsPull10}`);
+  assert.ok(r.runsMaxStat >= 0.3 && r.runsMaxStat <= 0.8, `estadística: ${r.runsMaxStat}`);
   assert.equal(maxStatCost(), 225);
-  // Lo largo sigue siendo largo: el árbol entero de un Pokémon y un legendario, más de 12 partidas cada uno
-  assert.ok(r.runsFullTree >= 12 && r.runsLegendary >= 12, `${r.runsFullTree} / ${r.runsLegendary}`);
+  // Lo largo sigue siendo largo: el árbol entero de un Pokémon y un legendario, más de 6 partidas cada uno
+  assert.ok(r.runsFullTree >= 6 && r.runsLegendary >= 6, `${r.runsFullTree} / ${r.runsLegendary}`);
   // Con la primera victoria del día, la primera partida ya da para una tirada
   assert.equal(economyReport(600, 3, 15).runsFirstPokemon, 0);
 });

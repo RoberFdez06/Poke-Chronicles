@@ -1,6 +1,6 @@
 // Ataques «frenéticos» de los jefes (inspirados en la Radiance de Hollow Knight y los combos retardados de Elden Ring):
-// - cascada: 10-14 rayos/franjas que se encienden UNO DETRÁS DE OTRO (80-150 ms entre uno y otro), cada uno con su
-//   aviso, y siempre con un hueco seguro que nunca se dispara;
+// - cascada: rayos/franjas que se encienden UNO DETRÁS DE OTRO, cada uno con su aviso, y siempre con un hueco seguro que
+//   nunca se dispara. En los pisos hondos, 10-14 líneas cada 80-150 ms; en el primer jefe, 6 y más despacio (bossRamp.ts);
 // - combo retardado (solo fase 2): 3-5 golpes encadenados (embestida, rayo, zona) con pausas variables y, a veces, un
 //   amago: el aviso se queda encendido más tiempo antes de golpear (nunca menos aviso, solo más);
 // - rayos: círculos marcados en el suelo que se rellenan y parpadean y, al acabar el aviso, reciben un rayo del cielo
@@ -8,6 +8,7 @@
 // Lógica pura (sin Phaser), con tests en tests/bossFrenzy.test.ts. Dibujo en src/ui/art/frenzyFx.ts y ejecución en
 // src/scenes/frenzyRuntime.ts.
 import type { Bounds } from '../level/bounds.ts';
+import { bossRamp, ramped } from './bossRamp.ts';
 import type { Difficulty } from './difficulty.ts';
 
 /** storm: tormenta, varias cascadas solapadas durante varios segundos con un pasillo seguro común que se desplaza. */
@@ -19,18 +20,18 @@ export const isFrenzyAttack = (a: string): a is FrenzyAttack => (FRENZY_ATTACKS 
 export const FRENZY_LABEL: Record<FrenzyAttack, string> = { cascade: 'Cascada', feintCombo: 'Combo retardado', storm: 'Tormenta', chase: 'Acoso', lightning: 'Rayos' };
 
 /**
- * Aviso mínimo de cualquier golpe frenético (ms). Igual que TELEGRAPH_MS (750): más bajo que BLITZ_MIN_WARN (900)
+ * Aviso mínimo de cualquier golpe frenético (ms). Igual que TELEGRAPH_MS (800): más bajo que BLITZ_MIN_WARN (900)
  * porque aquí los avisos se ven venir en cadena (la oleada se anuncia línea a línea mucho antes de llegar a ti) y cada
  * línea es fina; en Fácil sube a 950.
  */
-export const FRENZY_MIN_WARN = 750;
+export const FRENZY_MIN_WARN = 800;
 /** Grosor mínimo de un rayo (px): legible en móvil. */
 export const MIN_LANE_W = 20;
 /** Pasillo libre mínimo (px) que deja siempre el hueco seguro (el jugador mide ~36). */
 export const SAFE_MIN = 48;
-/** Máximo de líneas por cascada (también limita objetos a la vez). */
+/** Máximo de líneas por cascada (también limita objetos a la vez) y mínimo (el primer jefe). */
 export const MAX_LANES = 14;
-export const MIN_LANES = 10;
+export const MIN_LANES = 6;
 
 export interface Pt {
   x: number;
@@ -87,14 +88,15 @@ const BIOME_CASCADE: Record<string, CascadeShape> = {
   bug: 'diagonal', flying: 'sweepH', fighting: 'pincer', normal: 'sweepH',
 };
 
-export function cascadeShapesFor(types: readonly string[], biomeTypes: readonly string[]): CascadeShape[] {
+export function cascadeShapesFor(types: readonly string[], biomeTypes: readonly string[], r = 1): CascadeShape[] {
   const t = types.find((x) => TYPE_CASCADE[x]);
   const out: CascadeShape[] = [...(t ? TYPE_CASCADE[t] : TYPE_CASCADE.normal)];
   const bt = biomeTypes.find((x) => BIOME_CASCADE[x]);
   const extra = bt ? BIOME_CASCADE[bt] : undefined;
   if (extra && !out.includes(extra)) out.push(extra);
-  // Las mezcladas son las más frecuentes (repetidas en la lista; las simples siguen saliendo, pero menos)
-  return [...out, 'mixed', 'mixed', 'mixed', 'mixed', 'mixed'];
+  // Las mezcladas son las más frecuentes en los pisos hondos (repetidas en la lista; las simples siguen saliendo, pero
+  // menos). `r`: rampa del jefe; el primero solo usa las simples, para aprender a leerlas
+  return [...out, ...Array.from({ length: Math.round(5 * r) }, (): CascadeShape => 'mixed')];
 }
 
 /** Siguiente forma sin repetir la última simple (las mezcladas pueden repetirse: cada ráfaga es distinta). */
@@ -103,8 +105,6 @@ export function pickShape(shapes: readonly CascadeShape[], rng: () => number, la
   return opts[Math.floor(rng() * opts.length) % opts.length];
 }
 
-/** 0 en el piso 1 y 1 desde el 6. */
-const depth = (floor: number): number => Math.min(1, Math.max(0, (Math.floor(floor) - 1) / 5));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export interface CascadeSpec {
@@ -121,24 +121,27 @@ export interface CascadeSpec {
   lanesCap?: number;
 }
 
-/** Fase 1: 10-12 líneas, 110-130 ms. Fase 2: 12-14 líneas, 80-100 ms. Fácil: menos líneas, más lentas y más aviso. */
+/**
+ * Del primer jefe al último (bossRamp): fase 1, de 6 a 11 líneas, cada 210 a 115 ms; fase 2, de 8 a 13, cada 180 a 85 ms.
+ * El aviso baja de 1,2 s a 0,8 s. Fácil: aún menos líneas, más lentas y con más aviso.
+ */
 export function cascadeSpec(floor: number, phase: 1 | 2, diff: Difficulty = 'normal'): CascadeSpec {
-  const d = depth(floor);
-  let lanes = (phase === 2 ? 12 : 10) + Math.round(d * 2);
-  let stagger = (phase === 2 ? 100 : 130) - Math.round(d * 20);
-  let warn = phase === 2 ? 750 : 820;
+  const r = bossRamp(floor, diff);
+  let lanes = Math.round(phase === 2 ? ramped(8, 13, r) : ramped(6, 11, r));
+  let stagger = Math.round(phase === 2 ? ramped(180, 85, r) : ramped(210, 115, r));
+  let warn = Math.round(phase === 2 ? ramped(1100, 780, r) : ramped(1200, 850, r));
   if (diff === 'easy') {
-    lanes -= 2;
-    stagger += 30;
-    warn = 950;
+    lanes -= 1;
+    stagger += 25;
+    warn += 100;
   } else if (diff === 'hard') {
     lanes += 1;
-    stagger -= 10;
-    warn = FRENZY_MIN_WARN;
+    stagger -= 5;
+    warn -= 30;
   }
   return {
     lanes: clamp(lanes, MIN_LANES, MAX_LANES),
-    staggerMs: clamp(stagger, 80, 150),
+    staggerMs: clamp(stagger, 80, 240),
     warnMs: Math.max(FRENZY_MIN_WARN, warn),
     onMs: 260,
     width: phase === 2 ? 32 : 28,
@@ -417,15 +420,15 @@ export interface ComboSpec {
 
 /** 3-5 golpes (más en pisos hondos y Difícil). Fácil: 3 golpes, más aviso, pausas más largas y menos amagos. */
 export function comboSpec(floor: number, phase: 1 | 2, diff: Difficulty = 'normal'): ComboSpec {
-  const d = depth(floor);
-  let hits = 3 + Math.round(d) + (phase === 2 ? 1 : 0) + (diff === 'hard' ? 1 : 0);
+  const r = bossRamp(floor, diff);
+  let hits = 3 + (phase === 2 && r >= 0.5 ? 1 : 0) + (diff === 'hard' ? 1 : 0);
   if (diff === 'easy') hits = 3;
   return {
     hits: clamp(hits, 3, 5),
-    warnMs: diff === 'easy' ? 950 : diff === 'hard' ? FRENZY_MIN_WARN : 800,
-    pauseMin: diff === 'easy' ? 450 : 220,
-    pauseMax: diff === 'easy' ? 900 : 700,
-    feintChance: diff === 'easy' ? 0.15 : diff === 'hard' ? 0.45 : 0.35,
+    warnMs: Math.max(FRENZY_MIN_WARN, Math.round(ramped(1100, 820, r)) + (diff === 'easy' ? 50 : diff === 'hard' ? -40 : 0)),
+    pauseMin: Math.round(ramped(520, 240, r)),
+    pauseMax: Math.round(ramped(1000, 720, r)),
+    feintChance: diff === 'easy' ? 0.1 : ramped(0.1, diff === 'hard' ? 0.45 : 0.35, r),
     feintMin: 280,
     feintMax: 520,
     zoneR: diff === 'easy' ? 100 : 120,
@@ -493,21 +496,20 @@ export interface StormSpec {
   strikeMax: number;
 }
 
-/** Fase 1: 3-4 cascadas en 6-10 s; fase 2: 4-5 en 9-14 s. Aviso ≥ 750 ms (950 en Fácil). */
+/** Fase 1: 3 cascadas en 5-9 s; fase 2: 3-5 en 6-12 s, según la rampa. El aviso va de 1,15 s a 0,8 s. */
 export function stormSpec(floor: number, phase: 1 | 2, diff: Difficulty = 'normal', low = false): StormSpec {
-  const d = depth(floor);
-  let cascades = (phase === 2 ? 4 : 3) + Math.round(d);
+  const r = bossRamp(floor, diff);
+  let cascades = (phase === 2 ? 3 : 2) + Math.round(r);
   if (diff === 'hard') cascades++;
-  if (diff === 'easy') cascades--;
   return {
     cascades: clamp(cascades, 3, 5),
     startMin: 600,
     startMax: 900,
-    durMin: phase === 2 ? 9500 : 6500,
-    durMax: phase === 2 ? 13500 : 9500,
-    warnMs: diff === 'easy' ? 950 : Math.max(FRENZY_MIN_WARN, phase === 2 || diff === 'hard' ? 750 : 820),
+    durMin: Math.round(phase === 2 ? ramped(6000, 9000, r) : ramped(5000, 6500, r)),
+    durMax: Math.round(phase === 2 ? ramped(8000, 12000, r) : ramped(7000, 9000, r)),
+    warnMs: Math.max(FRENZY_MIN_WARN, Math.round(ramped(1150, phase === 2 ? 780 : 850, r)) + (diff === 'easy' ? 60 : 0)),
     maxActive: low ? STORM_MAX_ACTIVE_LOW : STORM_MAX_ACTIVE,
-    strikeEvery: (phase === 2 ? 480 : 800) + (diff === 'easy' ? 250 : diff === 'hard' ? -80 : 0),
+    strikeEvery: Math.round(phase === 2 ? ramped(950, 520, r) : ramped(1200, 820, r)) + (diff === 'hard' ? -60 : 0),
     strikeMax: low ? 2 : phase === 2 ? 4 : 3,
   };
 }
@@ -714,7 +716,8 @@ export function maxOverlap(lanes: readonly Lane[]): number {
 }
 
 /** Respiro tras un ataque frenético antes del siguiente (ms): corto, más en fase 2. */
-export const frenzyRest = (phase: 1 | 2, attack: FrenzyAttack): number => (attack === 'storm' ? (phase === 2 ? 250 : 450) : phase === 2 ? 200 : 350);
+export const frenzyRest = (phase: 1 | 2, attack: FrenzyAttack, r = 1): number =>
+  Math.round(attack === 'storm' ? ramped(2000, phase === 2 ? 700 : 900, r) : ramped(phase === 2 ? 1300 : 1600, phase === 2 ? 350 : 500, r));
 
 // --- Acoso (fase 2): ataques que se acercan al jugador ---
 
@@ -747,25 +750,26 @@ export interface ChaseSpec {
 
 /** Fácil: menos y más lentos, más aviso; Difícil: más y algo más rápidos (siempre esquivables). */
 export function chaseSpec(floor: number, phase: 1 | 2, diff: Difficulty = 'normal', low = false): ChaseSpec {
-  const d = depth(floor);
+  // El acoso solo sale desde medio camino de la rampa (frenzyAttacksFor): ahí va de lo suave a lo de siempre
+  const d = bossRamp(floor, diff);
   const e = diff === 'easy';
   const h = diff === 'hard';
   return {
-    creepers: (e ? 3 : h ? 6 : 5) + Math.round(d),
+    creepers: (e ? 3 : h ? 5 : 3) + Math.round(d * 2),
     creepR: e ? 50 : 60,
     creepSpeed: PLAYER_BASE_SPEED * (e ? 0.38 : h ? 0.55 : 0.48),
     creepLife: 2600,
     blastR: e ? 90 : 110,
     puddleR: e ? 44 : 54,
     puddleMs: e ? 2500 : 4000,
-    homers: (e ? 4 : h ? 9 : 7) + Math.round(d * 2),
+    homers: (e ? 3 : h ? 6 : 4) + Math.round(d * 4),
     homerSpeed: PLAYER_BASE_SPEED * (e ? 0.85 : h ? 1.15 : 1),
     homerTurn: e ? 1.4 : h ? 2.2 : 1.9,
     homerLife: e ? 1800 : 2400,
     bolts: e ? 2 : h ? 5 : 4,
     boltR: e ? 90 : 105,
-    warnMs: e ? 950 : FRENZY_MIN_WARN,
-    everyMs: e ? 520 : h ? 330 : 400,
+    warnMs: e ? 1000 : Math.max(FRENZY_MIN_WARN, Math.round(ramped(1000, 780, d))),
+    everyMs: e ? 600 : Math.round(ramped(560, h ? 340 : 420, d)),
     durMs: phase === 2 ? 8000 : 6000,
     maxLive: low ? 16 : 28,
   };
@@ -819,24 +823,24 @@ export interface LightningSpec {
   cover: number;
 }
 
-/** Fase 1: 6-10 rayos cada ~300-400 ms; fase 2: 11-18 cada ~150-260 ms y más apuntados. Fácil más lento y con más aviso. */
+/** Fase 1: 5-9 rayos cada 520-350 ms; fase 2: 8-14 cada 400-210 ms y más apuntados, según la rampa. Fácil, más lento y con más aviso. */
 export function lightningSpec(floor: number, phase: 1 | 2, diff: Difficulty = 'normal'): LightningSpec {
-  const d = depth(floor);
-  let strikes = (phase === 2 ? 13 : 7) + Math.round(d * 2);
-  let stagger = (phase === 2 ? 230 : 380) - Math.round(d * 30);
-  let warn = phase === 2 ? 820 : 900;
+  const r = bossRamp(floor, diff);
+  let strikes = Math.round(phase === 2 ? ramped(8, 14, r) : ramped(5, 9, r));
+  let stagger = Math.round(phase === 2 ? ramped(400, 210, r) : ramped(520, 350, r));
+  let warn = Math.round(phase === 2 ? ramped(1150, 850, r) : ramped(1250, 930, r));
   if (diff === 'easy') {
     strikes -= 1;
-    stagger += 80;
-    warn = 1050;
+    stagger += 60;
+    warn += 80;
   } else if (diff === 'hard') {
     strikes += 1;
     stagger -= 30;
     warn -= 60;
   }
   return {
-    strikes: phase === 2 ? clamp(strikes, 11, 18) : clamp(strikes, 6, 10),
-    staggerMs: phase === 2 ? clamp(stagger, 150, 320) : clamp(stagger, 300, 460),
+    strikes: phase === 2 ? clamp(strikes, 7, 18) : clamp(strikes, 4, 10),
+    staggerMs: phase === 2 ? clamp(stagger, 150, 480) : clamp(stagger, 300, 600),
     warnMs: Math.max(FRENZY_MIN_WARN, warn),
     onMs: LIGHTNING_ON_MS,
     rMin: diff === 'easy' ? 90 : 95,
@@ -935,23 +939,30 @@ export const strikesLiveAt = (ks: readonly Strike[], t: number): Strike[] => ks.
 
 // --- Selección ---
 
-/** Fase 1: cascadas, tormentas y rayos. Fase 2: además combos retardados y acoso. */
-export const frenzyAttacksFor = (phase: 1 | 2): FrenzyAttack[] => (phase === 2 ? ['cascade', 'storm', 'lightning', 'feintCombo', 'chase'] : ['cascade', 'storm', 'lightning']);
-
-/** Probabilidad de que el siguiente ataque del jefe sea frenético: 60 % en fase 1 y 80 % en fase 2 (Fácil ×0,6,
- * Difícil ×1,2 hasta el 95 %). */
-export function frenzyChance(phase: 1 | 2, diff: Difficulty = 'normal'): number {
-  const base = phase === 2 ? 0.8 : 0.6;
-  return diff === 'easy' ? base * 0.6 : diff === 'hard' ? Math.min(0.95, base * 1.2) : base;
+/**
+ * Ataques frenéticos según la fase y la rampa del jefe (bossRamp): el primero solo tiene cascadas y rayos; desde el
+ * segundo piso, combos retardados (fase 2); desde el tercero, tormentas; y desde el cuarto, acoso (fase 2).
+ */
+export function frenzyAttacksFor(phase: 1 | 2, r = 1): FrenzyAttack[] {
+  const out: FrenzyAttack[] = ['cascade'];
+  if (r >= 0.5) out.push('storm');
+  out.push('lightning');
+  if (phase === 2 && r >= 0.25) out.push('feintCombo');
+  if (phase === 2 && r >= 0.75) out.push('chase');
+  return out;
 }
 
-/** ¿Toca un ataque frenético? ~40 % tormentas, ~30 % rayos (sin repetir) y el resto otro (sin repetir el último), o null. */
-export function pickFrenzy(phase: 1 | 2, diff: Difficulty, rng: () => number, last?: string): FrenzyAttack | null {
-  if (rng() >= frenzyChance(phase, diff)) return null;
-  const r = rng();
-  if (r < 0.4) return 'storm';
-  if (r < 0.7 && last !== 'lightning') return 'lightning';
-  const all = frenzyAttacksFor(phase).filter((a) => a !== 'storm' && a !== 'lightning');
-  const opts = all.length > 1 ? all.filter((a) => a !== last) : all;
+/** Probabilidad de que el siguiente ataque sea frenético: fase 1, del 30 al 60 %; fase 2, del 45 al 75 %, según la rampa. */
+export const frenzyChance = (phase: 1 | 2, r = 1): number => (phase === 2 ? ramped(0.45, 0.75, r) : ramped(0.3, 0.6, r));
+
+/** ¿Toca un ataque frenético? Con tormentas, ~30 % tormentas y ~30 % rayos; el resto, otro (sin repetir el último), o null. */
+export function pickFrenzy(phase: 1 | 2, r: number, rng: () => number, last?: string): FrenzyAttack | null {
+  if (rng() >= frenzyChance(phase, r)) return null;
+  const all = frenzyAttacksFor(phase, r);
+  const x = rng();
+  if (x < 0.3 && last !== 'storm' && all.includes('storm')) return 'storm';
+  if (x < 0.6 && last !== 'lightning') return 'lightning';
+  const rest = all.filter((a) => a !== 'storm' && a !== 'lightning');
+  const opts = rest.length > 1 ? rest.filter((a) => a !== last) : rest;
   return opts[Math.floor(rng() * opts.length) % opts.length];
 }

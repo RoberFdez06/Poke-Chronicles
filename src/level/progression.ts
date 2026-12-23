@@ -26,13 +26,14 @@ export interface FloorDifficulty {
 
 export function difficultyFor(floor: number): FloorDifficulty {
   const k = Math.max(0, Math.floor(floor) - 1);
-  const extra = Math.min(3, k);
+  const more = Math.min(4, k);
   return {
-    // T32: algo más duros por piso (antes +35 % de vida y +25 % de daño)
-    hp: 1 + 0.35 * k,
-    damage: 1 + 0.22 * k,
-    speed: Math.min(1.6, 1 + 0.08 * k),
-    enemies: [3 + extra, 5 + extra],
+    // 23/12: sube más despacio (antes +35 % de vida, +22 % de daño y +8 % de velocidad por piso, y de 3-5 a 6-8 enemigos)
+    hp: 1 + 0.28 * k,
+    damage: 1 + 0.14 * k,
+    speed: Math.min(1.5, 1 + 0.06 * k),
+    // 3-4, 3-5, 4-6, 4-7, 5-7…
+    enemies: [3 + Math.floor(more / 2), 4 + Math.ceil(more * 0.75)],
   };
 }
 

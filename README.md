@@ -84,7 +84,8 @@ Es un **fan game gratuito y sin ánimo de lucro** (nunca se cobra dinero real po
 | **Desafío diario** | La misma partida para todos ese día, con racha. |
 | **Partida con código** | Escribes el código de otra partida y juegas exactamente la misma. |
 
-Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords.
+Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords. Los jefes van de menos a más: el primero es suave
+y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el principio.
 
 ## Progreso fuera de la partida
 

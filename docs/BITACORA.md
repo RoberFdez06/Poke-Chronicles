@@ -2899,3 +2899,14 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
 - **Jefes parejos**: el reparto de estadísticas mueve su vida entre ×0,9 y ×1,25 (`BOSS_HP_RANGE`); antes iba de ×0,75
   (Deoxys) a ×1,53 (Regidrago).
 - Test: en ningún piso ni con ninguna especie el minijefe aguanta más que el jefe.
+
+## Menos difícil y personajes más parejos (rama `dificultad`, 23/12)
+
+Medido con un robot que juega partidas enteras con la IA del modo automático (sin esquivar ni hacer parry, 200 ms de reflejos; al caer se le devuelve la vida y se apunta). Muertes por partida de 5 pisos, media de 6 Pokémon: **24,5 antes, unas 4 ahora**.
+
+- **Por qué costaba tanto**: todos los jefes peleaban igual, así que el primero del juego ya venía con tormentas de 10 s, ráfagas de 7 disparos cada 0,6 s y golpes que te vencían en tres. Los iniciales, con 52 de media en sus estadísticas, iban un 25 % por debajo del Pokémon de referencia. El minijefe multiplicaba su vida dos veces.
+- **Rampa de los jefes** (`bossRamp.ts`): de 0 en el piso 1 a 1 en el 5. Ritmo, disparos, ayudantes, velocidad en fase 2, avisos (de 1,2 a 0,8 s), líneas por cascada (de 6 a 11) y qué ataques tienen: tormentas desde el piso 3 y acoso desde el 4.
+- **Números**: jefe 1150 PS y 17 de daño (antes 1300 y 26); por piso, +28 % de vida y +14 % de daño (antes 35 y 22); 3-4 enemigos por sala en el piso 1 y 5-7 en el 5 (antes 3-5 y 6-8).
+- **Personajes** (`underdogMul`, `powerStat`): a los que están por debajo de la media se les sube todo a la vez, sin igualarlos, para que evolucionar siga notándose. Los poderes usan el At. Esp. o, en los físicos, el 90 % del Ataque.
+- **Respiros**: 1,1 s de inmunidad tras un golpe (antes 0,9), 30 % de los PS al bajar de piso, una poción al empezar, más del doble de bayas y aún más si vas mal de vida (`lowHpLuck`).
+- **Fácil** da 3 de cada 4 tickets (antes la mitad). **Difícil** queda parecido al Normal de antes en los jefes.

@@ -3,6 +3,7 @@
 import { EXTRA_BEHAVIORS, type EnemyBehavior } from './enemies.ts';
 import { BLITZ_LABEL, type BlitzAttack } from './bossBlitz.ts';
 import { FRENZY_LABEL, type FrenzyAttack } from './bossFrenzy.ts';
+import { ramped } from './bossRamp.ts';
 
 /**
  * Ráfaga en círculo, embestida en línea recta, lluvia de proyectiles sobre el suelo e invocar ayudantes; T50: espiral
@@ -123,32 +124,35 @@ export function bossAttacks(types: readonly string[]): BossAttack[] {
 
 /** Ayudantes por invocación (más en la fase 2), cuántos puede haber a la vez y su vida respecto a un enemigo normal. */
 // 20/10 (Roberto): los legendarios invocan más
-export const summonCount = (phase: 1 | 2): number => (phase === 2 ? 4 : 3);
-export const MAX_HELPERS = 7;
+// 23/12: según la rampa del jefe (bossRamp.ts): el primero llama a 2 y nunca hay más de 3 a la vez
+export const summonCount = (phase: 1 | 2, r = 1): number => Math.round(phase === 2 ? ramped(2, 4, r) : ramped(2, 3, r));
+export const MAX_HELPERS = 6;
+export const maxHelpers = (r = 1): number => Math.round(ramped(3, MAX_HELPERS, r));
 export const HELPER_HP_MUL = 0.6;
 
 /** Cuántos ayudantes invocar ahora sin pasar del máximo (0 = mejor otro ataque). */
-export const helpersToSummon = (phase: 1 | 2, alive: number): number => Math.max(0, Math.min(summonCount(phase), MAX_HELPERS - alive));
+export const helpersToSummon = (phase: 1 | 2, alive: number, r = 1): number => Math.max(0, Math.min(summonCount(phase, r), maxHelpers(r) - alive));
 
 /** Por debajo de este porcentaje de vida, el jefe pasa a la fase 2 (más rápido y agresivo). */
 export const BOSS_PHASE2_AT = 0.5;
 export const bossPhase = (hpRatio: number): 1 | 2 => (hpRatio < BOSS_PHASE2_AT ? 2 : 1);
 
 /** Aviso antes de cada ataque (ms): lo justo para verlo venir y esquivarlo. */
-export const TELEGRAPH_MS = 750;
+export const TELEGRAPH_MS = 800;
 /** Tiempo entre ataques y cosas que cambian en la fase 2. */
 // 20/10 (Roberto): los legendarios atacan más a menudo (antes 3300 y 2100). 01/11 (frenesí): fase 2 de 1500 a 1300
 // 02/11 (fase 2 agresiva): fase 2 de 1300 a 850, ráfagas cada 600 ms (antes 900) con 7 disparos (antes 5)
-export const attackInterval = (phase: 1 | 2): number => (phase === 2 ? 850 : 2300);
+// 23/12: «es muy difícil». Todo esto va ahora por la rampa del jefe (bossRamp.ts): `r` = 0 el primero, 1 el del piso 5
+export const attackInterval = (phase: 1 | 2, r = 1): number => Math.round(phase === 2 ? ramped(2200, 1000, r) : ramped(3200, 2200, r));
 /** Entre ataque y ataque, ráfagas cortas apuntadas al jugador (ms entre una y otra) y cuántos disparos. */
-export const volleyEvery = (phase: 1 | 2): number => (phase === 2 ? 600 : 1300);
-export const volleyShots = (phase: 1 | 2): number => (phase === 2 ? 7 : 3);
+export const volleyEvery = (phase: 1 | 2, r = 1): number => Math.round(phase === 2 ? ramped(1700, 800, r) : ramped(2400, 1400, r));
+export const volleyShots = (phase: 1 | 2, r = 1): number => Math.round(phase === 2 ? ramped(3, 6, r) : ramped(2, 3, r));
 /** Además, cada cierto tiempo llaman refuerzos por su cuenta (ms). */
-export const reinforceEvery = (phase: 1 | 2): number => (phase === 2 ? 7000 : 10000);
+export const reinforceEvery = (phase: 1 | 2, r = 1): number => Math.round(phase === 2 ? ramped(14000, 8000, r) : ramped(18000, 11000, r));
 export const ringCount = (phase: 1 | 2): number => (phase === 2 ? 16 : 10);
 export const rainCount = (phase: 1 | 2): number => (phase === 2 ? 6 : 4);
-/** Velocidad del jefe en fase 2 (antes 1,3). */
-export const PHASE2_SPEED = 1.55;
+/** Velocidad del jefe en fase 2: de ×1,2 el primero a ×1,5. */
+export const phase2Speed = (r = 1): number => ramped(1.2, 1.5, r);
 
 /** Siguiente ataque al azar, sin repetir el último si hay otros. */
 export function pickAttack(attacks: readonly BossAttack[], rng: () => number, last?: BossAttack): BossAttack {

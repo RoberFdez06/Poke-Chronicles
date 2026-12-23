@@ -36,10 +36,16 @@ test('la dificultad sube con el piso', () => {
   const a = difficultyFor(1);
   const b = difficultyFor(3);
   assert.deepEqual([a.hp, a.damage, a.speed], [1, 1, 1]);
-  assert.deepEqual(a.enemies, [3, 5]);
+  assert.deepEqual(a.enemies, [3, 4]);
   assert.ok(b.hp > a.hp && b.damage > a.damage && b.speed > a.speed);
   assert.ok(b.enemies[0] > a.enemies[0]);
-  assert.ok(difficultyFor(100).speed <= 1.6);
+  assert.ok(difficultyFor(100).speed <= 1.5);
+  // Nunca baja de un piso al siguiente, y el quinto no llega al doble de daño
+  for (let f = 1; f < 12; f++) {
+    const [x, y] = [difficultyFor(f), difficultyFor(f + 1)];
+    assert.ok(y.hp > x.hp && y.damage > x.damage && y.enemies[0] >= x.enemies[0] && y.enemies[1] >= x.enemies[1], `piso ${f}`);
+  }
+  assert.ok(difficultyFor(5).damage < 2 && difficultyFor(5).hp < 2.5);
 });
 
 test('los tickets escalan con el piso: jefe 6 + 2 × piso, salas +1 cada dos pisos hasta +2 (economía 06/11)', () => {

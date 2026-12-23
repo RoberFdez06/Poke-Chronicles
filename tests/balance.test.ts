@@ -33,18 +33,18 @@ test('monedas: la tienda obliga a elegir', () => {
   }
 });
 
-test('bayas: un premio raro, 1-2 por piso de media', () => {
+test('bayas: 2-3 por piso de media (más si vas mal de vida)', () => {
   let total = 0;
   for (let f = 1; f <= FLOOR_COUNT; f++) total += expectedFloorRewards(f).berries;
   const avg = total / FLOOR_COUNT;
-  assert.ok(avg >= 1 && avg <= 2, `${avg}`);
+  assert.ok(avg >= 2 && avg <= 3, `${avg}`);
 });
 
-test('un jefe del piso 1 dura 30-60 s con un personaje normal sin mejoras', () => {
+test('un jefe del piso 1 dura 20-45 s con un personaje normal sin mejoras (jugando de verdad, más o menos el doble)', () => {
   // Disparo base y un poder de potencia 60, acertando el 70 % (lo mismo que scripts/simulate.ts)
   const dps = (BASE_STATS.damage / (BASE_STATS.fireDelay / 1000) + (60 * 0.5 * 1.2) / 1.08) * 0.7;
   const s = bossStats(AVERAGE_STATS, difficultyFor(1)).hp / dps;
-  assert.ok(s >= 30 && s <= 60, `${s}`);
+  assert.ok(s >= 20 && s <= 45, `${s}`);
 });
 
 test('cada jefe tiene al menos dos ataques y una segunda fase', () => {

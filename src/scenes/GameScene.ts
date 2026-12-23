@@ -116,7 +116,7 @@ import {
   rainCount,
   ringCount,
   BossAttack,
-  PHASE2_SPEED,
+  phase2Speed,
   TELEGRAPH_MS,
   HELPER_HP_MUL,
   helpersToSummon,
@@ -126,7 +126,7 @@ import {
   biomeExtraAttacks,
   bossAttacksFor,
   hazardSpec,
-  MAX_HELPERS,
+  maxHelpers,
   MEGA_ATTACK_LABEL,
   MEGA_BLAST_WIDTH,
   megaBlastAngles,
@@ -279,6 +279,9 @@ import {
   CHALLENGE_WAVES,
   START_BOMBS,
   START_KEYS,
+  START_POTIONS,
+  lowHpLuck,
+  restedHp,
   LootDrop,
   ShopSlot,
 } from '../data/loot';
@@ -389,6 +392,7 @@ import { canOfferRevive, reviveCost, revivedHp, REVIVE_IMMUNE_MS } from '../data
 import type { SecondChanceChoice } from './SecondChanceScene';
 import { accountInfo } from '../net/cloud';
 import { CASCADE_LABEL, CASCADE_SHAPES, cascadePlan, cascadeShapesFor, cascadeSpec, comboPlan, comboSpec, chaseSpec, frenzyRest, isFrenzyAttack, lightningPlan, lightningSpec, normalizeShape, pickFrenzy, pickShape, stormPlan, stormSpec, type CascadeShape, type FrenzyAttack } from '../data/bossFrenzy';
+import { bossRamp } from '../data/bossRamp';
 import { frenzyHazards, runCascade, runChase, runCombo, runLightning, type FrenzyHost } from './frenzyRuntime';
 import { bodyCircle, circle, hitboxDebugEnabled, hitsCircle, hitsPlayer, outline, ray, HITBOX_DEBUG_KEY, PLAYER_HURT_R, type Shape } from '../data/hitbox';
 import { beamHalf, bossLaserHit, dashHit, emergeHit, megaBlastHit, meteorHit, miasmaHit, novaHit, shockHit } from '../data/attackHitboxes';
@@ -413,6 +417,8 @@ const WALL = 40;
 const POWER_SLOT = 40;
 /** Radio máximo del cuerpo del jugador (px): menos de media casilla, para caber por pasillos de una casilla. */
 const PLAYER_BODY_R = 16;
+/** Invulnerable tras un golpe (antes 900): con los ataques en cadena de los jefes, un fallo costaba dos golpes seguidos. */
+const HURT_IMMUNE_MS = 1100;
 const DOOR = 120;
 /** Hueco libre alrededor de la trampilla (radio en px), de más a menos: se usa el primero que quepa. */
 const TRAPDOOR_CLEARANCE = [120, 96, 72, 56] as const;
@@ -475,7 +481,10 @@ const pretty = (s: string) => s.replace(/-/g, ' ');
 export type FloorCarry = Pick<
   RunSave,
   'floor' | 'bossHistory' | 'hp' | 'passives' | 'slots' | 'nextSlotReplace' | 'movePool' | 'earned' | 'coins' | 'formId' | 'keys' | 'bombs' | 'active' | 'healed' | 'counters' | 'hpSacrificed' | 'eggLeft' | 'allyId' | 'tiredRooms' | 'potions' | 'secondChance' | 'bossesBeaten' | 'powerMeter' | 'zUsed' | 'reactionsFound' | 'storiesSeen' | 'route' | 'routesTaken' | 'gardenBerries' | 'legendHunt'
-> & Partial<Pick<RunSave, 'itemLevels' | 'teraPick' | 'dark' | 'fusionFloor' | 'powerSel'>>;
+> & Partial<Pick<RunSave, 'itemLevels' | 'teraPick' | 'dark' | 'fusionFloor' | 'powerSel'>> & {
+  /** PS recuperados al descansar entre pisos (solo para el aviso). */
+  rested?: number;
+};
 
 /** Secuencias de azar del desafío diario (ver GameScene.rng). */
 const RNG = { rooms: 0, boss: 1, items: 2, chest: 3, shop: 4, clear: 5 } as const;
@@ -1382,7 +1391,7 @@ export class GameScene extends Phaser.Scene {
     this.minibossKind = undefined;
     this.guardianKind = undefined;
     this.tiredRooms = r?.tiredRooms ?? this.carry?.tiredRooms ?? 0;
-    this.potions = r?.potions ?? this.carry?.potions ?? 0;
+    this.potions = r?.potions ?? this.carry?.potions ?? START_POTIONS;
     // T85: al empezar partida (no al bajar de piso ni al continuar) te llevas bayas de la cesta del huerto
     this.gardenBerries = r ? [...r.gardenBerries] : this.carry ? [...this.carry.gardenBerries] : this.codeRun ? [] : takeGardenBerries();
     if (!r && !this.carry && this.gardenBerries.length > 0) {
@@ -2923,6 +2932,11 @@ export class GameScene extends Phaser.Scene {
     return this.mode === 'waves' ? waveSpec(this.floorNum).level : this.floorNum;
   }
 
+  /** Cuánto aprieta el jefe de este piso (bossRamp.ts): 0 el primero, 1 desde el piso 5. */
+  private bossR(): number {
+    return bossRamp(this.level(), this.diff);
+  }
+
   /** Semilla de las especies enemigas (en Oleadas cambia con el nivel, en el resto con el piso). */
   private foeRng(level: number) {
     const base = this.floorSeed ^ 0x5bd1e995;
@@ -3600,8 +3614,9 @@ export class GameScene extends Phaser.Scene {
     if (this.mode !== 'waves') {
       const where = progressText(this.mode, this.floorNum);
       const head = r ? 'Partida cargada' : this.runLabel();
+      const rested = !r && this.carry?.rested ? `\nHas descansado: +${this.carry.rested} PS` : '';
       this.notify(`${head}
-${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
+${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     if (this.allyId) this.spawnAlly();
     if (this.weather) {
@@ -8302,7 +8317,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
    * mientras tanto el vigilante de inactividad no le empuja. Se calcula al final del fotograma, cuando ya se sabe.
    */
   private bossCastFrom(b: Sprite, ai: EnemyAI, time: number, rage: boolean) {
-    const gap = attackInterval(ai.phase ?? 1) * (rage ? 0.65 : 1);
+    const gap = attackInterval(ai.phase ?? 1, this.bossR()) * (rage ? 0.65 : 1);
     ai.castUntil = time + TELEGRAPH_MS + 400;
     this.time.delayedCall(0, () => {
       if (b.active && (ai.nextAttack ?? 0) > time + BOSS_RETRY_MS) ai.castUntil = Math.max(ai.castUntil ?? 0, (ai.nextAttack ?? 0) - gap);
@@ -8335,7 +8350,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
         bossAura(this, b, col, () => { const bd = b.body as Body | null; return bd ? bd.bottom : b.y + b.displayHeight / 2; });
         this.tweens.add({ targets: b, scaleX: b.scaleX * 1.18, scaleY: b.scaleY * 1.18, duration: 160, yoyo: true, ease: 'Quad.easeOut' });
       }
-      b.setData('speed', (b.getData('speed') as number) * PHASE2_SPEED);
+      b.setData('speed', (b.getData('speed') as number) * phase2Speed(this.bossR()));
       this.cameras.main.shake(250, 0.006);
       this.notify(`¡${(b.getData('bname') as string | undefined) ?? this.bossName} se enfurece!`, { kind: 'danger', icon: 'pokeball' });
       ai.nextAttack = time + 900;
@@ -8356,16 +8371,16 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     const reachLos = this.foeHasLos(b);
     if (aimUsable(reachLos, reachDist) && time >= ((b.getData('volleyAt') as number | undefined) ?? time + 1200) && time < (ai.nextAttack ?? 0) - 500) {
       const to = new Phaser.Math.Vector2(this.player.x - b.x, this.player.y - b.y).normalize();
-      castPattern(this.host, 'foe', b, to, { k: 'shot', n: volleyShots(ph), spread: 0.55, speed: 300, size: 1.2 }, Math.max(1, Math.round((b.getData('dmg') as number) * 0.45)), ai.type, 0.6);
+      castPattern(this.host, 'foe', b, to, { k: 'shot', n: volleyShots(ph, this.bossR()), spread: 0.55, speed: 300, size: 1.2 }, Math.max(1, Math.round((b.getData('dmg') as number) * 0.45)), ai.type, 0.6);
     }
-    if (time >= ((b.getData('volleyAt') as number | undefined) ?? 0)) b.setData('volleyAt', time + volleyEvery(ph));
+    if (time >= ((b.getData('volleyAt') as number | undefined) ?? 0)) b.setData('volleyAt', time + volleyEvery(ph, this.bossR()));
     // …y refuerzos por su cuenta cada cierto tiempo
     const reinforceAt = b.getData('reinforceAt') as number | undefined;
-    if (reinforceAt === undefined) b.setData('reinforceAt', time + reinforceEvery(ph));
+    if (reinforceAt === undefined) b.setData('reinforceAt', time + reinforceEvery(ph, this.bossR()));
     else if (time >= reinforceAt && time < (ai.nextAttack ?? 0) - TELEGRAPH_MS) {
-      b.setData('reinforceAt', time + reinforceEvery(ph));
+      b.setData('reinforceAt', time + reinforceEvery(ph, this.bossR()));
       const helpers = this.enemies.getChildren().filter((c) => c.active && (c as Sprite).getData('helper')).length;
-      if (megaHelpersToSummon(helpersToSummon(ph, 0), MAX_HELPERS, helpers, !!b.getData('mega')) > 0) this.bossSummon(b, ai);
+      if (megaHelpersToSummon(helpersToSummon(ph, 0, this.bossR()), maxHelpers(this.bossR()), helpers, !!b.getData('mega')) > 0) this.bossSummon(b, ai);
     }
     if (time < (ai.nextAttack ?? 0)) return;
     const rage = !!b.getData('rage');
@@ -8377,7 +8392,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       const mv = options[Math.floor(Math.random() * options.length)];
       b.setData('lastMove', mv.id);
       const mtype = btypes.find((t) => (TYPE_STYLES[t] ?? []).includes(mv)) ?? ai.type;
-      ai.nextAttack = time + attackInterval(ai.phase ?? 1) * (rage ? 0.65 : 1) + TELEGRAPH_MS + 400;
+      ai.nextAttack = time + attackInterval(ai.phase ?? 1, this.bossR()) * (rage ? 0.65 : 1) + TELEGRAPH_MS + 400;
       this.foeMove(b, mv, mtype, Math.round((b.getData('dmg') as number) * 0.7), TELEGRAPH_MS, true);
       return;
     }
@@ -8385,7 +8400,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     if (b.getData('mega') && b.getData('lastMega') !== true && Math.random() < 0.34) {
       b.setData('lastMega', true);
       const ms = this.bossMegaBlast(b, ai);
-      ai.nextAttack = time + ms + attackInterval(ai.phase ?? 1) * (rage ? 0.65 : 1);
+      ai.nextAttack = time + ms + attackInterval(ai.phase ?? 1, this.bossR()) * (rage ? 0.65 : 1);
       return;
     }
     b.setData('lastMega', false);
@@ -8398,9 +8413,9 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       return;
     }
     // Frenesí (bossFrenzy.ts): a menudo, una cascada (y en fase 2 también combos retardados) en lugar del ataque normal
-    const attack = (ai.boss ? pickFrenzy(ai.phase ?? 1, this.diff, Math.random, ai.lastAttack) : null) ?? pickAttack(usable, Math.random, ai.lastAttack);
+    const attack = (ai.boss ? pickFrenzy(ai.phase ?? 1, this.bossR(), Math.random, ai.lastAttack) : null) ?? pickAttack(usable, Math.random, ai.lastAttack);
     ai.lastAttack = attack;
-    ai.nextAttack = time + attackInterval(ai.phase ?? 1) * (rage ? 0.65 : 1) + TELEGRAPH_MS;
+    ai.nextAttack = time + attackInterval(ai.phase ?? 1, this.bossR()) * (rage ? 0.65 : 1) + TELEGRAPH_MS;
     if (attack === 'ring') this.bossRing(b, ai);
     else if (attack === 'charge') this.bossCharge(b, ai, time);
     else if (attack === 'summon') this.bossSummon(b, ai);
@@ -8414,7 +8429,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     } else if (isFrenzyAttack(attack)) {
       // Tras un frenesí, el siguiente llega con poco respiro (frenzyRest), no con el intervalo entero
       const ms = this.bossFrenzy(b, ai, attack, ai.phase ?? 1);
-      ai.nextAttack = time + ms + frenzyRest(ai.phase ?? 1, attack);
+      ai.nextAttack = time + ms + frenzyRest(ai.phase ?? 1, attack, this.bossR());
     } else {
       // T50: los ataques extra duran más; el siguiente espera a que acaben
       const ms = this.bossExtra(b, ai, attack, ai.phase ?? 1);
@@ -8477,7 +8492,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       finaleShiftFx(this, m.x, m.y, bb ? bb.bottom : m.y + m.displayHeight / 2, col, next);
       if (next === 2) {
         mai.phase = 2;
-        m.setData('speed', (m.getData('speed') as number) * PHASE2_SPEED);
+        m.setData('speed', (m.getData('speed') as number) * phase2Speed(this.bossR()));
         bossAura(this, m, col, feet);
       }
       if (next === 4) {
@@ -8546,7 +8561,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     b.setData('flast', attack);
     if (attack === 'nova') this.finaleSinceNova = 0;
     else if (list.includes('nova')) this.finaleSinceNova++;
-    const gap = attackInterval(ai.phase ?? 1) * finaleIntervalMul(this.finalePh);
+    const gap = attackInterval(ai.phase ?? 1, this.bossR()) * finaleIntervalMul(this.finalePh);
     ai.nextAttack = time + gap + TELEGRAPH_MS;
     if (attack === 'judgment' || attack === 'nova') {
       const ms = attack === 'judgment' ? this.bossJudgment(b, ai) : this.bossNova(b, ai);
@@ -9471,7 +9486,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     const alive = this.enemies.getChildren().filter((c) => c.active && (c as Sprite).getData('helper')).length;
     // T66: megaevolucionado invoca más (y con un tope algo mayor)
     const arc = !!b.getData('arceus') && this.arceusKinds.length > 0;
-    const n = arc ? arceusCanSummon(alive, !!b.getData('arceusSupreme')) : megaHelpersToSummon(helpersToSummon(ai.phase ?? 1, 0), MAX_HELPERS, alive, !!b.getData('mega'));
+    const n = arc ? arceusCanSummon(alive, !!b.getData('arceusSupreme')) : megaHelpersToSummon(helpersToSummon(ai.phase ?? 1, 0, this.bossR()), maxHelpers(this.bossR()), alive, !!b.getData('mega'));
     // Ayudantes de su tipo (si no hay, de los del piso). Arceus: solo legendarios y ultraentes
     const own = this.summonKinds.filter((k) => k.types.includes(ai.type));
     const kinds = arc ? this.arceusKinds : own.length ? own : this.summonKinds.length ? this.summonKinds : this.foeKinds;
@@ -9806,7 +9821,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       // Tormenta: varias cascadas solapadas con un pasillo seguro común que se desplaza (stormPlan)
       const types = (b.getData('btypes') as string[] | undefined) ?? this.bossTypes;
       this.bossLabel(BOSS_ATTACK_LABEL.storm, color);
-      const plan = stormPlan(host.arena, stormSpec(this.level(), phase, this.diff, host.low), b, this.player, cascadeShapesFor(types, this.biome.types), Math.random, cascadeSpec(this.level(), phase, this.diff));
+      const plan = stormPlan(host.arena, stormSpec(this.level(), phase, this.diff, host.low), b, this.player, cascadeShapesFor(types, this.biome.types, this.bossR()), Math.random, cascadeSpec(this.level(), phase, this.diff));
       runCascade(host, plan);
       runLightning(host, plan);
       ms = plan.totalMs;
@@ -9818,7 +9833,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       ms = plan.totalMs;
     } else if (attack === 'cascade') {
       const types = (b.getData('btypes') as string[] | undefined) ?? this.bossTypes;
-      const sh = shape ?? pickShape(cascadeShapesFor(types, this.biome.types), Math.random, b.getData('lastShape') as CascadeShape | undefined);
+      const sh = shape ?? pickShape(cascadeShapesFor(types, this.biome.types, this.bossR()), Math.random, b.getData('lastShape') as CascadeShape | undefined);
       b.setData('lastShape', sh);
       this.bossLabel(CASCADE_LABEL[sh], color);
       const plan = cascadePlan(host.arena, sh, cascadeSpec(this.level(), phase, this.diff), b, Math.random);
@@ -11239,7 +11254,8 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     const carry: FloorCarry = {
       floor: this.floorNum + 1,
       bossHistory: [...this.bossHistory],
-      hp: this.hp,
+      hp: restedHp(this.hp, this.stats.maxHp),
+      rested: Math.round(restedHp(this.hp, this.stats.maxHp) - this.hp),
       passives: [...this.passives],
       slots: [...this.slots],
       nextSlotReplace: this.nextSlotReplace,
@@ -12861,10 +12877,11 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     this.mission({ kind: 'defeat', types: boss ? this.bossTypes : ((enemy.getData('types') as string[] | undefined) ?? []) });
     // Monedas solo donde hay tienda en la que gastarlas; bayas siempre
     const hasShop = this.floor.shopId !== undefined;
-    const loot = enemy.getData('helper') ? [] : rollEnemyLoot(Math.random, boss);
+    const luck = lowHpLuck(this.hp / this.stats.maxHp);
+    const loot = enemy.getData('helper') ? [] : rollEnemyLoot(Math.random, boss, luck);
     // Combo (Frenesí o más): probabilidad de una tirada de botín extra
     const comboLoot = comboBonus(this.combo).loot;
-    if (!enemy.getData('helper') && comboLoot > 0 && Math.random() < comboLoot) loot.push(...rollEnemyLoot(Math.random, false));
+    if (!enemy.getData('helper') && comboLoot > 0 && Math.random() < comboLoot) loot.push(...rollEnemyLoot(Math.random, false, luck));
     if (enemy.getData('shiny')) {
       // Un shiny suelta más: monedas de 5 y una llave
       for (let k = 0; k < SHINY_ENEMY.extraCoins; k++) loot.push({ kind: 'coin', value: 5 });
@@ -12879,7 +12896,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       if (sid && !this.codeRun && addDarkSeen(sid)) this.popup(enemy.x, enemy.y - 72, 'Oscuro descubierto', DARK_COLORS.glow);
     }
     // Sinergias: Día de Pago (botín extra) y Gigadrenado / Fuego Sagrado (cada baja cura)
-    if (!enemy.getData('helper') && this.synFx.extraDrop > 0 && Math.random() < this.synFx.extraDrop) loot.push(...rollEnemyLoot(Math.random, false));
+    if (!enemy.getData('helper') && this.synFx.extraDrop > 0 && Math.random() < this.synFx.extraDrop) loot.push(...rollEnemyLoot(Math.random, false, luck));
     if (this.synFx.healOnKill > 0 && this.hp > 0 && this.hp < this.stats.maxHp) {
       const heal = Math.min(this.synFx.healOnKill, this.stats.maxHp - this.hp);
       this.hp += heal;
@@ -13902,7 +13919,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       this.popup(this.player.x, this.player.y - 50, '¡Escudo!', 0x6ad0f0);
       return;
     }
-    this.invulnUntil = now + 900;
+    this.invulnUntil = now + HURT_IMMUNE_MS;
     sfx('hurt');
     // Recibir daño ya no corta el combo: le quita tiempo (antes un roce lo dejaba a cero)
     comboHurt(this.combo);

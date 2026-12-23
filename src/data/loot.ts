@@ -43,13 +43,24 @@ export const LOOT_CHANCE = {
   coin: 0.08,
   /** De las monedas que caen, cuántas son de 5. */
   bigCoin: 0.12,
-  aranja: 0.013,
-  zidra: 0.004,
+  // 23/12: más del doble (eran 1,3 % y 0,4 %): unas 2 por piso, y más si vas mal de vida (ver lowHpLuck)
+  aranja: 0.03,
+  zidra: 0.008,
   key: 0.03,
   bomb: 0.03,
   /** T49: poción que se guarda (como las bombas) y se usa cuando quieras. */
-  potion: 0.012,
+  potion: 0.02,
 } as const;
+
+/**
+ * Suerte cuando vas mal: con menos del 60 % de los PS caen el doble de bayas y pociones, y con menos del 35 %, el triple.
+ * No se anuncia: solo evita la racha de morir por no haber visto una baya en todo el piso.
+ */
+export const lowHpLuck = (hpRatio: number): number => (hpRatio < 0.35 ? 3 : hpRatio < 0.6 ? 2 : 1);
+
+/** Al bajar de piso se descansa: esta parte de los PS máximos. */
+export const FLOOR_REST = 0.3;
+export const restedHp = (hp: number, maxHp: number): number => Math.min(maxHp, hp + Math.round(maxHp * FLOOR_REST));
 
 /** Pociones que puedes llevar a la vez y lo que cura cada una (T49). */
 export const MAX_POTIONS = 3;
@@ -58,16 +69,16 @@ export const CARRIED_POTION_HEAL = 30;
 export const canCarryPotion = (potions: number): boolean => potions < MAX_POTIONS;
 
 /** Botín de un enemigo al caer. El jefe siempre suelta una Baya Zidra y un puñado de monedas. */
-export function rollEnemyLoot(rng: () => number, boss = false): LootDrop[] {
+export function rollEnemyLoot(rng: () => number, boss = false, luck = 1): LootDrop[] {
   if (boss) return [{ kind: 'berry', id: 'zidra' }, { kind: 'coin', value: 5 }];
   const out: LootDrop[] = [];
   if (rng() < LOOT_CHANCE.coin) out.push({ kind: 'coin', value: rng() < LOOT_CHANCE.bigCoin ? 5 : 1 });
-  const b = rng();
+  const b = rng() / luck;
   if (b < LOOT_CHANCE.zidra) out.push({ kind: 'berry', id: 'zidra' });
   else if (b < LOOT_CHANCE.zidra + LOOT_CHANCE.aranja) out.push({ kind: 'berry', id: 'aranja' });
   if (rng() < LOOT_CHANCE.key) out.push({ kind: 'key' });
   if (rng() < LOOT_CHANCE.bomb) out.push({ kind: 'bomb' });
-  if (rng() < LOOT_CHANCE.potion) out.push({ kind: 'potion' });
+  if (rng() / luck < LOOT_CHANCE.potion) out.push({ kind: 'potion' });
   return out;
 }
 
@@ -86,9 +97,10 @@ export function rollChest(rng: () => number): ChestPrize {
   return { kind: 'loot', drops: [{ kind: 'berry', id: rng() < 0.5 ? 'aranja' : 'zidra' }, { kind: 'bomb' }] };
 }
 
-/** Con cuántas bombas y llaves empiezas (como en Isaac: una bomba, ninguna llave). */
+/** Con cuántas bombas, llaves y pociones empiezas (como en Isaac: una bomba, ninguna llave; y una poción de reserva). */
 export const START_BOMBS = 1;
 export const START_KEYS = 0;
+export const START_POTIONS = 1;
 
 /** Bomba: tarda en estallar, alcance (px), daño a enemigos y a ti si te pilla. */
 export const BOMB = { fuse: 1300, radius: 110, damage: 60, selfDamage: 12 } as const;

@@ -70,9 +70,9 @@ test('tormenta: 3-5 cascadas solapadas, duración por fase, aviso mínimo, rampa
       const gap = p.starts[i] - p.starts[i - 1];
       assert.ok(gap >= 600 && gap <= 900);
     }
-    const [lo, hi] = phase === 2 ? [9000, 14000] : [6000, 10000];
+    const [lo, hi] = phase === 2 ? [6000, 13000] : [4900, 10000];
     assert.ok(p.totalMs >= lo && p.totalMs <= hi, `duración ${p.totalMs} (fase ${phase})`);
-    const minWarn = diff === 'easy' ? 950 : FRENZY_MIN_WARN;
+    const minWarn = diff === 'easy' ? 900 : FRENZY_MIN_WARN;
     for (const l of p.lanes) assert.ok(l.fireAt - l.warnAt >= minWarn - 1e-6);
     assert.ok(maxOverlap(p.lanes) <= (low ? STORM_MAX_ACTIVE_LOW : STORM_MAX_ACTIVE));
     // Solape: la segunda cascada avisa mientras la primera ya dispara
@@ -82,27 +82,26 @@ test('tormenta: 3-5 cascadas solapadas, duración por fase, aviso mínimo, rampa
     const at = (t0: number, t1: number) => p.lanes.filter((l) => l.fireAt >= t0 && l.fireAt < t1).length;
     const third = p.totalMs / 3;
     assert.ok(at(0, third) < at(2 * third, p.totalMs + 1), 'rampa');
-    assert.ok(p.lanes.length >= 25, `densa (${p.lanes.length})`);
+    assert.ok(p.lanes.length >= 18, `densa (${p.lanes.length})`);
     // Rayos en círculo combinados con las líneas, dentro de la sala y con aviso
     assert.ok(p.strikes.length >= (phase === 2 ? 4 : 2), `rayos ${p.strikes.length}`);
     for (const k of p.strikes) assert.ok(k.fireAt - k.warnAt >= minWarn - 1e-6 && !k.aimed);
   });
 });
 
-test('selección: 60 % / 80 % de frenesí (Fácil ×0,6, Difícil ×1,2 hasta 95 %), la mitad tormentas', () => {
-  assert.equal(frenzyChance(1), 0.6);
-  assert.equal(frenzyChance(2), 0.8);
-  assert.ok(Math.abs(frenzyChance(1, 'easy') - 0.36) < 1e-9);
-  assert.ok(Math.abs(frenzyChance(2, 'hard') - 0.95) < 1e-9);
+test('selección: del 30 / 45 % de frenesí del primer jefe al 60 / 75 % del último, y de tormenta algo menos de un tercio', () => {
+  assert.deepEqual([frenzyChance(1, 0), frenzyChance(2, 0)], [0.3, 0.45]);
+  assert.deepEqual([frenzyChance(1), frenzyChance(2)], [0.6, 0.75]);
   const rng = mulberry32(3);
   let f = 0;
   let s = 0;
   for (let i = 0; i < 4000; i++) {
-    const a = pickFrenzy(2, 'normal', rng);
+    const a = pickFrenzy(2, 1, rng);
     if (a) f++;
     if (a === 'storm') s++;
   }
-  assert.ok(f > 3000 && f < 3400);
-  assert.ok(s > f * 0.32 && s < f * 0.48);
+  assert.ok(f > 2850 && f < 3150);
+  assert.ok(s > f * 0.24 && s < f * 0.36);
+  for (let i = 0; i < 400; i++) assert.notEqual(pickFrenzy(1, 0.25, rng), 'storm', 'antes del piso 3 no hay tormentas');
   assert.ok(CASCADE_SHAPES.length >= 5);
 });
