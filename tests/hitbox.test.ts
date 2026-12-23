@@ -94,3 +94,10 @@ test('la capa de depuración de hitboxes solo en desarrollo o admin, y pedida', 
   assert.equal(hitboxDebugEnabled('', '1', true), true);
   assert.deepEqual(bodyCircle({ center: { x: 5, y: 6 }, width: 40, height: 30 }), { x: 5, y: 6, r: 15 });
 });
+
+test('los disparos enemigos pegan por su núcleo y no por el halo de alrededor', async () => {
+  const { FOE_SHOT_HIT } = await import('../src/data/hitbox.ts');
+  // Imagen de 24 px (12 de radio); el núcleo más pequeño, 7 de radio (bicho, agua y eléctrico)
+  const r = 12 * FOE_SHOT_HIT;
+  assert.ok(r >= 6 && r <= 7.5, `${r}`);
+});

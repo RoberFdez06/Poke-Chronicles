@@ -1,6 +1,7 @@
 // Teclas configurables (T44): se cambia la bomba a Q en Ajustes > Controles y la partida la usa.
 import { test, expect } from '@playwright/test';
-import { collectErrors, mockPokeApi, press, waitScene, waitSceneProp, toMenu } from './helpers';
+import { collectErrors, firstRun, mockPokeApi, pick, press, toMenu, waitScene, waitSceneProp } from './helpers';
+import { ACTIONS } from '../../src/data/keybinds';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
@@ -11,18 +12,14 @@ test('cambiar una tecla en Ajustes y usarla en la partida', async ({ page }) => 
   await page.goto('/');
   await waitScene(page, 'Title', 2500);
   await toMenu(page);
-  // Menú: Jugar, Gacha, Pokédex, Mejoras, Controles, Ajustes
-  await press(page, 'ArrowDown', 5);
-  await press(page, 'Enter');
+  await pick(page, 'Menu', 'Ajustes');
   await waitScene(page, 'Settings');
-  // Ajustes: Música, Efectos, Pantalla completa, Efectos visuales, Mostrar FPS, Controles y teclas
-  await press(page, 'ArrowDown', 5);
-  await press(page, 'Enter');
+  await pick(page, 'Settings', 'controls');
   await waitScene(page, 'Keys');
 
-  // Bomba es la 14.ª acción: a la derecha (Poder 2) y 4 abajo
-  await press(page, 'ArrowRight');
-  await press(page, 'ArrowDown', 4);
+  await press(page, 'ArrowDown', ACTIONS.indexOf('bomb') % 12);
+  if (ACTIONS.indexOf('bomb') >= 12) await press(page, 'ArrowRight');
+  await waitSceneProp(page, 'Keys', 'selected', ACTIONS.indexOf('bomb'));
   await press(page, 'Enter');
   await page.waitForTimeout(150);
   // W ya es "Moverse arriba": avisa y no cambia
@@ -41,13 +38,7 @@ test('cambiar una tecla en Ajustes y usarla en la partida', async ({ page }) => 
   await press(page, 'Enter');
   await waitScene(page, 'Mode');
   await press(page, 'Enter');
-  await waitScene(page, 'Slots');
-  await press(page, 'Enter');
-  await waitScene(page, 'FirstStarter');
-  await press(page, 'Enter');
-  await waitSceneProp(page, 'FirstStarter', 'step', 'starter');
-  await press(page, 'Enter');
-  await waitScene(page, 'Game', 3500);
+  await firstRun(page);
   await waitSceneProp(page, 'Game', 'bombs', 1, 1500);
   await press(page, 'e');
   expect(await page.evaluate(() => (window as unknown as { __POKEISAAC__: { scene: { getScene(k: string): { bombs: number } } } }).__POKEISAAC__.scene.getScene('Game').bombs)).toBe(1);

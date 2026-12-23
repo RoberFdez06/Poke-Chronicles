@@ -161,7 +161,8 @@ export class MenuList {
     scene: Phaser.Scene,
     x: number,
     y: number,
-    labels: string[],
+    /** Textos de las opciones, en orden (los usan también las pruebas para ir a una por su nombre). */
+    readonly labels: readonly string[],
     private onPick: (index: number) => void,
     opts: MenuListOptions = {},
   ) {

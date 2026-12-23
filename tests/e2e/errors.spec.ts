@@ -1,6 +1,6 @@
 // Pantalla de error (T43): un fallo dentro de una escena no deja el juego colgado.
 import { test, expect, type Page } from '@playwright/test';
-import { activeScenes, mockPokeApi, press, waitScene, toMenu } from './helpers';
+import { activeScenes, mockPokeApi, press, toMenu, waitScene } from './helpers';
 
 /** Hace que la escena falle en su próximo fotograma (y quita el fallo, para que vuelva a funcionar luego). */
 const breakScene = (page: Page, key: string) =>

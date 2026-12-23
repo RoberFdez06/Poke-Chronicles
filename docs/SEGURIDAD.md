@@ -67,10 +67,14 @@ Node; no afectan al cliente web, no se toca).
    - `Ql4te9E7YkT3XBIewzoB5Qx68KQ2`
 3. Opcional: **App Check** (reCAPTCHA Enterprise) para frenar abusos de escritura con scripts.
 
-## Borrador de CSP (NO activado)
+## CSP
 
-GitHub Pages no permite cabeceras; se pondría en `index.html` como `<meta http-equiv="Content-Security-Policy" content="…">`
-(`frame-ancestors` no funciona por meta).
+Está activada desde el 9/11 en `index.html`, como `<meta http-equiv="Content-Security-Policy" content="…">` porque GitHub
+Pages no permite cabeceras (`frame-ancestors` no funciona por meta). Al activarla se quedó fuera
+`https://raw.githubusercontent.com` de `media-src` y los gritos de los Pokémon dejaron de sonar sin que nadie lo viera
+(el fallo solo sale en la consola); arreglado el 23/12 y vigilado por `tests/csp.test.ts`.
+
+Versión más estricta, sin probar todavía (cierra también `img-src` y `connect-src` a los sitios que se usan):
 
 ```
 default-src 'self';

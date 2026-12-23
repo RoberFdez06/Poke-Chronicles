@@ -6,6 +6,12 @@
 
 /** Radio de la hitbox del jugador (px). El sprite mide 84 px y el cuerpo de choque con paredes 16 px de radio. */
 export const PLAYER_HURT_R = 10;
+/**
+ * Lo que pega de un disparo enemigo: esta parte del radio de su imagen. El dibujo de cada tipo (typeFx.ts, 24 px) es un
+ * núcleo de 7 a 10 px de radio con un halo casi transparente hasta los 12, y el halo también daba: te golpeaban disparos
+ * que se veían pasar de largo.
+ */
+export const FOE_SHOT_HIT = 0.6;
 /** Achatado de las marcas del suelo (pixMarker, trapFx, grietas): el radio vertical es este tanto del horizontal. */
 export const FLOOR_FLAT = 0.65;
 

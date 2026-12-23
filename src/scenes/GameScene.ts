@@ -28,7 +28,7 @@ import {
   AUTO_FIRE_RANGE, AUTO_MODE_LABEL, AUTO_MODE_SHORT, autoCasts, autoFires, autoMoves, effectiveAutoMode, loadAutoMode, manualOverride,
   pickAutoCast, quickToggle, saveAutoMode, withMode, AUTO_MODES, type AutoMode, type AutoModeSetting,
 } from '../data/autoMode';
-import { autoMoveDir, type MoveFoe, type MoveShot, type P as AutoP } from '../data/autoMove';
+import { autoMoveDir, SEEK_FROM, type MoveFoe, type MoveShot, type P as AutoP } from '../data/autoMove';
 import type { PadRect } from '../data/touchPad';
 import { touchOnlyDevice } from '../data/controls';
 import { distanceLabel, edgePlacement, guideModeOn, knownRooms, lootMarks, roomAtPoint, roomRoute, separate, type GuideKind } from '../data/guideArrows';
@@ -390,7 +390,7 @@ import type { SecondChanceChoice } from './SecondChanceScene';
 import { accountInfo } from '../net/cloud';
 import { CASCADE_LABEL, CASCADE_SHAPES, cascadePlan, cascadeShapesFor, cascadeSpec, comboPlan, comboSpec, chaseSpec, frenzyRest, isFrenzyAttack, lightningPlan, lightningSpec, normalizeShape, pickFrenzy, pickShape, stormPlan, stormSpec, type CascadeShape, type FrenzyAttack } from '../data/bossFrenzy';
 import { frenzyHazards, runCascade, runChase, runCombo, runLightning, type FrenzyHost } from './frenzyRuntime';
-import { bodyCircle, circle, hitboxDebugEnabled, hitsCircle, hitsPlayer, outline, ray, HITBOX_DEBUG_KEY, PLAYER_HURT_R, type Shape } from '../data/hitbox';
+import { bodyCircle, circle, FOE_SHOT_HIT, hitboxDebugEnabled, hitsCircle, hitsPlayer, outline, ray, HITBOX_DEBUG_KEY, PLAYER_HURT_R, type Shape } from '../data/hitbox';
 import { beamHalf, bossLaserHit, dashHit, emergeHit, megaBlastHit, meteorHit, miasmaHit, novaHit, shockHit } from '../data/attackHitboxes';
 import { blitzAttacksFor, bounceAngles, bounceSpec, bounceStep, crossArms, crossMinePlaces, crossSpec, dashEnd, dashSpec, gridBeams, gridHits, gridSpec, helixAngles, helixSpec, isBlitzAttack, meteorSpec, meteorSpots, miasmaSpec, wallHits, wallPlan, wallPos, wallSpec, wallTravelMs, BLITZ_MIN_WARN, type BlitzAttack, type Orb } from '../data/bossBlitz';
 import { bounceWarn, dashWarn, drawBounceOrb, drawCrossBlast, drawGridBeam, drawMiasma, drawWallBar, gridWarn, meteorImpact, meteorWarn, miasmaWarn, mineWarn, wallWarn } from '../ui/art/blitzFx';
@@ -12204,6 +12204,47 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     this.castSlot(i, time, this.touchCastDir());
   }
 
+  /**
+   * ¿Está (x, y) dentro de la sala, a `m` px de sus paredes? En una sala grande cuentan todas sus casillas y el paso entre
+   * ellas: antes solo valía la casilla del jugador, y el modo automático se quedaba encerrado en ella con los enemigos en
+   * otra.
+   */
+  private insideRoom(x: number, y: number, m: number): boolean {
+    const r = this.cellRoom(x, y);
+    // Fuera de las casillas de la sala (el hueco de una sala en L)
+    if (Math.floor(x / VIEW.w) !== r.gx || Math.floor(y / VIEW.h) !== r.gy) return false;
+    const c = this.interior(r);
+    return (
+      (x > c.x0 + m || this.mergedSide(r, 'left')) && (x < c.x1 - m || this.mergedSide(r, 'right')) &&
+      (y > c.y0 + m || this.mergedSide(r, 'up')) && (y < c.y1 - m || this.mergedSide(r, 'down'))
+    );
+  }
+
+  /** Modo automático: si el enemigo más cercano está lejos o tapado, primer paso del camino hasta él; si no, nada. */
+  private autoSeek(foes: readonly AutoP[]): AutoP | undefined {
+    const p = this.player;
+    let near: AutoP | undefined;
+    let d = Infinity;
+    for (const f of foes) {
+      const k = Math.hypot(f.x - p.x, f.y - p.y);
+      if (k < d) {
+        d = k;
+        near = f;
+      }
+    }
+    const nav = near && this.navData();
+    if (!near || !nav || (d <= SEEK_FROM && segmentClear(p, near, nav.los))) return undefined;
+    // Campo de distancias hasta el enemigo, guardado mientras no cambie de casilla (como el de los enemigos hasta ti)
+    const k = `t${cellOf(nav.small, near).join(',')}`;
+    let field = nav.fields.get(k);
+    if (!field) {
+      for (const old of [...nav.fields.keys()]) if (old[0] === 't') nav.fields.delete(old);
+      field = navField(nav.small, near);
+      nav.fields.set(k, field);
+    }
+    return pathDir(p, near, nav.rects, NAV_R_SMALL, nav.small, field);
+  }
+
   /** Un paso de la IA de movimiento con lo que hay en la sala. */
   private autoMoveStep(): AutoP {
     const p = this.player;
@@ -12227,9 +12268,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       // Poderes y objetos activos piden elegir: esos los coge el jugador
       if (o.active && it && it.kind !== 'move' && it.kind !== 'active') pickups.push({ x: o.x, y: o.y });
     }
-    const room = this.cellRoom(p.x, p.y);
-    const i = this.interior(room);
-    const m = 20;
+    const i = this.interior(this.cellRoom(p.x, p.y));
     const d = autoMoveDir({
       player: { x: p.x, y: p.y },
       speed: this.moveSpeedNow(),
@@ -12237,9 +12276,10 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
       hazards: frenzyHazards(),
       foes,
       pickups,
-      walkable: (x, y) => x > i.x0 + m && x < i.x1 - m && y > i.y0 + m && y < i.y1 - m && this.freeAt(x, y),
+      walkable: (x, y) => this.insideRoom(x, y, 20) && this.freeAt(x, y),
       center: { x: i.cx, y: i.cy },
       prev: this.autoPrev,
+      seek: this.autoSeek(foes),
     });
     this.autoPrev = d;
     return d;
@@ -13845,7 +13885,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
     const b = o.body as Body | null;
     if (!b) return false;
     const c = bodyCircle(b);
-    return hitsPlayer(circle(c.x, c.y, c.r), this.hurtPt());
+    return hitsPlayer(circle(c.x, c.y, this.foeShots.contains(o) ? c.r * FOE_SHOT_HIT : c.r), this.hurtPt());
   }
 
   /** Capa de depuración: tu hitbox (verde), cuerpos de enemigos y disparos (rojo) y zonas que dañan (naranja). */
@@ -13867,7 +13907,7 @@ ${where} — ${this.biome.name}`, { kind: 'info', icon: 'trapdoor' });
         const b = (o as Sprite).body as Body | null;
         if (!(o as Sprite).active || !b?.enable) continue;
         const c = bodyCircle(b);
-        line(circle(c.x, c.y, c.r), 0xff3040);
+        line(circle(c.x, c.y, grp === this.foeShots ? c.r * FOE_SHOT_HIT : c.r), 0xff3040);
       }
     }
     const now = this.time.now;

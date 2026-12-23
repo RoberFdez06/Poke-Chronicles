@@ -1,7 +1,7 @@
 // Sin conexión (T42): PokeAPI, sprites y SpriteCollab cortados. El juego tiene que poder empezar una partida con
 // los datos de public/data/offline/ y avisar con una tarjeta, sin quedarse en "Cargando…".
 import { test, expect } from '@playwright/test';
-import { press, useLocalSave, waitScene, waitSceneProp, toMenu } from './helpers';
+import { toGame, useLocalSave } from './helpers';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
@@ -16,19 +16,7 @@ test('sin conexión: se juega con los datos guardados y se avisa', async ({ page
     if (m.type() === 'error' && !/Failed to load resource|ERR_|status of 404/.test(m.text())) errors.push(m.text());
   });
 
-  await page.goto('/');
-  await waitScene(page, 'Title', 2500);
-  await toMenu(page);
-  await press(page, 'Enter');
-  await waitScene(page, 'Mode');
-  await press(page, 'Enter');
-  await waitScene(page, 'Slots');
-  await press(page, 'Enter');
-  await waitScene(page, 'FirstStarter');
-  await press(page, 'Enter');
-  await waitSceneProp(page, 'FirstStarter', 'step', 'starter');
-  await press(page, 'Enter');
-  await waitScene(page, 'Game', 3500);
+  await toGame(page);
 
   type G = { player?: { active: boolean }; bossName: string; toasts?: { cards: { leaving: boolean }[] } };
   const game = () => page.evaluate(() => {

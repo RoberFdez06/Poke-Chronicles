@@ -2888,3 +2888,19 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   (`moneyFieldOk` en `firestore.rules`, ver `docs/SEGURIDAD.md`); no es una validación completa del resto del
   guardado, eso pediría Cloud Functions.
 - Lanzar la escena `Game` desde la consola sin pasar por el menú ni elegir equipo: se detiene sola, sin romperse.
+
+## 24/12/2026 · Arreglos que salieron al repasar todo
+
+- **Gritos de los Pokémon mudos.** La política de seguridad del 9/11 (`Content-Security-Policy` de `index.html`) no
+  dejaba descargar sus audios de `raw.githubusercontent.com`. Añadido a `media-src`; `tests/csp.test.ts` comprueba que
+  todas las direcciones que usa el juego están permitidas, para que no vuelva a pasar.
+- **Modo automático atascado en las salas grandes** (es el modo por defecto en el móvil): solo daba por buena la casilla
+  en la que estaba, y con los enemigos en otra se quedaba disparando a la pared. Ahora cuenta la sala entera y, si el
+  enemigo más cercano está lejos o tapado, va hacia él por el mismo camino que usan los enemigos (`SEEK_FROM`).
+  Probado en salas de 2 y 3 casillas: las limpia todas.
+- **Disparos enemigos que pegaban sin tocarte.** El dibujo es un núcleo con un halo casi transparente, y el halo también
+  daba. Ahora pega el núcleo (`FOE_SHOT_HIT`, 60 % del radio de la imagen).
+- **Pruebas de navegador**: 8 de 19 fallaban sin que el juego fallara, por contar pulsaciones en menús que han cambiado y
+  por tiempos de espera. Ahora van a cada opción por su nombre (`pick`), adelantan el juego sin dibujar (`advance`,
+  `until`) y comparten el recorrido hasta la partida (`toGame`). Pasan todas también sin tarjeta gráfica.
+- **Comprobado**: tsc, tests y los recorridos completos con teclado, ratón, mando y táctil.

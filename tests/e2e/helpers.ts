@@ -21,13 +21,21 @@ const pokemon = (id: number) => ({
   moves: [],
 });
 
-/** Responde a PokeAPI y a los sprites con datos falsos (las pruebas no dependen de internet). */
 /**
  * Modo local de pruebas (T45): el progreso va al localStorage del navegador como antes de las cuentas, así las
- * pruebas pueden leerlo y no se conecta a Firebase.
+ * pruebas pueden leerlo y no se conecta a Firebase. El tutorial de cada modo consta como ya ofrecido: si no, la primera
+ * vez sale antes de los huecos («Primera vez») y las pruebas que van derechas a una partida se quedan en él. La prueba que
+ * quiera verlo, que borre `pokeisaac.tutorial`.
  */
-export const useLocalSave = (page: Page) => page.addInitScript(() => localStorage.setItem('pokeisaac.dev.local', '1'));
+export const useLocalSave = (page: Page) =>
+  page.addInitScript(() => {
+    localStorage.setItem('pokeisaac.dev.local', '1');
+    if (localStorage.getItem('pokeisaac.tutorial') === null) {
+      localStorage.setItem('pokeisaac.tutorial', JSON.stringify({ seen: [], off: false, practice: ['normal', 'waves', 'endless', 'bossrush', 'tower'] }));
+    }
+  });
 
+/** Responde a PokeAPI y a los sprites con datos falsos (las pruebas no dependen de internet). */
 export async function mockPokeApi(page: Page) {
   await useLocalSave(page);
   await page.route('https://pokeapi.co/**', async (route) => {
@@ -79,18 +87,100 @@ export function activeScenes(page: Page): Promise<string[]> {
   });
 }
 
-/** Espera a que una pantalla esté activa (y deja pasar el fundido y el margen de entrada). */
-export async function waitScene(page: Page, key: string, settleMs = 500) {
-  await expect.poll(() => activeScenes(page), { timeout: 20_000, message: `pantalla ${key}` }).toContain(key);
-  await page.waitForTimeout(settleMs);
+/**
+ * Adelanta el juego `sec` segundos sin dibujar, o hasta que se cumpla `until` (código con `g` = la partida y `game` = el
+ * Phaser.Game). Sin tarjeta gráfica el juego va a 4-10 fotogramas por segundo y su reloj, a cámara lenta: una intro de 5 s
+ * tardaba más de un minuto y las pruebas fallaban por tiempo sin que hubiera ningún fallo.
+ */
+export const advance = (page: Page, sec: number, until = '') =>
+  page.evaluate(
+    async ([s, code]) => {
+      const game = (window as unknown as { __POKEISAAC__: Phaser.Game }).__POKEISAAC__;
+      const cond = code ? (new Function('g', 'game', `return !!(${code})`) as (g: unknown, game: Phaser.Game) => boolean) : null;
+      const done = () => !!cond && cond(game.scene.getScene('Game'), game);
+      const r = game.renderer as unknown as Record<string, unknown>;
+      const loop = game.loop as unknown as { time: number; lastTime: number; _target: number; forceSetTimeOut: boolean; step(t: number): void; raf: { stop(): void; start(f: (t: number) => void, b: boolean, n: number): void } };
+      const keys = ['preRender', 'render', 'postRender'] as const;
+      loop.raf.stop();
+      keys.forEach((k) => (r[k] = () => undefined));
+      let t = loop.lastTime;
+      let ok = done();
+      for (let i = 0; !ok && i < s * 60; i++) {
+        t += 1000 / 60;
+        loop.step(t);
+        if (i % 20 === 19) await new Promise((x) => setTimeout(x));
+        if (i % 5 === 4) ok = done();
+      }
+      keys.forEach((k) => delete r[k]);
+      // El reloj sigue desde donde se ha quedado: si volviera a la hora real iría hacia atrás, y los menús esperan un
+      // momento (según ese reloj) antes de hacer caso a una pulsación
+      const off = t - performance.now();
+      loop.raf.start((now) => loop.step(now + off), loop.forceSetTimeOut, loop._target);
+      return ok;
+    },
+    [sec, until] as const,
+  );
+
+/** Ejecuta código en la partida (`g` = GameScene). */
+export const game = (page: Page, code: string): Promise<unknown> =>
+  page.evaluate((c) => {
+    const g = (window as unknown as { __POKEISAAC__: Phaser.Game }).__POKEISAAC__.scene.getScene('Game');
+    return new Function('g', c)(g) as unknown;
+  }, code);
+
+/** Espera (adelantando el juego, como mucho `sec` segundos) a que `code` sea cierto en la partida. */
+export async function until(page: Page, code: string, sec = 8) {
+  for (let i = 0; i < 5; i++) {
+    if (await advance(page, sec / 5, code)) return;
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`No se cumple: ${code}`);
 }
 
-/** Pulsa una tecla y deja un respiro para que el juego la lea en su update(). */
+/** Espera a que una pantalla esté activa (y deja pasar el fundido y el margen de entrada). */
+export async function waitScene(page: Page, key: string, settleMs = 500) {
+  await expect
+    .poll(async () => {
+      await advance(page, 1, `game.scene.isActive('${key}')`);
+      return activeScenes(page);
+    }, { timeout: 30_000, message: `pantalla ${key}` })
+    .toContain(key);
+  // La partida está activa mientras carga los Pokémon del piso: aún no hay jugador
+  if (key === 'Game') await until(page, 'g.player?.active', 20);
+  await page.waitForTimeout(Math.min(settleMs, 500));
+  await advance(page, settleMs / 1000);
+}
+
+/** Espera a que una pantalla se cierre. */
+export const waitGone = (page: Page, key: string) => until(page, `!game.scene.isActive('${key}')`);
+
+/** Pulsa una tecla y espera a que el juego la lea en su update() (dos fotogramas). */
 export async function press(page: Page, key: string, times = 1) {
   for (let i = 0; i < times; i++) {
     await page.keyboard.press(key);
-    await page.waitForTimeout(120);
+    await waitFrames(page);
+    await page.waitForTimeout(60);
   }
+}
+
+/** Va a la opción `label` de un menú (en Ajustes, el id de la fila) con `down` y la elige con `ok`: así da igual en qué puesto esté. */
+export async function pick(page: Page, scene: 'Menu' | 'Pause' | 'Settings', label: string, down = () => press(page, 'ArrowDown'), ok = () => press(page, 'Enter')) {
+  const at = () =>
+    page.evaluate(
+      ([k, l]) => {
+        const sc = (window as unknown as { __POKEISAAC__: Phaser.Game }).__POKEISAAC__.scene.getScene(k) as unknown as { items?: { label: string }[]; list?: string[]; selected: number; menu?: { labels: string[]; selected: number } };
+        const labels = sc.menu ? sc.menu.labels : (sc.list ?? (sc.items ?? []).map((i) => i.label));
+        return { i: labels.indexOf(l), sel: sc.menu ? sc.menu.selected : sc.selected };
+      },
+      [scene, label] as const,
+    );
+  for (let n = 0; n < 20; n++) {
+    const p = await at();
+    if (p.i < 0) throw new Error(`No hay «${label}» en ${scene}`);
+    if (p.i === p.sel) return ok();
+    await down();
+  }
+  throw new Error(`No se llega a «${label}» en ${scene}`);
 }
 
 /** Clic en coordenadas del juego (960 × 640). */
@@ -109,20 +199,30 @@ export const runSaved = (page: Page, slot: number) =>
 
 /** Espera a que una propiedad de una escena tenga un valor (p. ej. el paso de FirstStarter). */
 export async function waitSceneProp(page: Page, key: string, prop: string, value: unknown, settleMs = 400) {
-  await expect
-    .poll(
-      () =>
-        page.evaluate(
-          ([k, pr]) => {
-            const g = (window as unknown as { __POKEISAAC__?: { scene: { getScene(k: string): Record<string, unknown> } } }).__POKEISAAC__;
-            return g?.scene.getScene(k)?.[pr];
-          },
-          [key, prop] as const,
-        ),
-      { timeout: 20_000, message: `${key}.${prop}` },
-    )
-    .toBe(value);
+  await until(page, `game.scene.getScene('${key}')?.['${prop}'] === ${JSON.stringify(value)}`, 20);
   await page.waitForTimeout(settleMs);
+}
+
+/** Del título a la primera partida (modo Normal, Kanto, inicial del medio) con el teclado. */
+export async function toGame(page: Page, settleMs = 3500) {
+  await page.goto('/');
+  await waitScene(page, 'Title', 1500);
+  await toMenu(page);
+  await press(page, 'Enter');
+  await waitScene(page, 'Mode');
+  await press(page, 'Enter');
+  await firstRun(page, settleMs);
+}
+
+/** De los huecos vacíos a la primera partida, con el teclado. */
+export async function firstRun(page: Page, settleMs = 3500) {
+  await waitScene(page, 'Slots');
+  await press(page, 'Enter');
+  await waitScene(page, 'FirstStarter');
+  await press(page, 'Enter');
+  await waitSceneProp(page, 'FirstStarter', 'step', 'starter');
+  await press(page, 'Enter');
+  await waitScene(page, 'Game', settleMs);
 }
 
 // --- Mando simulado (T29): Playwright no tiene mando, así que se cambia navigator.getGamepads por uno falso ---
@@ -148,7 +248,7 @@ export const useFakePad = (page: Page) =>
 export async function waitFrames(page: Page, n = 2) {
   const frame = () => page.evaluate(() => (window as unknown as { __POKEISAAC__: Phaser.Game }).__POKEISAAC__.loop.frame);
   const start = await frame();
-  await expect.poll(frame, { timeout: 5000, intervals: [30] }).toBeGreaterThanOrEqual(start + n);
+  await expect.poll(frame, { timeout: 10_000, intervals: [30] }).toBeGreaterThanOrEqual(start + n);
 }
 
 /** Pulsa y suelta un botón del mando simulado (pulsado un fotograma, suelto dos). */
@@ -234,9 +334,10 @@ export const sceneTexts = (page: Page, key: string) =>
  * entrada (`act`: tecla, clic o botón) hasta que sale el menú.
  */
 export async function toMenu(page: Page, act: () => Promise<void> = () => press(page, 'Enter')) {
-  for (let i = 0; i < 8 && !(await activeScenes(page)).includes('Menu'); i++) {
+  for (let i = 0; i < 12 && !(await activeScenes(page)).includes('Menu'); i++) {
     await act();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(200);
+    await advance(page, 0.6);
   }
   await waitScene(page, 'Menu', 1200);
 }
