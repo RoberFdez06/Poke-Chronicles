@@ -3075,5 +3075,6 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - **Gacha** (`gachaHall.ts`, `gachaMachine.ts`): teatrillo con telón, máquina nueva, cartel con el color de la región y la
   estrella del día en grande, y botones con color propio. Se maneja igual que antes; probabilidades y precios no cambian.
 - **Fallo arreglado**: el huevo misterioso giraba alrededor de la esquina del mundo y se salía de la sala.
+- **Fallo arreglado**: el panel «Enter: …» de la partida salía vacío al reescribirse (`GlyphText`), en las dos interfaces.
 - La forja del descanso de la Torre conserva su dibujo: allí comparte sala con el Centro.
 - **Comprobado**: fotos de las 18 salas, gacha entero con ratón, teclado y táctil, tests y pruebas de navegador.

@@ -13703,7 +13703,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.shopArt = buildShopArt(this, i.x0, i.y0, i.cx, i.cy, SHOP_OFFSETS, door);
     const sx = door ? i.x0 + 236 : i.cx;
     this.addWall(sx - 106, i.y0 + 110, 212, 60);
-    new Plaque(this, sx, i.y0 + 160, 'Tienda', { tone: 'gold', size: 18, depth: 1 });
+    new Plaque(this, sx, i.y0 + 154, 'Tienda', { tone: 'gold', size: 18, depth: 1 });
     this.shopViews = this.shop.map((slot, k) => {
       if (slot.sold) return [];
       const x = i.cx + SHOP_OFFSETS[k];

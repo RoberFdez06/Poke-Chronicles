@@ -316,7 +316,19 @@ export class GlyphText extends Phaser.GameObjects.Container {
     // Origen: se desplazan los hijos (el contenedor sigue en su sitio para no romper tweens)
     const shift = -x * st.originX;
     for (const ch of this.list) (ch as unknown as { x: number }).x += shift;
+    this.sameCameras(this);
     return this;
+  }
+
+  /**
+   * Los trozos nuevos se ven en las mismas cámaras que la frase. En la partida, todo lo que nace se esconde de la cámara
+   * del HUD: al reescribir un aviso ya puesto, el panel salía vacío.
+   */
+  private sameCameras(c: Phaser.GameObjects.Container) {
+    for (const ch of c.list) {
+      ch.cameraFilter = this.cameraFilter;
+      if (ch instanceof Phaser.GameObjects.Container) this.sameCameras(ch);
+    }
   }
 
   /** Cambia el hueco (ancho y, si se da, alto) y vuelve a encajar el texto. */

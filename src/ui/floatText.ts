@@ -140,7 +140,7 @@ export class PromptPanel {
     this.y = y;
     this.maxW = maxW;
     this.box = scene.add.graphics();
-    this.text = new GlyphText(scene, x + 14, y, '', { size, color: '#ffffff', maxWidth: maxW - 28 });
+    this.text = new GlyphText(scene, x + 14, y, '', { size, color: '#ffffff', maxWidth: maxW - 28, auto: false });
     adopt(this.box);
     adopt(this.text);
   }
