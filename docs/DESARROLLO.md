@@ -566,8 +566,10 @@ récord en el navegador (`pokeisaac.records`, en `src/data/save.ts`), que se ve 
 | **Desafío diario** | Una partida de Normal igual para todos ese día: inicial del día (uno de los iniciales de cada región), y pisos, jefes, tesoros, cofres, tienda y objetos que caen salen de la semilla del día (`src/data/daily.ts`). Solo cuenta la **primera** partida del día (aunque la dejes a medias); se puede repetir sin récord. | Pisos de hoy, mejor resultado y racha de días (`pokeisaac.daily`) |
 
 **Dificultad** (`src/data/difficulty.ts`): en la pantalla de modos, con izquierda/derecha (teclado o mando) o clic en ◀ ▶,
-se elige Fácil, Normal o Difícil. Fácil: enemigos con 75 % de vida y 65 % de daño, curas x1,3 y la mitad de tickets.
-Difícil: 130 % de vida, 135 % de daño, curas x0,8 y 1,5 veces los tickets. Cada dificultad tiene sus récords
+se elige Fácil, Normal o Difícil. Fácil: enemigos con 75 % de vida y 60 % de daño, curas x1,3 y tres cuartos de los tickets.
+Difícil: 130 % de vida, 150 % de daño, curas x0,8 y 1,5 veces los tickets. Además cambia la **rampa de los jefes**
+(`src/data/bossRamp.ts`, de 0 a 1 entre los pisos 1 y 5): de ella salen el ritmo, los disparos, los ayudantes, los avisos y
+qué ataques frenéticos tiene cada jefe. Fácil no pasa de 0,55 y Difícil empieza en 0,55. Cada dificultad tiene sus récords
 (Normal en `pokeisaac.records`, las otras en `pokeisaac.records.easy` / `.hard`). Se ve en la pausa y en el hueco.
 El desafío diario siempre es Normal.
 

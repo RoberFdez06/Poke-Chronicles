@@ -47,7 +47,7 @@ test('curas y tickets', () => {
   assert.equal(scaleHeal(20, 'hard'), 16);
   assert.equal(scaleHeal(1, 'hard'), 1);
   assert.equal(scaleHeal(0, 'easy'), 0);
-  // Normal da lo mismo siempre; Difícil 1,5 de media; Fácil la mitad de media
+  // Normal da lo mismo siempre; Difícil 1,5 de media; Fácil tres cuartos de media
   for (const n of [1, 2, 5, 60]) assert.equal(scaleTickets(n, 'normal'), n);
   const avg = (n: number, d: 'easy' | 'hard') => {
     const rng = mulberry32(9);
@@ -56,7 +56,7 @@ test('curas y tickets', () => {
     return t / 2000;
   };
   assert.ok(Math.abs(avg(1, 'hard') - 1.5) < 0.05);
-  assert.ok(Math.abs(avg(1, 'easy') - 0.5) < 0.05);
+  assert.ok(Math.abs(avg(1, 'easy') - 0.75) < 0.05);
   assert.equal(scaleTickets(4, 'hard'), 6);
   assert.equal(scaleTickets(0, 'hard'), 0);
 });

@@ -22,15 +22,16 @@ export interface DifficultyMods {
 }
 
 export const DIFFICULTY_MODS: Record<Difficulty, DifficultyMods> = {
-  easy: { enemyHp: 0.75, enemyDamage: 0.65, heal: 1.3, tickets: 0.5 },
+  // 23/12: Fácil daba la mitad de tickets y nadie la elegía aunque lo pasara mal. Difícil queda como el Normal de antes
+  easy: { enemyHp: 0.75, enemyDamage: 0.6, heal: 1.3, tickets: 0.75 },
   normal: { enemyHp: 1, enemyDamage: 1, heal: 1, tickets: 1 },
-  hard: { enemyHp: 1.3, enemyDamage: 1.35, heal: 0.8, tickets: 1.5 },
+  hard: { enemyHp: 1.3, enemyDamage: 1.5, heal: 0.8, tickets: 1.5 },
 };
 
 export const DIFFICULTY_DESC: Record<Difficulty, string> = {
-  easy: 'Enemigos con menos vida y daño, y curas más grandes. Da la mitad de tickets.',
-  normal: 'Como está pensado el juego.',
-  hard: 'Enemigos más duros y curas más pequeñas. Da 1,5 veces los tickets.',
+  easy: 'Enemigos con menos vida y daño, jefes más tranquilos y curas más grandes. Da 3 de cada 4 tickets.',
+  normal: 'Como está pensado el juego: los jefes aprietan más cuanto más hondo llegas.',
+  hard: 'Enemigos más duros, jefes feroces desde el principio y curas más pequeñas. Da 1,5 veces los tickets.',
 };
 
 /** La dificultad del piso con los multiplicadores de vida y daño de la dificultad elegida. */
