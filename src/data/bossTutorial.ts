@@ -1,12 +1,19 @@
-// Tutorial de práctica de cada modo (pedido de Roberto, 02/11): una partida guiada contra Arceus (versión normal, no el
-// Supremo) en la que el jugador va muy potenciado y unos carteles explican el combate contra jefes, las fases, los
-// ataques frenéticos, el parry, la esquiva, las transformaciones, las flechas guía, el minimapa y la trampilla.
-// Nada de esa partida se guarda: se juega sobre una copia en memoria del guardado (sandbox) y al salir se vuelve al
-// almacenamiento de verdad, donde solo se apunta que el tutorial de ese modo ya se ha jugado.
+// Tutorial de práctica de cada modo. Rehecho el 16/11 («si le das no te enseña las mecánicas, simplemente te deja
+// contra el jefe»): ya no es un único combate contra Arceus con carteles encima, sino un piso pequeño de cuatro salas
+// en fila, como hacen Enter the Gungeon, Hollow Knight o The Binding of Isaac (ver docs/BITACORA.md):
+//   1. Sala de entrenamiento, sin enemigos: moverse, disparar, poderes, objeto activo y esquiva.
+//   2. Primer combate: dos enemigos normales del primer piso (las puertas se cierran y se abren al limpiar).
+//   3. Sala de defensa: tres enemigos; el parry se practica contra ellos (si caen antes, salen más).
+//   4. Sala del jefe: Arceus (versión normal, no el Supremo), ya solo para lo que es de jefes: barra y escudo, fases,
+//      ataques frenéticos, transformaciones, fusiones, guía y el texto del modo.
+// El jugador no puede caer en ninguna sala y solo va potenciado en daño contra el jefe. Nada de esa partida se guarda:
+// se juega sobre una copia en memoria del guardado (sandbox) y al salir se vuelve al almacenamiento de verdad, donde
+// solo se apunta que el tutorial de ese modo ya se ha jugado.
 // Lógica pura, sin Phaser, con tests (tests/bossTutorial.test.ts).
 import { MemoryStorage, activeStorage, gameData, setActiveStorage, type StorageLike } from './storage.ts';
 import { emptyTutorial, parseTutorial, type TutorialState } from './tutorial.ts';
 import type { GameMode } from './modes.ts';
+import type { Floor, Room } from '../level/floorGen.ts';
 
 /** Modos con tutorial: los que se juegan en GameScene. La Defensa de torres no tiene jefes, parry ni formas (tiene sus consejos propios). */
 export const TUTORIAL_MODES = ['normal', 'waves', 'endless', 'bossrush', 'tower'] as const;
@@ -22,83 +29,182 @@ export function tutorialModeFor(card: GameMode | 'daily' | 'code'): TutorialMode
 /** Pokémon del tutorial: Charizard (tiene megaevolución, así se puede probar la Mega Piedra). */
 export const TUTORIAL_STARTER = 6;
 
-/** Lo que hace avanzar un paso: una acción real del jugador o el botón de continuar. */
-export type TutEvent = 'continue' | 'move' | 'shoot' | 'parry' | 'dash' | 'transform';
+/** Objeto activo que se lleva en el tutorial: Ataque X (se nota sin enemigos delante y no mueve al jugador de sala). */
+export const TUTORIAL_ACTIVE = 'ataque-x';
+
+// --- Salas (etapas) ---
+
+/**
+ * Etapas del tutorial, una por sala y en este orden: entrenamiento sin enemigos, primer combate, sala de defensa
+ * (parry) y jefe.
+ */
+export const TUT_STAGES = ['calm', 'fight', 'defend', 'boss'] as const;
+export type TutStage = (typeof TUT_STAGES)[number];
+
+export const STAGE_LABEL: Readonly<Record<TutStage, string>> = {
+  calm: 'Entrenamiento',
+  fight: 'Primer combate',
+  defend: 'Defensa',
+  boss: 'Jefe',
+};
+
+const stageIndex = (s: TutStage): number => TUT_STAGES.indexOf(s);
+
+/** Enemigos normales (los del primer piso) que salen en cada sala de combate de práctica. */
+export const PRACTICE_FOES: Readonly<Record<TutStage, number>> = { calm: 0, fight: 2, defend: 3, boss: 0 };
+
+/** Ids de las salas del piso del tutorial (las casillas de la arena del jefe van de TUT_ROOM.boss en adelante). */
+export const TUT_ROOM = { calm: 0, fight: 1, defend: 2, boss: 3 } as const;
+
+/**
+ * Piso del tutorial: tres salas en fila de izquierda a derecha (entrenamiento, primer combate y defensa) y, a la
+ * derecha del todo, la arena del jefe, que como toda arena de jefe es una sala grande (2×2 casillas en un grupo).
+ * No tiene sala de objeto, tienda ni cofres.
+ *
+ *   [0 inicio] [1 combate] [2 combate] [3 jefe][4 jefe]
+ *                                      [5 jefe][6 jefe]
+ */
+export function tutorialFloor(seed: number): Floor {
+  const rooms: Room[] = [
+    { id: 0, gx: 0, gy: 0, kind: 'start', depth: 0, doors: { right: 1 } },
+    { id: 1, gx: 1, gy: 0, kind: 'combat', depth: 1, doors: { left: 0, right: 2 } },
+    { id: 2, gx: 2, gy: 0, kind: 'combat', depth: 2, doors: { left: 1, right: 3 } },
+    { id: 3, gx: 3, gy: 0, kind: 'boss', depth: 3, doors: { left: 2, right: 4, down: 5 }, group: 0 },
+    { id: 4, gx: 4, gy: 0, kind: 'boss', depth: 3, doors: { left: 3, down: 6 }, group: 0 },
+    { id: 5, gx: 3, gy: 1, kind: 'boss', depth: 3, doors: { up: 3, right: 6 }, group: 0 },
+    { id: 6, gx: 4, gy: 1, kind: 'boss', depth: 3, doors: { up: 4, left: 5 }, group: 0 },
+  ];
+  return { seed, cols: 5, rows: 2, rooms, startId: TUT_ROOM.calm, itemId: TUT_ROOM.calm, bossId: TUT_ROOM.boss, groups: [[3, 4, 5, 6]] };
+}
+
+/** Etapa a la que pertenece una sala del piso del tutorial. */
+export function stageOfRoom(room: Pick<Room, 'id' | 'kind'>): TutStage {
+  if (room.kind === 'boss') return 'boss';
+  if (room.id === TUT_ROOM.fight) return 'fight';
+  if (room.id === TUT_ROOM.defend) return 'defend';
+  return 'calm';
+}
+
+// --- Pasos ---
+
+/**
+ * Lo que hace avanzar un paso: una acción real del jugador, entrar en la sala siguiente («room»), limpiar la sala
+ * («clear») o el botón de continuar.
+ */
+export type TutEvent = 'continue' | 'move' | 'shoot' | 'power' | 'active' | 'dash' | 'room' | 'clear' | 'parry' | 'transform';
 
 export interface TutStep {
   id: string;
+  /** Sala (etapa) en la que se enseña. */
+  stage: TutStage;
   title: string;
   /** Texto con teclado, ratón y mando. */
   text: string;
   /** Texto en móvil o tableta (sin teclas ni botones del mando); si falta, `text`. */
   touch?: string;
   until: TutEvent;
+  /** La acción necesita enemigos vivos: si la sala se queda sin ellos antes de hacerla, salen más. */
+  needsFoes?: boolean;
 }
 
 const MODE_TEXT: Readonly<Record<TutorialMode, string>> = {
-  normal: 'En Normal recorres pisos de salas. Limpia salas, coge objetos y busca la sala del jefe (el minimapa la marca). Al vencerlo se abre la trampilla: písala para bajar al siguiente piso.',
-  waves: 'En Oleadas no hay puertas: aguantas rondas de enemigos cada vez más duras en una sola sala y cae un objeto cada 3 rondas. Lo que aprendes del parry y la esquiva es lo que te mantiene vivo.',
-  endless: 'En Infinito los pisos no se acaban y cada uno es más difícil. Igual que en Normal: jefe al final de cada piso y trampilla para bajar. Llega lo más hondo que puedas.',
-  bossrush: 'En Rush de jefes solo hay jefes legendarios, uno tras otro, con un objeto entre jefe y jefe. Aquí el escudo, las fases y el parry lo son todo.',
-  tower: 'En la Torre subes 100 pisos de una sola sala: minijefe cada 5 y jefe y descanso cada 10. En el piso 100 te espera Arceus Supremo, mucho más fuerte que este.',
+  normal: 'En Normal recorres pisos de salas como estas: límpialas, coge objetos y busca al jefe para bajar al siguiente.',
+  waves: 'En Oleadas aguantas rondas de enemigos cada vez más duras en una sola sala. Cae un objeto cada 3 rondas.',
+  endless: 'Infinito es como Normal, pero los pisos no se acaban y cada uno es más difícil. Llega lo más hondo que puedas.',
+  bossrush: 'En Rush de jefes solo hay jefes legendarios, uno tras otro, con un objeto entre jefe y jefe.',
+  tower: 'En la Torre subes 100 pisos de una sola sala: minijefe cada 5, jefe y descanso cada 10, y Arceus Supremo en el 100.',
 };
 
-/** Pasos del tutorial del modo `mode`, en orden. */
+/** Pasos del tutorial del modo `mode`, en orden (los de cada sala van seguidos y las salas en el orden de TUT_STAGES). */
 export function tutorialSteps(mode: TutorialMode): TutStep[] {
   return [
+    // --- Sala 1: entrenamiento, sin enemigos ---
     {
-      id: 'intro', until: 'continue', title: 'Bienvenida',
-      text: 'Esta es una partida de práctica contra Arceus. Vas muy potenciado y no puedes caer. Nada de lo que pase aquí se guarda: ni monedas, ni objetos, ni récords.',
+      id: 'intro', stage: 'calm', until: 'continue', title: 'Sala de entrenamiento',
+      text: 'Aquí no hay enemigos: prueba los controles con calma. No puedes caer y nada de esto se guarda.',
     },
     {
-      id: 'move', until: 'move', title: 'Moverse',
-      text: 'Muévete con W A S D, el stick izquierdo o manteniendo el clic derecho hacia donde quieras ir.',
-      touch: 'Pon el dedo en la mitad izquierda de la pantalla y arrástralo hacia donde quieras ir.',
+      id: 'move', stage: 'calm', until: 'move', title: 'Moverse',
+      text: 'Muévete con W A S D, con el stick izquierdo o manteniendo el clic derecho.',
+      touch: 'Pon el dedo en la mitad izquierda y arrástralo hacia donde quieras ir.',
     },
     {
-      id: 'shoot', until: 'shoot', title: 'Disparar',
-      text: 'Dispara con las flechas, el stick derecho o manteniendo el clic izquierdo hacia el cursor. Los poderes de las ranuras: teclas 1-4, A B X Y o clic en la ranura.',
-      touch: 'Pon el dedo en la mitad derecha y arrástralo hacia donde quieras disparar. Toca una ranura de poder y sale sola.',
+      id: 'shoot', stage: 'calm', until: 'shoot', title: 'Disparar',
+      text: 'Dispara con las flechas, con el stick derecho o manteniendo el clic izquierdo. No se gasta.',
+      touch: 'Pon el dedo en la mitad derecha y arrástralo hacia donde quieras disparar. No se gasta.',
     },
     {
-      id: 'bars', until: 'continue', title: 'Vida y escudo del jefe',
-      text: 'Arriba ves la barra de vida del jefe. Al bajar al 33 % le sale un escudo (barra azul): primero hay que romperlo y luego vuelve a perder vida.',
+      id: 'power', stage: 'calm', until: 'power', title: 'Poderes',
+      text: 'Tus poderes pegan más, pero tardan en recargarse. Lanza uno con las teclas 1-4, con A B X Y o con un clic en su ranura.',
+      touch: 'Tus poderes pegan más, pero tardan en recargarse. Toca una ranura y el poder sale solo.',
     },
     {
-      id: 'phases', until: 'continue', title: 'Fases',
-      text: 'La barra tiene marcas (umbrales). Al llegar a una, el jefe se para con una animación y cambia de fase: ataca más rápido y con más cosas. Ningún golpe se salta una fase: no hay muertes de un solo golpe.',
+      id: 'active', stage: 'calm', until: 'active', title: 'Objeto activo',
+      text: 'Llevas el Ataque X: más daño unos segundos. Úsalo con Espacio, con LB o con un clic en su cuadro. Se recarga limpiando salas.',
+      touch: 'Llevas el Ataque X: más daño unos segundos. Toca su botón para usarlo. Se recarga limpiando salas.',
     },
     {
-      id: 'frenzy', until: 'continue', title: 'Ataques frenéticos',
-      text: 'Cascadas de líneas: busca el hueco que deja cada línea. Círculos con rayo: sal del círculo antes de que caiga. Tormentas: muévete sin parar. Todo avisa antes de golpear.',
+      id: 'dash', stage: 'calm', until: 'dash', title: 'Esquiva',
+      text: 'Un impulso corto en el que no te pueden dar. Esquiva con Mayús, con doble clic derecho o con la cruceta abajo.',
+      touch: 'Un impulso corto en el que no te pueden dar. Toca el botón de la flecha.',
     },
     {
-      id: 'parry', until: 'parry', title: 'Parry',
-      text: 'Pulsa F, clic central o RT justo antes del golpe (cuando la marca ! se pone blanca): lo anulas y lo devuelves. Tras un parry, tu siguiente golpe es crítico. Haz uno para seguir.',
-      touch: 'Toca el botón del escudo justo antes del golpe (cuando la marca ! se pone blanca): lo anulas y lo devuelves. Tras un parry, tu siguiente golpe es crítico. Haz uno para seguir.',
+      id: 'door', stage: 'calm', until: 'room', title: 'Puertas',
+      text: 'Sal por la puerta de la derecha: al lado hay dos enemigos. Las puertas se cierran al entrar y se abren al limpiar la sala.',
+    },
+    // --- Sala 2: primer combate, enemigos normales ---
+    {
+      id: 'fight', stage: 'fight', until: 'clear', title: 'Primer combate',
+      text: 'Si te tocan o te da un disparo, pierdes vida. Derrótalos con el disparo básico y los poderes.',
     },
     {
-      id: 'dash', until: 'dash', title: 'Esquiva',
-      text: 'Esquiva con Mayús, doble clic derecho o la cruceta abajo: un impulso corto en el que no te pueden dar. Aquí se recarga casi al momento. Esquiva una vez.',
-      touch: 'Toca el botón de la flecha: un impulso corto hacia donde te mueves en el que no te pueden dar. Esquiva una vez.',
+      id: 'door2', stage: 'fight', until: 'room', title: 'Sala limpia',
+      text: 'Las puertas se han abierto. A veces cae un objeto: acércate para cogerlo. Sigue por la derecha.',
+    },
+    // --- Sala 3: defensa (parry) contra enemigos normales ---
+    {
+      id: 'parry', stage: 'defend', until: 'parry', needsFoes: true, title: 'Parry',
+      text: 'Cuando la marca ! se ponga blanca, pulsa F, clic central o RT: anulas el golpe y lo devuelves. Haz uno. Si caen antes, salen más.',
+      touch: 'Cuando la marca ! se ponga blanca, toca el botón del escudo: anulas el golpe y lo devuelves. Haz uno. Si caen antes, salen más.',
     },
     {
-      id: 'transform', until: 'transform', title: 'Transformaciones',
-      text: 'Llevas la Mega Piedra y el medidor de poder lleno. Elige forma (Mega, Dinamax, Teracristal o Movimiento Z) con X, la cruceta izquierda/derecha o la rueda, y úsala con M, la cruceta arriba o clic en el icono junto a la Poké Ball.',
-      touch: 'Llevas la Mega Piedra y el medidor lleno. Toca una casilla del selector de formas y luego el icono junto a la Poké Ball para transformarte.',
+      id: 'finishoff', stage: 'defend', until: 'clear', title: 'Esquivar y rematar',
+      text: 'Ahora acaba con ellos. Si no llegas al parry, esquiva: atraviesas disparos y embestidas.',
     },
     {
-      id: 'fusion', until: 'continue', title: 'Fusiones',
-      text: 'En las partidas normales, dos poderes compatibles se pueden fusionar en uno más fuerte (en la forja o al coger un poder con las ranuras llenas). Las sinergias de objetos también suman.',
+      id: 'bossdoor', stage: 'defend', until: 'room', title: 'La sala del jefe',
+      text: 'Detrás de la puerta roja espera Arceus. Contra él vas muy potenciado y sigues sin poder caer. Entra cuando quieras.',
+    },
+    // --- Sala 4: el jefe, solo para lo que es de jefes ---
+    {
+      id: 'bars', stage: 'boss', until: 'continue', title: 'Vida y escudo del jefe',
+      text: 'Arriba está la vida del jefe. Al bajar al 33 % le sale un escudo, la barra azul: rómpelo para volver a hacerle daño.',
     },
     {
-      id: 'guide', until: 'continue', title: 'Flechas, minimapa y trampilla',
-      text: 'Las flechas guía del borde señalan salas y objetos importantes. El minimapa (arriba a la derecha) marca el jefe, la tienda y los cofres. Al vencer a un jefe se abre la trampilla: písala para seguir.',
+      id: 'phases', stage: 'boss', until: 'continue', title: 'Fases',
+      text: 'La barra tiene marcas. Al llegar a una, el jefe cambia de fase: ataca más rápido y con más cosas.',
     },
-    { id: 'mode', until: 'continue', title: 'Este modo', text: MODE_TEXT[mode] },
     {
-      id: 'finish', until: 'continue', title: '¡A por Arceus!',
-      text: 'Ya lo sabes todo. Derrota a Arceus para terminar, o pulsa Saltar para volver al menú. Al salir todo vuelve a la normalidad.',
+      id: 'frenzy', stage: 'boss', until: 'continue', title: 'Ataques frenéticos',
+      text: 'Todo avisa antes de golpear. Con las líneas, busca el hueco; con los círculos, sal antes de que caiga el rayo. El parry y la esquiva también valen.',
+    },
+    {
+      id: 'transform', stage: 'boss', until: 'transform', title: 'Transformaciones',
+      text: 'Llevas la Mega Piedra y el medidor lleno. Elige forma con X, la rueda o la cruceta izquierda/derecha, y transfórmate con M, la cruceta arriba o un clic en el icono junto a la Poké Ball.',
+      touch: 'Llevas la Mega Piedra y el medidor de poder lleno. Toca una forma en el selector y luego el icono junto a la Poké Ball.',
+    },
+    {
+      id: 'fusion', stage: 'boss', until: 'continue', title: 'Fusiones',
+      text: 'Dos poderes compatibles se pueden fusionar en uno más fuerte, en la forja o al coger un poder con las ranuras llenas.',
+    },
+    {
+      id: 'guide', stage: 'boss', until: 'continue', title: 'Flechas, minimapa y trampilla',
+      text: 'Las flechas del borde y el minimapa marcan el jefe, la tienda y los cofres. Al vencer a un jefe se abre la trampilla: písala para seguir.',
+    },
+    { id: 'mode', stage: 'boss', until: 'continue', title: 'Este modo', text: MODE_TEXT[mode] },
+    {
+      id: 'finish', stage: 'boss', until: 'continue', title: '¡A por Arceus!',
+      text: 'Ya lo sabes todo. Derrota a Arceus para terminar, o pulsa Saltar para volver al menú.',
     },
   ];
 }
@@ -131,11 +237,44 @@ export function skipAll(p: TutProgress) {
   p.done = true;
 }
 
+/** Etapa del paso actual (con la guía terminada o saltada, la última). */
+export const stageOf = (p: TutProgress): TutStage => currentStep(p)?.stage ?? 'boss';
+
+/**
+ * El jugador entra en la sala de la etapa `stage`. Si la guía iba por una sala anterior (ha cruzado la puerta antes de
+ * acabar sus pasos, o estaba en el paso de «cruza la puerta»), salta al primer paso de la sala nueva: la guía nunca
+ * explica una sala que ya has dejado atrás. Volver a una sala anterior no retrocede. Devuelve si ha cambiado de paso.
+ */
+export function enterStage(p: TutProgress, stage: TutStage): boolean {
+  const s = currentStep(p);
+  if (!s || stageIndex(s.stage) >= stageIndex(stage)) return false;
+  const first = tutorialSteps(p.mode).findIndex((t) => t.stage === stage);
+  if (first < 0 || first <= p.step) return false;
+  p.step = first;
+  return true;
+}
+
+/**
+ * La sala de la etapa `stage` se ha quedado sin enemigos: ¿tienen que salir más? Solo si el paso actual es de esa sala
+ * y su acción los necesita (el parry): así no se «limpia» la sala antes de haberla practicado. Con «Saltar paso» deja
+ * de pedirlos, así que nadie se queda encerrado.
+ */
+export function needsMoreFoes(p: TutProgress, stage: TutStage): boolean {
+  const s = currentStep(p);
+  return !!s && s.stage === stage && !!s.needsFoes;
+}
+
 /** Texto del paso según el dispositivo. */
 export const stepText = (s: TutStep, touch: boolean): string => (touch ? s.touch ?? s.text : s.text);
 
-/** «Paso 3/13». */
+/** «Paso 3/20». */
 export const stepCounter = (p: TutProgress): string => `Paso ${Math.min(p.step + 1, tutorialSteps(p.mode).length)}/${tutorialSteps(p.mode).length}`;
+
+/** «Sala 2/4 · Primer combate»: la sala (etapa) del paso actual. */
+export const stageCounter = (p: TutProgress): string => {
+  const st = stageOf(p);
+  return `Sala ${stageIndex(st) + 1}/${TUT_STAGES.length} · ${STAGE_LABEL[st]}`;
+};
 
 /** Botones del cartel: con teclas y botones del mando, o sin ellos en táctil. */
 export const tutButtons = (touch: boolean): { next: string; skip: string } =>
@@ -145,15 +284,21 @@ export const tutButtons = (touch: boolean): { next: string; skip: string } =>
 
 export const TUTORIAL_BONUS = { hpMul: 6, minHp: 40, damageMul: 3, fireDelayMul: 0.55, speedMul: 1.25, parryCdMs: 150, dashCdMs: 250 } as const;
 
-/** Estadísticas muy potenciadas para practicar. */
-export function tutorialStats<T extends { damage: number; fireDelay: number; speed: number; maxHp: number }>(s: T): T {
+/**
+ * Estadísticas del tutorial. En las salas de práctica (`boss` falso) solo sube la vida máxima: el daño, la cadencia y
+ * la velocidad son los de verdad, para que los enemigos normales sean una amenaza real y lo aprendido valga luego.
+ * Contra el jefe (`boss`), muy potenciado en todo. La vida máxima es la misma en las dos, así no cambia al entrar.
+ */
+export function tutorialStats<T extends { damage: number; fireDelay: number; speed: number; maxHp: number }>(s: T, boss = true): T {
   const b = TUTORIAL_BONUS;
+  const maxHp = Math.max(b.minHp, Math.round(s.maxHp * b.hpMul));
+  if (!boss) return { ...s, maxHp };
   return {
     ...s,
     damage: s.damage * b.damageMul,
     fireDelay: Math.max(60, s.fireDelay * b.fireDelayMul),
     speed: s.speed * b.speedMul,
-    maxHp: Math.max(b.minHp, Math.round(s.maxHp * b.hpMul)),
+    maxHp,
   };
 }
 
