@@ -96,10 +96,14 @@ export interface AIMemo {
   nextRetreatAt: number;
   /** Duda tras esquiva/parry del jugador. */
   flinchUntil: number;
+  /** Apartándose de un disparo tuyo hasta este momento, hacia aquí, y cuándo puede volver a intentarlo. */
+  dodgeUntil: number;
+  dodge: V2;
+  nextDodgeAt: number;
 }
 
 export function newMemo(x: number, y: number, now: number): AIMemo {
-  return { refX: x, refY: y, refAt: now, unstickUntil: 0, unstickSide: 1, idleSince: -1, retreatUntil: 0, nextRetreatAt: 0, flinchUntil: 0 };
+  return { refX: x, refY: y, refAt: now, unstickUntil: 0, unstickSide: 1, idleSince: -1, retreatUntil: 0, nextRetreatAt: 0, flinchUntil: 0, dodgeUntil: 0, dodge: { x: 0, y: 0 }, nextDodgeAt: 0 };
 }
 
 /**
@@ -201,4 +205,39 @@ export function flankDir(self: V2, player: V2, slot: number, slots: number, radi
   const dPlayer = Math.hypot(self.x - player.x, self.y - player.y);
   if (dPlayer < radius * 1.1) return norm({ x: player.x - self.x, y: player.y - self.y });
   return norm({ x: tx - self.x, y: ty - self.y });
+}
+
+// --- Trabajo en equipo y lectura del jugador (24/12): más listos, no más duros ---
+
+/** Turnos: dos ataques a distancia o embestidas no empiezan a la vez, van seguidos. `r`: rampa del piso (0 a 1). */
+export const turnGapMs = (r: number): number => Math.round(520 - 260 * Math.max(0, Math.min(1, r)));
+/** Qué parte de tu movimiento adivinan al apuntar: nada en el piso 1 y algo más de la mitad al final. */
+export const aimShare = (r: number): number => 0.55 * Math.max(0, Math.min(1, r));
+
+/** Dirección para dar a alguien que se mueve a `vel` con un disparo de `speed` px/s, contando solo con `share` de ese movimiento. */
+export function aimAhead(from: V2, target: V2, vel: V2, speed: number, share: number): V2 {
+  const t = Math.min(0.9, Math.hypot(target.x - from.x, target.y - from.y) / Math.max(1, speed)) * share;
+  return norm({ x: target.x + vel.x * t - from.x, y: target.y + vel.y * t - from.y });
+}
+
+/** Cada cuánto puede apartarse un enemigo de un disparo tuyo, cuánto dura y con qué probabilidad lo intenta. */
+export const DODGE_COOLDOWN_MS = 2600;
+export const DODGE_MS = 260;
+export const dodgeChance = (r: number): number => 0.15 + 0.3 * Math.max(0, Math.min(1, r));
+
+/** ¿Le va a dar un disparo en menos de `within` s? Devuelve hacia dónde apartarse (de lado) o null. */
+export function dodgeDir(self: V2, shots: readonly { x: number; y: number; vx: number; vy: number }[], radius = 30, within = 0.35): V2 | null {
+  for (const s of shots) {
+    const v = Math.hypot(s.vx, s.vy);
+    if (v < 1) continue;
+    const dx = self.x - s.x;
+    const dy = self.y - s.y;
+    const along = (dx * s.vx + dy * s.vy) / v;
+    if (along <= 0 || along > v * within) continue;
+    const side = (dx * -s.vy + dy * s.vx) / v;
+    if (Math.abs(side) > radius) continue;
+    const k = side >= 0 ? 1 : -1;
+    return { x: (-s.vy / v) * k, y: (s.vx / v) * k };
+  }
+  return null;
 }

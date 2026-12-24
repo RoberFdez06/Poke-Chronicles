@@ -403,7 +403,7 @@ import { beamHalf, bossLaserHit, dashHit, emergeHit, megaBlastHit, meteorHit, mi
 import { blitzAttacksFor, bounceAngles, bounceSpec, bounceStep, crossArms, crossMinePlaces, crossSpec, dashEnd, dashSpec, gridBeams, gridHits, gridSpec, helixAngles, helixSpec, isBlitzAttack, meteorSpec, meteorSpots, miasmaSpec, wallHits, wallPlan, wallPos, wallSpec, wallTravelMs, BLITZ_MIN_WARN, type BlitzAttack, type Orb } from '../data/bossBlitz';
 import { bounceWarn, dashWarn, drawBounceOrb, drawCrossBlast, drawGridBeam, drawMiasma, drawWallBar, gridWarn, meteorImpact, meteorWarn, miasmaWarn, mineWarn, wallWarn } from '../ui/art/blitzFx';
 import { BOSS_RETRY_MS, NAV_R_BIG, NAV_R_SMALL, aimUsable, buildNav, cellOf, navField, pathDir, segmentClear, usableAttacks, type Box, type Nav } from '../data/bossPath';
-import { AI_ATTACK_SLOWDOWN, AMBUSH_MAX_HIDE_MS, ARCHETYPE, flankDir, newMemo, rangedDir, separation, shouldFlinch, steer, tickIdle, tickRetreat, tickStuck, unstickDir, type AIMemo } from '../data/enemyAI';
+import { AI_ATTACK_SLOWDOWN, aimAhead, aimShare, AMBUSH_MAX_HIDE_MS, ARCHETYPE, DODGE_COOLDOWN_MS, DODGE_MS, dodgeChance, dodgeDir, turnGapMs, flankDir, newMemo, rangedDir, separation, shouldFlinch, steer, tickIdle, tickRetreat, tickStuck, unstickDir, type AIMemo } from '../data/enemyAI';
 import { BOSS_SAFE_TELEPORT_DIST, BOSS_TELEPORT_GRACE_MS, PHASE_INVULN_MAX_MS, SPAWN_SAFE_DIST, bossCellOrder, clearOfRects, extendGrace, nearestClearPoint, newBossGuard, noteBossHit, phaseShieldStuck, pickSafeSpot, shiftTimers, tickBossGuard, type BossGuard, type Rect as SafeRect } from '../data/bossSafety';
 import { roomWatch, stuckFoe } from '../data/roomClear';
 
@@ -10223,6 +10223,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.face(e, toPlayer);
         return;
       }
+      if (this.foeDodge(e, memo, arch === 'enjambre' || arch === 'apoyo', time)) {
+        e.setVelocity(memo.dodge.x * speed * 1.8, memo.dodge.y * speed * 1.8);
+        this.face(e, toPlayer);
+        return;
+      }
     }
 
     if (!ai || ai.behavior === 'chase') {
@@ -10247,7 +10252,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         if (ai.state === 'walk') {
           walk(toward);
           this.face(e, toPlayer);
-          if (time >= ai.until) {
+          if (time >= ai.until && this.takeTurn(ai, time)) {
             // Se para y avisa (tinte amarillo) antes de lanzarse en línea recta
             ai.state = 'windup';
             ai.until = time + 450;
@@ -10278,11 +10283,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         walk(new Phaser.Math.Vector2(rd.x, rd.y));
         this.face(e, toPlayer);
         // Solo dispara si te ve: con un bloque en medio sigue recolocándose (no gasta el disparo contra la piedra)
-        if (time >= ai.until && los) {
+        if (time >= ai.until && los && this.takeTurn(ai, time)) {
           if (Math.random() < 0.3) ai.side = -ai.side;
           // Su disparo según su tipo (bombas en parábola, ráfagas, ondas, persecución…)
           const weak = enemyDamageMul((e.getData('statuses') as ActiveStatus[] | undefined) ?? [], time);
-          castPattern(this.host, 'foe', e, toPlayer.clone().normalize(), foeStyleFor(ai.type), Math.max(1, Math.round((e.getData('dmg') as number) * 0.8 * weak)), ai.type);
+          castPattern(this.host, 'foe', e, this.foeAim(e, toPlayer, ai.boss || isConfused(statuses, time)), foeStyleFor(ai.type), Math.max(1, Math.round((e.getData('dmg') as number) * 0.8 * weak)), ai.type);
           ai.until = time + (ai.boss ? 1100 : Phaser.Math.Between(1500, 2200) * AI_ATTACK_SLOWDOWN);
         }
         break;
@@ -10455,8 +10460,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         const seen = this.foeHasLos(e);
         walk(seen ? tangent.add(toPlayer.clone().scale(radial)).normalize() : toward);
         this.face(e, toPlayer);
-        if (time >= ai.until && seen) {
-          this.fireFoeShot(e, toPlayer.clone(), ai.type);
+        if (time >= ai.until && seen && this.takeTurn(ai, time)) {
+          this.fireFoeShot(e, this.foeAim(e, toPlayer, isConfused(statuses, time)), ai.type);
           ai.until = time + ORBIT_SHOT_MS + Phaser.Math.Between(0, 400);
           if (Math.random() < 0.2) ai.side = -ai.side;
         }
@@ -10596,6 +10601,44 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (p && Math.hypot(p.x - this.player.x, p.y - this.player.y) >= min) return p;
     if (big) return undefined;
     return p ?? this.randomSpotInRoom(50);
+  }
+
+  /** Turnos de ataque: hasta cuándo espera el siguiente (enemyAI.ts, turnGapMs). Los jefes no esperan a nadie. */
+  private turnUntil = 0;
+  private takeTurn(ai: EnemyAI, time: number): boolean {
+    if (ai.boss) return true;
+    const gap = turnGapMs(this.bossR());
+    // Si el reloj de la escena ha vuelto a empezar, el turno viejo no vale
+    if (time < this.turnUntil && this.turnUntil - time <= gap) return false;
+    this.turnUntil = time + gap;
+    return true;
+  }
+
+  /** Hacia dónde dispara un enemigo: a ti o, según avanza la partida, un poco por delante si te mueves. */
+  private foeAim(e: Sprite, toPlayer: Phaser.Math.Vector2, straight: boolean): Phaser.Math.Vector2 {
+    const v = (this.player.body as Body | null)?.velocity;
+    if (straight || !v) return toPlayer.clone().normalize();
+    const d = aimAhead(e, this.player, v, FOE_SHOT_SPEED, aimShare(this.bossR()));
+    return new Phaser.Math.Vector2(d.x, d.y);
+  }
+
+  /** ¿Se aparta de un disparo tuyo que le va a dar? No siempre, y luego tarda un rato en poder repetirlo. */
+  private foeDodge(e: Sprite, m: AIMemo, never: boolean, time: number): boolean {
+    if (time < m.dodgeUntil) return true;
+    if (never || time < m.nextDodgeAt) return false;
+    const near: { x: number; y: number; vx: number; vy: number }[] = [];
+    for (const c of this.shots.getChildren()) {
+      const s = c as Sprite;
+      const v = (s.body as Body | null)?.velocity;
+      if (s.active && v && Math.abs(s.x - e.x) < 220 && Math.abs(s.y - e.y) < 220) near.push({ x: s.x, y: s.y, vx: v.x, vy: v.y });
+    }
+    const d = dodgeDir(e, near);
+    if (!d) return false;
+    m.nextDodgeAt = time + DODGE_COOLDOWN_MS;
+    if (Math.random() >= dodgeChance(this.bossR())) return false;
+    m.dodge = d;
+    m.dodgeUntil = time + DODGE_MS;
+    return true;
   }
 
   /** Proyectil enemigo del color de su tipo, con borde oscuro para no confundirlo con los tuyos. */

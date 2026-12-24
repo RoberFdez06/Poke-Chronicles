@@ -3052,3 +3052,12 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
   recargas, avisos y física van a la vez. Los menús no cambian.
 - El **Desafío diario** se juega sin las tres que dan ventaja, para que las marcas valgan lo mismo.
 - **Comprobado**: tests (`tests/assist.test.ts`) y en pantalla, con teclado, desde la pausa.
+
+## 24/12/2026 · Enemigos más listos sin subir la dificultad (rama `enemigos-listos`)
+
+- **Se turnan**: dos disparos o embestidas ya no empiezan a la vez, van seguidos (`turnGapMs`). Se ven venir mejor.
+- **Apuntan por delante** si te mueves: nada en el piso 1 y algo más de la mitad de tu movimiento desde el 5 (`aimAhead`).
+- **Se apartan** a veces de un disparo tuyo que les va a dar (`dodgeDir`), con 2,6 s de espera. Enjambres y curanderos, no.
+- Las reglas son lógica pura en `data/enemyAI.ts`. Los jefes siguen con las suyas.
+- **Comprobado**: tests y el robot de partidas enteras (Charmander con dos semillas y Squirtle con una, a 5 pisos): 1 muerte en
+  total con la IA de antes y 1 con la nueva. Es una muestra pequeña.

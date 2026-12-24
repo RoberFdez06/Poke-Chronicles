@@ -117,3 +117,23 @@ test('flanqueo y duda: apunta a un punto alrededor y duda tras esquiva cercana',
   assert.equal(shouldFlinch('francotirador', 1000, 1020, 100), false);
   assert.ok(AMBUSH_MAX_HIDE_MS < 9000);
 });
+
+test('apuntan por delante si te mueves, y en el piso 1 no', async () => {
+  const { aimAhead, aimShare, turnGapMs } = await import('../src/data/enemyAI.ts');
+  const from = { x: 0, y: 0 };
+  const you = { x: 200, y: 0 };
+  assert.deepEqual(aimAhead(from, you, { x: 0, y: 200 }, 250, aimShare(0)), { x: 1, y: 0 });
+  const d = aimAhead(from, you, { x: 0, y: 200 }, 250, aimShare(1));
+  assert.ok(d.y > 0.2 && d.y < 0.6, `${d.y}`);
+  assert.ok(turnGapMs(0) > turnGapMs(1) && turnGapMs(1) >= 200);
+});
+
+test('se apartan de lado solo de los disparos que les van a dar', async () => {
+  const { dodgeDir } = await import('../src/data/enemyAI.ts');
+  const me = { x: 100, y: 5 };
+  const d = dodgeDir(me, [{ x: 0, y: 0, vx: 400, vy: 0 }]);
+  assert.ok(d && Math.abs(d.x) < 1e-9 && d.y === 1, 'hacia el lado que ya tenía más cerca');
+  assert.equal(dodgeDir(me, [{ x: 0, y: 80, vx: 400, vy: 0 }]), null);
+  assert.equal(dodgeDir(me, [{ x: 200, y: 0, vx: 400, vy: 0 }]), null, 'ya ha pasado');
+  assert.equal(dodgeDir(me, [{ x: 0, y: 0, vx: 100, vy: 0 }]), null, 'aún lejos');
+});
