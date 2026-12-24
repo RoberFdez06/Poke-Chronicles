@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import type { FusionImpact, FusionShape, FusionStyle, FusionTrail } from '../../data/fusion';
 import { lowFx } from '../theme';
 import { animate, darkOf, lightOf, mixColor, PX } from './pixelFx';
+import { disc, HD, puff, ribbon, sparks } from './hdFx';
 
 type G = Phaser.GameObjects.Graphics;
 type Sprite = Phaser.Physics.Arcade.Sprite;
@@ -96,16 +97,15 @@ export function drawFusionShape(g: G, x: number, y: number, ang: number, shape: 
   const c = Math.cos(ang);
   const s = Math.sin(ang);
   const cells = SHAPES[shape](t);
-  // Contorno primero, luego los colores
-  for (const [u, v] of cells) {
+  // Resplandor de los dos colores, sombra que la recorta del suelo y los trozos fundidos en luz
+  disc(g, x - c * px, y - s * px, px * 5.5, pal[0], alpha * 0.6);
+  disc(g, x + c * px, y + s * px, px * 5.5, pal[1], alpha * 0.6);
+  for (const pass of [0, 1, 2]) for (const [u, v, k] of cells) {
     const wx = x + (u * c - v * s) * px;
     const wy = y + (u * s + v * c) * px;
-    g.fillStyle(0x18202c, alpha * 0.9).fillRect(Math.round(wx - px / 2 - 2), Math.round(wy - px / 2 - 2), px + 4, px + 4);
-  }
-  for (const [u, v, k] of cells) {
-    const wx = x + (u * c - v * s) * px;
-    const wy = y + (u * s + v * c) * px;
-    g.fillStyle(pal[k], alpha).fillRect(Math.round(wx - px / 2), Math.round(wy - px / 2), px, px);
+    if (pass === 0) disc(g, wx, wy, px * 1.25, pal[4], alpha * 0.8, px * 1.25, pal[4], 0, 8);
+    else if (pass === 1) disc(g, wx, wy, px * 0.95, pal[k], alpha, px * 0.95, pal[k], alpha * 0.25, 8);
+    else if (k === 3) disc(g, wx, wy, px * 1.5, 0xffffff, alpha, px * 1.5, 0xffffff, 0, 8);
   }
 }
 
@@ -113,6 +113,17 @@ export function drawFusionShape(g: G, x: number, y: number, ang: number, shape: 
 export function drawFusionTrail(g: G, pts: { x: number; y: number }[], trail: FusionTrail, pal: number[], t: number, n: number, px = PX) {
   const len = pts.length;
   if (len < 2) return;
+  // Dos cintas trenzadas de los dos colores por debajo del detalle de cada estela
+  if (len > 3) for (const w of [0, 1]) {
+    const line = pts.map((p, i) => {
+      const q = pts[Math.min(len - 1, i + 1)];
+      const o = pts[Math.max(0, i - 1)];
+      const l = Math.hypot(q.x - o.x, q.y - o.y) || 1;
+      const d = Math.sin(i * 0.7 + t / 90 + w * Math.PI) * px * 1.1;
+      return [p.x - ((q.y - o.y) / l) * d, p.y + ((q.x - o.x) / l) * d, px * 1.2 * (i / len) + 0.4] as const;
+    }).reverse();
+    ribbon(g, line, pal[w], 0.9, pal[w], 0, 0.05);
+  }
   const step = Math.max(1, Math.floor(len / Math.max(2, n)));
   for (let i = 0; i < len - 1; i += step) {
     const p = pts[i];
@@ -124,7 +135,7 @@ export function drawFusionTrail(g: G, pts: { x: number; y: number }[], trail: Fu
     const ny = q.x - p.x;
     const nl = Math.hypot(nx, ny) || 1;
     const side = (o: number) => [p.x + (nx / nl) * o, p.y + (ny / nl) * o] as const;
-    const sq = (x: number, y: number, c: number, s = sz, al = a) => g.fillStyle(c, al).fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    const sq = (x: number, y: number, c: number, s = sz, al = a) => disc(g, x, y, s * 1.5, c, al, s * 1.5, c, 0, 8);
     switch (trail) {
       case 'chispas':
         if ((i + Math.floor(t / 60)) % 3 === 0) sq(...side(Math.sin(i * 7) * px), pal[3]);
@@ -178,10 +189,14 @@ export function fusionImpact(sc: Phaser.Scene, x: number, y: number, impact: Fus
     sc.tweens.add({ targets: c, radius: 26 * scale, alpha: 0, duration: 180, onComplete: () => c.destroy() });
     return;
   }
-  const R = 34 * scale;
+  const R = 46 * scale;
+  puff(sc, HD.glow, x, y, { color: pal[0], size: R * 2, to: R * 4.4, ms: 300, depth: 8.4, alpha: 0.9 });
+  puff(sc, HD.flare, x, y, { color: pal[2], size: R * 1.6, to: R * 3.4, ms: 220, depth: 8.6, angle: Math.random() });
+  puff(sc, HD.ring, x, y, { color: pal[1], size: R * 0.6, to: R * 3.2, ms: 320, depth: 8.4, flat: 0.75 });
+  sparks(sc, x, y, pal[1], 6, R * 1.8, 8.7);
   animate(sc, 8.5, 360, (g, k, t) => {
     const a = 1 - k;
-    const sq = (px: number, py: number, c: number, s = PX) => g.fillStyle(c, a).fillRect(Math.round(px - s / 2), Math.round(py - s / 2), s, s);
+    const sq = (px: number, py: number, c: number, s = PX) => disc(g, px, py, s * 1.6, c, a, s * 1.6, c, 0, 9);
     const ring = (r: number, c: number, n = 16, off = 0) => {
       for (let i = 0; i < n; i++) {
         const an = (i / n) * Math.PI * 2 + off;
@@ -316,7 +331,7 @@ export function fusionFlash(sc: Phaser.Scene, x: number, y: number, colA: number
     return;
   }
   animate(sc, depth, 900, (g, k, t) => {
-    const sq = (px: number, py: number, c: number, s = PX, a = 1) => g.fillStyle(c, a).fillRect(Math.round(px - s / 2), Math.round(py - s / 2), s, s);
+    const sq = (px: number, py: number, c: number, s = PX, a = 1) => disc(g, px, py, s * 1.8, c, a, s * 1.8, c, 0, 9);
     // Fase 1 (0-0,55): las dos mitades giran y se juntan
     if (k < 0.55) {
       const p = k / 0.55;

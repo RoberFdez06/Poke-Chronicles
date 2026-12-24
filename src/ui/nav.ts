@@ -139,7 +139,12 @@ export class PadButtons {
   }
 }
 
+/** Pinta una fila propia; se llama cada vez que cambia si está elegida. */
+export type RowPainter = (selected: boolean) => void;
+
 export interface MenuListOptions {
+  /** Filas con dibujo propio: monta lo que quiera en `box` y devuelve cómo pintar `bg`. Sin valor, fila normal. */
+  row?: (box: Phaser.GameObjects.Container, bg: Phaser.GameObjects.Graphics, i: number) => RowPainter | undefined;
   w?: number;
   h?: number;
   gap?: number;
@@ -150,7 +155,7 @@ export interface MenuListOptions {
 /** Columna de botones: ratón (pasar y clic), y move()/activate() para teclado y mando. */
 export class MenuList {
   readonly container: Phaser.GameObjects.Container;
-  private items: { bg: Phaser.GameObjects.Graphics; box: Phaser.GameObjects.Container; arrow: Phaser.GameObjects.Text }[] = [];
+  private items: { bg: Phaser.GameObjects.Graphics; box: Phaser.GameObjects.Container; arrow: Phaser.GameObjects.Text; own?: RowPainter }[] = [];
   selected = 0;
   /** Solo la lista activa responde (las de debajo de un diálogo, no). */
   active = true;
@@ -179,6 +184,8 @@ export class MenuList {
       // Flecha de selección a la izquierda, como en los menús de los juegos
       const arrow = scene.add.text(-this.w / 2 + 14, 0, ARROW, textStyle(size - 4, '#2b3a67')).setOrigin(0, 0.5);
       const box = scene.add.container(0, i * (this.h + gap), [bg, text, arrow]).setSize(this.w, this.h);
+      const own = opts.row?.(box, bg, i);
+      if (own) text.setVisible(false);
       // En móvil la zona de toque cubre también el hueco hasta la fila siguiente (filas más fáciles de acertar)
       const hitH = rowHitHeight(this.h, gap, mobileUi());
       box.setInteractive(new Phaser.Geom.Rectangle(0, (this.h - hitH) / 2, this.w, hitH) /* Phaser la centra solo */, Phaser.Geom.Rectangle.Contains);
@@ -193,18 +200,19 @@ export class MenuList {
         this.onPick(i);
       });
       this.container.add(box);
-      this.items.push({ bg, box, arrow });
+      this.items.push({ bg, box, arrow, own: own || undefined });
     });
     this.select(0);
   }
 
   select(i: number) {
     this.selected = i;
-    this.items.forEach(({ bg, box, arrow }, k) => {
+    this.items.forEach(({ bg, box, arrow, own }, k) => {
       const sel = k === i;
       bg.clear();
-      drawBox(bg, -this.w / 2, -this.h / 2, this.w, this.h, { selected: sel });
-      arrow.setVisible(sel);
+      if (own) own(sel);
+      else drawBox(bg, -this.w / 2, -this.h / 2, this.w, this.h, { selected: sel });
+      arrow.setVisible(sel && !own);
       box.setScale(sel ? 1.04 : 1);
     });
   }

@@ -1,41 +1,22 @@
-// Firmas de los ataques (auditoría 01/11): dibuja el MOTIVO pixel art de cada estilo (data/moveSignatures.ts) con la
+// Firmas de los ataques (auditoría 01/11): dibuja el SÍMBOLO (glyphs.ts) de cada estilo (data/moveSignatures.ts) con la
 // colocación de su forma: cono al disparar, línea en chorros y rayos, anillo en ondas, caída en lluvias y bombas,
 // remolino en órbitas, fila en olas, saltos en cadenas, brotes en erupciones y trampas, y estela en embestidas.
-// Solo dibujo (el daño lo pone attacks.ts). Rendimiento: un único Graphics por firma redibujado a saltos de 50 ms,
+// Solo dibujo (el daño lo pone attacks.ts). Rendimiento: imágenes de una textura compartida,
 // como mucho MAX_LIVE firmas a la vez y MAX_GLYPHS motivos por firma; con «reducir efectos» no se dibuja nada.
 import Phaser from 'phaser';
-import { COMBO_MOTIF, LAYOUT_OF, MOTIFS, motifFor, type Layout, type Motif } from '../../data/moveSignatures';
+import { COMBO_MOTIF, LAYOUT_OF, motifFor, type Layout, type Motif } from '../../data/moveSignatures';
 import type { PatternKind } from '../../data/movePatterns';
 import { typeColor } from '../../data/types';
 import { lowFx } from '../theme';
-import { animate, darkOf, lightOf } from './pixelFx';
+import { glyphTexture } from './glyphs';
+import { bakeHdFx, HD, lightOf, mixColor } from './hdFx';
 
-const OUT = 0x18202c;
 /** Firmas vivas a la vez (las de más se saltan) y motivos por firma. */
 export const MAX_LIVE = 5;
 export const MAX_GLYPHS = 8;
-/** Tamaño de cada celda del motivo (px de juego): 7 × 4 = 28 px, legible en móvil. */
-const CELL = 4;
+/** Lado de cada símbolo (px de juego). */
+const SIZE = 46;
 let live = 0;
-
-/** Dibuja un motivo 7×7 centrado en (x, y); `s` escala la celda; `a` transparencia. */
-export function drawMotif(g: Phaser.GameObjects.Graphics, m: Motif, x: number, y: number, col: number, s = 1, a = 1) {
-  const rows = MOTIFS[m];
-  const c = Math.max(2, Math.round(CELL * s));
-  const x0 = Math.round(x - c * 3.5);
-  const y0 = Math.round(y - c * 3.5);
-  const light = lightOf(col);
-  const dark = darkOf(col);
-  for (let r = 0; r < 7; r++) {
-    const row = rows[r];
-    for (let q = 0; q < 7; q++) {
-      const ch = row[q];
-      if (ch === '.') continue;
-      const fill = ch === 'o' ? OUT : ch === '+' ? light : ch === '-' ? dark : ch === 'w' ? 0xffffff : col;
-      g.fillStyle(fill, a).fillRect(x0 + q * c, y0 + r * c, c, c);
-    }
-  }
-}
 
 /** Posición y escala de cada motivo en el avance `k` (0-1) según la colocación. */
 function place(layout: Layout, i: number, n: number, k: number, ang: number): { dx: number; dy: number; s: number; a: number } {
@@ -54,7 +35,7 @@ function place(layout: Layout, i: number, n: number, k: number, ang: number): { 
     }
     case 'linea':
       // Repartidos por la línea del chorro o rayo, con un temblor lateral
-      return { ...fwd(40 + u * 260, Math.sin(k * 12 + i * 1.7) * 10), s: 0.9, a: fade };
+      return { ...fwd(50 + u * 250 + k * 40, Math.sin(k * 12 + i * 1.7) * 26), s: 0.7, a: fade * 0.9 };
     case 'anillo': {
       const t = (i / n) * Math.PI * 2 + k * 0.6;
       const r = 26 + k * 120;
@@ -94,28 +75,40 @@ function place(layout: Layout, i: number, n: number, k: number, ang: number): { 
   }
 }
 
-const COUNT: Record<Layout, number> = { cono: 3, linea: 6, anillo: 8, caida: 5, remolino: 6, fila: 5, saltos: 5, brote: 5, estela: 5 };
+const COUNT: Record<Layout, number> = { cono: 3, linea: 4, anillo: 8, caida: 5, remolino: 6, fila: 5, saltos: 5, brote: 5, estela: 5 };
 const MS: Record<Layout, number> = { cono: 320, linea: 600, anillo: 520, caida: 620, remolino: 900, fila: 700, saltos: 600, brote: 700, estela: 420 };
 
 /** Lanza una firma con un motivo y una colocación desde (x, y) hacia `ang`. Devuelve si se dibujó. */
 export function signatureFx(sc: Phaser.Scene, motif: Motif, layout: Layout, x: number, y: number, ang: number, col: number, scale = 1): boolean {
   if (lowFx() || live >= MAX_LIVE || !sc.sys.isActive()) return false;
   live++;
-  const n = Math.min(MAX_GLYPHS, COUNT[layout]);
-  let done = false;
-  const g = animate(sc, 7.5, MS[layout], (gr, k) => {
-    for (let i = 0; i < n; i++) {
-      const p = place(layout, i, n, k, ang);
-      if (p.a <= 0.02) continue;
-      drawMotif(gr, motif, x + p.dx, y + p.dy, col, p.s * scale, p.a);
-    }
+  bakeHdFx(sc);
+  const key = glyphTexture(sc, motif);
+  const hot = lightOf(col);
+  const parts = Array.from({ length: Math.min(MAX_GLYPHS, COUNT[layout]) }, () => {
+    const glow = sc.add.image(x, y, HD.glow).setTint(col).setDepth(7.4).setAlpha(0);
+    const back = sc.add.image(x, y, key).setTint(mixColor(col, 0x05030f, 0.35)).setDepth(7.45).setAlpha(0);
+    const img = sc.add.image(x, y, key).setTint(mixColor(hot, 0xffffff, 0.5), mixColor(hot, 0xffffff, 0.5), col, col).setDepth(7.5).setAlpha(0);
+    return { glow, back, img };
   });
-  const free = () => {
-    if (done) return;
-    done = true;
-    live = Math.max(0, live - 1);
-  };
-  g.once(Phaser.GameObjects.Events.DESTROY, free);
+  const n = parts.length;
+  sc.tweens.addCounter({
+    from: 0, to: 1, duration: MS[layout],
+    onUpdate: (tw) => {
+      const k = tw.getValue() ?? 1;
+      parts.forEach((o, i) => {
+        const p = place(layout, i, n, k, ang);
+        const s = (SIZE * p.s * scale) / 64;
+        const turn = layout === 'remolino' || layout === 'anillo' ? k * 1.4 : Math.sin(k * 6 + i) * 0.2;
+        o.img.setPosition(x + p.dx, y + p.dy).setScale(s).setAlpha(p.a).setRotation(turn);
+        o.back.setPosition(x + p.dx, y + p.dy + 2).setScale(s * 1.16).setAlpha(p.a * 0.8).setRotation(turn);
+        o.glow.setPosition(x + p.dx, y + p.dy).setScale(s * 1.05).setAlpha(p.a * 0.85);
+      });
+    },
+    // También si se corta (cambio de escena): se libera el hueco
+    onComplete: () => parts.forEach((o) => { o.glow.destroy(); o.back.destroy(); o.img.destroy(); }),
+  });
+  parts[0].img.once(Phaser.GameObjects.Events.DESTROY, () => (live = Math.max(0, live - 1)));
   return true;
 }
 

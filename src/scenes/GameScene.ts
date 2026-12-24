@@ -206,6 +206,10 @@ import { bossShieldAbsorb, bossShieldAmount, grantBossShield, shouldGrantBossShi
 import { clampBossHp, clampSharedHp, finalePending, pendingThresholds, trackHold, type BossThresholdState, type CapHold } from '../data/bossThreshold';
 import { clampFinaleHp, FINALE_AFTER_BEAT_MS, FINALE_ATTACK_LABEL, FINALE_BEAT_MS, finaleAttacks, finaleHpFloor, finaleIntervalMul, finalePhaseText, judgmentHits, judgmentPlan, judgmentSpec, NOVA, nextFinalePhase, novaDurationMs, novaGapAt, pickFinaleAttack, type FinaleAttack, type FinalePhase } from '../data/finalePhases';
 import { chargedShotFx, chargeGlow } from '../ui/art/shotFx';
+import { mixColor } from '../ui/art/hdFx';
+import { setFitLine } from '../ui/fitText';
+import { heavyCastFx } from '../ui/art/flowFx';
+import { addPedestal, liftUp, type LiftLook, moveIcon } from '../ui/art/skillArt';
 import { megaBlastFx, reactionChain, reactionFx } from '../ui/art/reactionFx';
 import { shinyChainBadge } from '../ui/art/shinyChainArt';
 import { buildClue, buildNpc, drawBallIcon } from '../ui/art/worldArt';
@@ -1079,6 +1083,7 @@ export class GameScene extends Phaser.Scene {
   private slotShown: string[] = [];
   /** Nombre del tipo de cada poder (Volador y Veneno se confundían solo por el color). */
   private slotTypes: Phaser.GameObjects.Text[] = [];
+  private slotIcons: (Phaser.GameObjects.Image | undefined)[] = [];
   /** Botón con el que se lanza cada poder (tecla o botón del mando, según con qué juegues). */
   private slotBadges: Phaser.GameObjects.Text[] = [];
   /** Glifos pixel art de la tecla o botón de cada ranura de poder. */
@@ -1240,6 +1245,7 @@ export class GameScene extends Phaser.Scene {
     this.slotBoxes = [];
     this.slotShown = [];
     this.slotTypes = [];
+    this.slotIcons = [];
     this.slotBadges = [];
     this.actionBadges = [];
     this.badgeShown = '';
@@ -5331,6 +5337,17 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.spawnPickup(roomId, x, y, rollItem(this.rng(RNG.items), new Set(this.passives), this.movePool, ACTIVE_DROP_CHANCE, ACTIVE_IDS, this.passivePool(), this.floorNum), this.current?.id === roomId);
   }
 
+  /** Cómo se ve un objeto o un poder: en el suelo, al alzarlo y al volar al HUD. */
+  private itemLook(item: DroppedItem): LiftLook {
+    if (item.kind === 'move') return { key: moveIcon(this, item.move), color: typeColor(item.move.type), name: pretty(item.move.name), size: 48 };
+    const id = item.kind === 'passive' ? item.item.id : item.id;
+    const act = item.kind === 'active' ? activeById(item.id) : undefined;
+    return {
+      key: this.textures.exists(itemIconKey(id)) ? itemIconKey(id) : iconKey('bag'), size: 48,
+      color: item.kind === 'passive' ? item.item.color : (act?.color ?? 0xffffff), name: item.kind === 'passive' ? item.item.name : (act?.name ?? id),
+    };
+  }
+
   private spawnPickup(roomId: number, x: number, y: number, item: DroppedItem, hop = false) {
     const entry: FloorItemSave = { roomId, x, y, drop: this.toSaved(item) };
     this.floorItems.push(entry);
@@ -5338,32 +5355,19 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const color = item.kind === 'passive' ? item.item.color : item.kind === 'move' ? typeColor(item.move.type) : (act?.color ?? 0xffffff);
     const name = item.kind === 'passive' ? item.item.name : item.kind === 'move' ? pretty(item.move.name) : `${act?.name ?? item.id} (activo)`;
 
-    const shadow = this.add.ellipse(x, y + 18, 90, 34, 0xc9b27a).setDepth(1);
-    // Pasivo: bolsa; poder: disco del color de su tipo; activo: Poké Ball
-    // Cada objeto con su dibujo (gafas, garra, lupa…); los poderes, un disco de su tipo
-    const tex = item.kind === 'passive' ? itemIconKey(item.item.id) : item.kind === 'move' ? iconKey('disc') : itemIconKey(item.id);
-    const s = this.pickups.create(x, y, this.textures.exists(tex) ? tex : iconKey('bag')) as Sprite;
-    s.setScale(3).setDepth(2).setData('item', item).setData('entry', entry).setData('baseX', x).setData('baseY', y);
-    if (item.kind === 'move') s.setTint(color);
-    const label = this.add
-      .text(x, y - 38, name, { fontFamily: FONT, fontSize: '16px', color: '#2b3a67' })
-      .setOrigin(0.5)
-      .setDepth(3);
+    // En un pedestal con la luz de su color; los poderes, con su icono y la rareza debajo del nombre
+    const look = this.itemLook(item);
+    const rar = item.kind === 'move' ? moveRarity(item.move.power) : undefined;
+    const glow = rar && rar !== 'common' ? MOVE_RARITY_COLOR[rar] : color;
+    const stand = addPedestal(this, x, y, glow, rar === 'epic' || rar === 'legendary');
+    const s = this.pickups.create(x, y, look.key) as Sprite;
+    // El tamaño del dibujo cambia (poder de 64 px, objeto de 16): el cuerpo que se pisa mide siempre lo mismo
+    s.setScale(look.size / Math.max(s.width, s.height)).setDepth(2).setData('item', item).setData('entry', entry).setData('baseX', x).setData('baseY', y);
+    (s.body as Body).setSize(48 / s.scaleX, 48 / s.scaleY, true);
+    const label = new Plaque(this, x, y - (rar && rar !== 'common' ? 58 : 48), rar && rar !== 'common' ? `${name}\n${MOVE_RARITY_LABEL[rar]}` : name, { tone: 'dark', size: 15, depth: 3 });
+    if (rar && rar !== 'common') label.setColor(`#${mixColor(glow, 0xffffff, 0.35).toString(16).padStart(6, '0')}`);
     s.setData('label', label);
-    s.setData('shadow', shadow);
-    // Rareza del poder: nombre en su color y, en los épicos y legendarios, un halo que late
-    if (item.kind === 'move') {
-      const rar = moveRarity(item.move.power);
-      if (rar !== 'common') {
-        const rc = MOVE_RARITY_COLOR[rar];
-        label.setText(`${name}\n${MOVE_RARITY_LABEL[rar]}`).setColor('#' + rc.toString(16).padStart(6, '0')).setY(y - 48).setAlign('center');
-        if (rar === 'epic' || rar === 'legendary') {
-          const halo = this.add.circle(x, y, 30, rc, 0.28).setDepth(1.5).setStrokeStyle(3, rc, 0.9);
-          this.tweens.add({ targets: halo, scale: 1.5, alpha: 0.05, duration: rar === 'legendary' ? 650 : 900, repeat: -1 });
-          s.setData('halo', halo);
-        }
-      }
-    }
+    s.once(Phaser.GameObjects.Events.DESTROY, () => stand.forEach((o) => (this.tweens?.killTweensOf(o), o.destroy())));
     // Sinergias: si cogerlo completa una, el nombre lo dice («Sinergia: …») con la insignia pixel al lado
     if (item.kind === 'passive') this.refreshPickupHints();
     const bob = () => s.active && this.tweens.add({ targets: s, y: y - 8, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -5379,7 +5383,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
    * Lo recogido salta y vuela en arco hasta su sitio en el HUD (contador, PS, ranuras…), con destello al llegar y
    * un saltito del contador. Solo visual: el valor ya se ha sumado.
    */
-  private flyToHud(texture: string, frame: string | number | undefined, wx: number, wy: number, tx: number, ty: number, bump?: Phaser.GameObjects.Text) {
+  private flyToHud(texture: string, frame: string | number | undefined, wx: number, wy: number, tx: number, ty: number, bump?: Phaser.GameObjects.Text, size = 0) {
     const cam = this.cameras.main;
     const hudCam = this.hudCam;
     if (!hudCam || !this.textures.exists(texture)) return;
@@ -5390,17 +5394,20 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       o.cameraFilter &= ~hudCam.id;
       return o;
     };
-    const img = toHud(this.add.image(sx, sy, texture, frame).setScale(3.4).setDepth(60));
+    const img = toHud(this.add.image(sx, sy, texture, frame).setDepth(60));
+    // Los iconos de píxel van a 3,4; con `size`, el lado en pantalla
+    const k0 = size ? size / Math.max(img.width, img.height) : 3.4;
+    img.setScale(k0);
     const ctrl = { x: (sx + tx) / 2, y: Math.min(sy, ty) - 160 };
     const t = { v: 0 };
     // Saltito en el sitio y luego vuela en arco (curva de Bézier)
-    this.tweens.add({ targets: img, scale: 4.2, duration: 110, yoyo: true });
+    this.tweens.add({ targets: img, scale: k0 * 1.24, duration: 110, yoyo: true });
     this.tweens.add({
       targets: t, v: 1, duration: 520, delay: 120, ease: 'Sine.easeIn',
       onUpdate: () => {
         const u = 1 - t.v;
         img.setPosition(u * u * sx + 2 * u * t.v * ctrl.x + t.v * t.v * tx, u * u * sy + 2 * u * t.v * ctrl.y + t.v * t.v * ty);
-        img.setScale(3.4 - 1.4 * t.v).setAngle(t.v * 360);
+        img.setScale(k0 * (1 - 0.41 * t.v)).setAngle(t.v * 360);
       },
       onComplete: () => {
         img.destroy();
@@ -5510,21 +5517,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.askDropFor(item.item, () => this.pickItem(sprite), () => undefined);
       return;
     }
-    {
-      const LX = HUD.left.x + HUD.pad;
-      const LW = HUD.left.w - HUD.pad * 2;
-      const [tx, ty] =
-        item.kind === 'move' ? [HUD.right.x + HUD.right.w / 2, this.slotY(0) + 32] : item.kind === 'active' ? [LX + LW / 2, H - 71] : [LX + LW / 2, HL.itemsY];
-      const bt = this.bigHud?.target(item.kind === 'move' ? 'power' : item.kind === 'active' ? 'active' : 'item');
-      this.flyToHud(sprite.texture.key, sprite.frame.name, sprite.x, sprite.y, bt?.x ?? tx, bt?.y ?? ty);
-    }
-    (sprite.getData('label') as Phaser.GameObjects.Text | undefined)?.destroy();
-    (sprite.getData('shadow') as Phaser.GameObjects.Ellipse | undefined)?.destroy();
-    const halo = sprite.getData('halo') as Phaser.GameObjects.Arc | undefined;
-    if (halo) {
-      this.tweens.killTweensOf(halo);
-      halo.destroy();
-    }
+    (sprite.getData('label') as Plaque | undefined)?.destroy();
     this.floorItems = this.floorItems.filter((f) => f !== sprite.getData('entry'));
     this.tweens.killTweensOf(sprite);
     const altar = !!sprite.getData('towerAltar');
@@ -5827,6 +5820,21 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   }
 
   /** Te quedas un pasivo o un poder (cogido del suelo o comprado). */
+  /** Alza lo que acabas de conseguir (del suelo, de la tienda o de un evento) y lo manda a su sitio del HUD. */
+  private showOff(item: DroppedItem) {
+    if (!this.player?.active) return;
+    const look = this.itemLook(item);
+    liftUp(this, this.player, look, (x, y) => {
+      if (this.ended) return;
+      const LX = HUD.left.x + HUD.pad;
+      const LW = HUD.left.w - HUD.pad * 2;
+      const [tx, ty] =
+        item.kind === 'move' ? [HUD.right.x + HUD.right.w / 2, this.slotY(0) + 32] : item.kind === 'active' ? [LX + LW / 2, H - 71] : [LX + LW / 2, HL.itemsY];
+      const bt = this.bigHud?.target(item.kind === 'move' ? 'power' : item.kind === 'active' ? 'active' : 'item');
+      this.flyToHud(look.key, undefined, x, y, bt?.x ?? tx, bt?.y ?? ty, undefined, look.size * 1.6);
+    });
+  }
+
   private gainItem(item: DroppedItem) {
     // T73: comprado o regalado (tienda, mercader, eventos…) con los huecos llenos: eliges qué soltar o se queda al lado
     if (item.kind === 'passive' && !canTakePassive(item.item.id, this.passives, this.bossesBeaten)) {
@@ -5834,6 +5842,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       return;
     }
     sfx('pickup');
+    this.showOff(item);
     this.mission({ kind: 'item' });
     this.tip(item.kind === 'move' ? 'powers' : item.kind === 'passive' ? 'items' : 'active');
     const before = new Set(this.synergies);
@@ -10709,9 +10718,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     for (const o of [...this.pickups.getChildren()]) {
       const sp = o as Sprite;
       if (!sp.active || !sp.getData('towerAltar')) continue;
-      (sp.getData('label') as Phaser.GameObjects.Text | undefined)?.destroy();
-      (sp.getData('shadow') as Phaser.GameObjects.Ellipse | undefined)?.destroy();
-      (sp.getData('halo') as Phaser.GameObjects.Arc | undefined)?.destroy();
+      (sp.getData('label') as Plaque | undefined)?.destroy();
       this.floorItems = this.floorItems.filter((f) => f !== sp.getData('entry'));
       this.tweens.killTweensOf(sp);
       sparkle(this, sp.x, sp.y);
@@ -12148,7 +12155,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         const ms = Math.max(0, ready - time);
         if (!m) return null;
         const types = m.fusion?.types ?? [m.type];
-        return { name: pretty(m.name), type: types[0], color: typeColor(types[0]), color2: types[1] ? typeColor(types[1]) : undefined, left: Math.min(1, ms / this.slotRun[i].total), secs: ms / 1000 };
+        return { name: pretty(m.name), icon: moveIcon(this, m), type: types[0], color: typeColor(types[0]), color2: types[1] ? typeColor(types[1]) : undefined, left: Math.min(1, ms / this.slotRun[i].total), secs: ms / 1000 };
       }),
       fighting: foes > 0 && !this.cleared.has(this.current.id),
       at: { x: (this.player.x - cam.worldView.x) * cam.zoom + cam.x - OFF, y: (this.player.y - cam.worldView.y) * cam.zoom + cam.y },
@@ -12774,6 +12781,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const boost = 1 + Math.max(...types.map((t) => this.stats.typeBoost[t] ?? 0));
     const pinch = Math.max(...types.map((t) => pinchMul(this.ability, t, this.hp, this.stats.maxHp)));
     const dmg = Math.max(6, Math.round(m.power * 0.5 * this.stats.powerMul * (this.stats.damage / this.base.damage) * boost * this.dmgMul() * pinch));
+    // Los legendarios se notan al lanzarlos: pilar de luz, onda y temblor corto
+    if (moveRarity(m.power) === 'legendary' && this.fxBudget.take(this.time.now)) heavyCastFx(this, this.player.x, this.player.y, typeColor(m.type));
     if (fstyle) return castFusion(this.host, this.player, dir, m, dmg);
     castPattern(this.host, 'player', this.player, dir, style.pattern, Math.max(3, Math.round(dmg * style.mul)), m.type);
     moveSignatureFx(this, style.id, m.type, style.pattern.k, this.player.x, this.player.y, dir);
@@ -12960,13 +12969,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     for (const c of this.pickups?.getChildren() ?? []) {
       const s = c as Sprite;
       const item = s.getData('item') as DroppedItem | undefined;
-      const label = s.getData('label') as Phaser.GameObjects.Text | undefined;
+      const label = s.getData('label') as Plaque | undefined;
       if (!item || item.kind !== 'passive' || !label?.active) continue;
       const hint = this.synergyHintFor(item.item.id);
-      label.setText(hint ? `${item.item.name}\n${hint}` : item.item.name).setColor(hint ? '#8a5a00' : '#2b3a67').setAlign('center').setY(s.getData('baseY') - (hint ? 48 : 38));
+      label.setText(hint ? `${item.item.name}\n${hint}` : item.item.name).setColor(hint ? '#ffd34d' : '#ffffff').setY(s.getData('baseY') - (hint ? 58 : 48));
       const old = s.getData('synBadge') as Phaser.GameObjects.Image | undefined;
       if (hint && !old) {
-        const b = this.add.image(s.getData('baseX') + 30, s.getData('baseY') - 22, badgeTexture(this)).setScale(2.5).setDepth(3);
+        const b = this.add.image(s.getData('baseX') + 34, s.getData('baseY') - 14, badgeTexture(this)).setScale(2.5).setDepth(3);
         if (!lowFx()) this.tweens.add({ targets: b, scale: 3, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         s.setData('synBadge', b);
         s.once(Phaser.GameObjects.Events.DESTROY, () => b.destroy());
@@ -14248,7 +14257,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     badge.setVisible(false);
     this.slotGlyphs[i]?.destroy();
     this.slotGlyphs[i] = undefined;
-    if (device === 'touch' || this.touch) textX = x + 14;
+    // Icono del poder: a la izquierda en táctil (no hay tecla que enseñar) y a la derecha con teclado o mando
+    this.slotIcons[i]?.destroy();
+    this.slotIcons[i] = undefined;
+    const touchy = device === 'touch' || !!this.touch;
+    if (m) this.slotIcons[i] = this.toHud(this.add.image(touchy ? x + 25 : x + w - 23, y + 36, moveIcon(this, m)).setDisplaySize(36, 36).setAlpha(ready ? 1 : 0.45));
+    if (touchy) textX = m ? x + 48 : x + 14;
     else {
       const name = device === 'gamepad' ? `pad:${'ABXY'[i]}` : `key:${keyLabel(loadKeys()[`power${i + 1}` as 'power1'])}`;
       const gl = this.hudGlyph(bx, by, name, 28, 80).setAlpha(m && !ready ? 0.5 : 1);
@@ -14257,7 +14271,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     const text = this.hud[i].setX(textX);
     if (!m) text.setText('—').setAlpha(0.6);
-    else text.setText(shorten(pretty(m.name), this.touch ? 10 : 13)).setAlpha(ready ? 1 : 0.4);
+    else {
+      text.setAlpha(ready ? 1 : 0.4);
+      setFitLine(text, pretty(m.name), x + w - (touchy ? 8 : 44) - textX, 9);
+    }
     g.setAlpha(m ? 1 : 0.6);
     // La ficha del tipo no se sale de su hueco (en móvil la letra es más grande)
     const chip = this.slotTypes[i].setScale(1);

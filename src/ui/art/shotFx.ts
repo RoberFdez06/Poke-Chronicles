@@ -1,14 +1,16 @@
 // Arte del ataque cargado (supervisor): el brillo de carga (orbe del tipo que crece delante del jugador y absorbe
 // chispas) y el disparo cargado (halo de energía, cola de cometa y, con fuego, un rastro de llamas que arde un
-// momento). Mismo listón que los ataques de vórtice y rayo: píxel gordo, color del tipo, claro, oscuro y blanco.
+// momento). Mismo listón que los demás ataques: luz suave con el color del tipo, claro y blanco.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
+import { disc } from './hdFx';
 import { PX, animate, drawPixJet, drawPixOrb, lightOf, pixMuzzle, pixRing } from './pixelFx';
 
 const OUT = 0x18202c;
-const snap = (v: number) => Math.round(v / PX) * PX;
-const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) =>
-  g.fillStyle(c, a).fillRect(snap(x) - s / 2, snap(y) - s / 2, s, s);
+/** Mota de luz (el contorno oscuro ya no hace falta: el resplandor la separa del suelo). */
+const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) => {
+  if (c !== OUT) disc(g, x, y, s * 1.1, c, a, s * 1.1, c, 0, 7);
+};
 
 const glows = new WeakMap<Phaser.Scene, Phaser.GameObjects.Graphics>();
 

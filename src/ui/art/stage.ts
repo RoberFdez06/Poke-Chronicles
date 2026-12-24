@@ -401,7 +401,6 @@ export const STAGES = {
       p.ring(0, 0, 40, 26, 2, '#ffd34d', '#c9942c').glow(0, 0, 44, '#ffe48a', 0.14);
     },
     props(p) {
-      p.prop(() => p.oval(0, 18, 27, 9, '#8c84a0').oval(0, 14, 27, 9, '#d8d2e8').oval(0, 14, 23, 7, '#a8a0c0').box(-15, 4, 30, 11, '#c8c2dc').oval(0, 4, 18, 6, '#f0ecfa').oval(0, 4, 14, 4, '#c8344a').oval(-2, 3, 8, 2, '#e8606a'), [0, 24, 30]);
       for (const [x, y] of [[-126, -50], [126, -50], [-126, 62], [126, 62]]) column(p, x, y, 24, '#c9b084');
       for (const x of [-64, 64]) brazier(p, x, -26, '#c9942c');
       p.prop(() => { for (const [x, y] of [[-34, 54], [-26, 56], [-30, 50], [30, 55], [38, 53]]) p.oval(x, y, 4, 2, '#ffd34d').r(x - 2, y - 1, 2, 1, '#fff6d8'); });

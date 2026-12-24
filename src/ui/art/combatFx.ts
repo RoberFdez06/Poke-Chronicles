@@ -4,6 +4,7 @@
 import Phaser from 'phaser';
 import { textsLevel } from '../floatText';
 import { FONT } from '../theme';
+import { hdTexture } from './hdFx';
 
 const SPARK = 'cfx-spark';
 const DUST = 'cfx-dust';
@@ -21,15 +22,26 @@ export function bakeCombatFx(scene: Phaser.Scene) {
     g.destroy();
     scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
-  // Chispa: rombo alargado de 3 px de grosor (se tiñe)
-  make(SPARK, 12, 4, (g) => {
-    g.fillStyle(0xffffff, 1).fillRect(2, 1, 8, 2).fillRect(0, 1.5, 12, 1);
+  const soft = (key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) => hdTexture(scene, key, w, h, 8, draw);
+  // Chispa: huso de luz (se tiñe)
+  soft(SPARK, 12, 4, (c) => {
+    const g = c.createLinearGradient(0, 0, 12, 0);
+    [[0, 0], [0.5, 1], [0.85, 1], [1, 0]].forEach(([o, a]) => g.addColorStop(o, `rgba(255,255,255,${a})`));
+    c.fillStyle = g;
+    c.beginPath();
+    c.ellipse(6, 2, 6, 1.7, 0, 0, Math.PI * 2);
+    c.fill();
   });
-  // Polvo: bola pixel con borde más oscuro
-  make(DUST, 10, 10, (g) => {
-    g.fillStyle(0x9a9080, 1).fillRect(2, 0, 6, 10).fillRect(0, 2, 10, 6);
-    g.fillStyle(0xe8e0d0, 1).fillRect(2, 2, 6, 6);
-    g.fillStyle(0xffffff, 1).fillRect(3, 2, 2, 2);
+  // Polvo: nubecilla suave
+  soft(DUST, 10, 10, (c) => {
+    for (const [x, y, r] of [[4, 5.5, 3.6], [6.4, 4.4, 3.2], [5.4, 6.4, 3]]) {
+      const g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(250,244,232,.85)');
+      g.addColorStop(0.6, 'rgba(214,204,186,.5)');
+      g.addColorStop(1, 'rgba(180,168,150,0)');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 10, 10);
+    }
   });
   // Aro pixel rojo con el borde de fuera oscuro: se ve sobre cualquier suelo
   make(FOE_RING, 26, 26, (g) => {

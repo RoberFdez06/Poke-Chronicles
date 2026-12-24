@@ -4,7 +4,7 @@ import type { HudRect } from '../data/hudLayout';
 import { iconKey, drawPixelGrid, type IconName } from '../ui/art/icons';
 import { itemIconKey } from '../ui/art/itemIcons';
 import { drawMegaStoneHud, drawPowerMeterFill, drawPowerSelHud } from '../ui/art/megaFx';
-import { bakeTypeIcons, typeIconKey } from '../ui/art/tdThemeArt';
+import { lightOf, mixColor } from '../ui/art/hdFx';
 import { TOUCH_ICONS } from '../ui/art/touchIcons';
 import { drawBallIcon } from '../ui/art/worldArt';
 import { fitTextBox, fitTextLine, setFitLine } from '../ui/fitText';
@@ -21,6 +21,8 @@ export type BigAction = 'dash' | 'parry' | 'ball' | 'form' | 'bomb' | 'potion' |
 
 export interface BigPower {
   name: string;
+  /** Textura de su icono (64 × 64). */
+  icon: string;
   /** Tipo principal y su color (y el segundo, si es un poder fusionado). */
   type: string;
   color: number;
@@ -105,7 +107,7 @@ function plate(g: Phaser.GameObjects.Graphics, r: HudRect, edge = EDGE, fill = P
 }
 
 type Txt = Phaser.GameObjects.Text;
-interface Tile { g: Phaser.GameObjects.Graphics; label: Txt; secs?: Txt; icon?: Phaser.GameObjects.Image; shown: string }
+interface Tile { g: Phaser.GameObjects.Graphics; label: Txt; secs?: Txt; icon?: Phaser.GameObjects.Image; over?: Phaser.GameObjects.Graphics; shown: string }
 
 export class BigHud {
   private scene: Phaser.Scene;
@@ -147,7 +149,6 @@ export class BigHud {
 
   constructor(private host: BigHudHost) {
     const s = (this.scene = host.scene);
-    bakeTypeIcons(s);
     const zone = () => host.adopt(s.add.container(0, 0));
     this.zones = { topLeft: zone(), topRight: zone(), bottomLeft: zone(), bottomRight: zone() };
     const { topLeft: TL, topRight: TR, bottomLeft: BL, bottomRight: BR } = this.zones;
@@ -205,10 +206,11 @@ export class BigHud {
     // --- Abajo a la derecha ---
     B.powers.forEach((r, i) => {
       const g = this.add(BR, s.add.graphics());
-      const icon = this.add(BR, s.add.image(r.x + r.w - 22, r.y + 21, iconKey('disc')).setVisible(false));
-      const label = this.text(BR, r.x + 62, r.y + r.h / 2, 21, '#ffffff', 0).setLineSpacing(-4);
-      const secs = this.text(BR, r.x + r.w - 14, r.y + r.h - 20, 24, '#ffffff', 1).setStroke('#0b1120', 6);
-      this.powers.push({ g, label, secs, icon, shown: '' });
+      const icon = this.add(BR, s.add.image(r.x + r.h / 2 + 2, r.y + r.h / 2, iconKey('disc')).setVisible(false));
+      const over = this.add(BR, s.add.graphics());
+      const label = this.text(BR, r.x + r.h + 4, r.y + r.h / 2, 21, '#ffffff', 0).setLineSpacing(-4);
+      const secs = this.text(BR, r.x + r.h / 2, r.y + r.h / 2, 26, '#ffffff', 0.5).setStroke('#0b1120', 7);
+      this.powers.push({ g, label, secs, icon, over, shown: '' });
       const z = host.over(this.add(BR, s.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive({ useHandCursor: true })));
       z.on('pointerdown', (p: Phaser.Input.Pointer) => !p.rightButtonDown() && host.cast(i));
     });
@@ -424,27 +426,40 @@ export class BigHud {
     if (!p) {
       plate(t.g.clear(), r, DIM);
       t.icon?.setVisible(false);
+      t.over?.clear();
       t.secs?.setText('');
       t.label.setData('fitName', '').setText('Vacío').setFontSize(BIG_MIN_FONT).setY(r.y + r.h / 2).setAlpha(0.35);
       return;
     }
-    this.tile(t.g, r, p.color, p.left);
-    // Banda del color del tipo (dos si es un poder fusionado)
-    t.g.fillStyle(p.color, 1).fillRect(r.x + 6, r.y + 6, 8, r.h - 12);
-    if (p.color2 !== undefined) t.g.fillStyle(p.color2, 1).fillRect(r.x + 6, r.y + r.h / 2, 8, r.h / 2 - 6);
-    const key = typeIconKey(p.type);
-    const has = this.scene.textures.exists(key);
-    t.icon?.setVisible(has && p.left <= 0);
-    if (has && t.icon) t.icon.setTexture(key).setScale(Math.min(2, 26 / Math.max(1, t.icon.width)));
+    const ready = p.left <= 0;
+    // Ficha con degradado del color del tipo (dos si es un poder fusionado); apagada mientras recarga
+    const g = t.g.clear();
+    const c1 = mixColor(p.color, 0x0b0e20, ready ? 0.5 : 0.78);
+    const c2 = mixColor(p.color2 ?? p.color, 0x0b0e20, ready ? 0.82 : 0.9);
+    g.fillStyle(0x05060f, 0.95).fillRoundedRect(r.x, r.y, r.w, r.h, 14);
+    g.fillStyle(ready ? p.color : mixColor(p.color, 0x0b0e20, 0.55), 1).fillRoundedRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 12);
+    g.fillStyle(c2, 1).fillRoundedRect(r.x + 5, r.y + 5, r.w - 10, r.h - 10, 10);
+    g.fillGradientStyle(c1, c2, c1, c2, 1).fillRect(r.x + 12, r.y + 6, r.w - 24, r.h - 12);
+    if (ready) g.fillStyle(0xffffff, 0.16).fillRoundedRect(r.x + 7, r.y + 6, r.w - 14, r.h * 0.32, 8);
+    const size = r.h - 14;
+    const cx = r.x + 9 + size / 2;
+    const cy = r.y + r.h / 2;
+    t.icon?.setVisible(true).setTexture(p.icon).setPosition(cx, cy).setDisplaySize(size, size).setAlpha(ready ? 1 : 0.75);
+    // Recarga: sombra que se retira como un reloj encima del icono
+    const ov = t.over?.clear();
+    if (ov && !ready) {
+      const from = -Math.PI / 2 + (1 - Math.min(1, p.left)) * Math.PI * 2;
+      ov.fillStyle(0x05060f, 0.62).slice(cx, cy, size / 2, from, Math.PI * 1.5, false).fillPath();
+      ov.lineStyle(3, lightOf(p.color), 1).beginPath().arc(cx, cy, size / 2 - 1, -Math.PI / 2, from, false).strokePath();
+    }
+    t.secs?.setPosition(cx, cy);
     t.secs?.setText(secs);
     // El nombre se encaja una vez: en una línea o en dos, sin bajar de 15 px salvo nombres larguísimos
     if (t.label.getData('fitName') !== p.name) {
       t.label.setData('fitName', p.name).setFontSize(21).setText(p.name).setY(r.y + r.h / 2);
-      const long = t.label.width > r.w - 102;
+      const long = t.label.width > r.w - r.h - 14;
       const two = long && p.name.includes(' ');
-      // Una palabra larga baja un poco y usa todo el ancho, por debajo del icono del tipo
-      if (long && !two) t.label.setY(r.y + 47);
-      fitTextLine(t.label.setText(two ? p.name.replace(' ', '\n') : p.name), r.w - 62 - (long ? 14 : 40), 14);
+      fitTextLine(t.label.setText(two ? p.name.replace(' ', '\n') : p.name), r.w - r.h - 14, 13);
     }
     t.label.setAlpha(p.left > 0 ? 0.45 : 1);
   }
@@ -467,7 +482,7 @@ export class BigHud {
       ['bottomLeft', B.actions[2].x + 98, B.actions[2].y + 22, 26, 84, h.glyph('ball')],
       ['bottomLeft', B.actions[3].x + 98, B.actions[3].y + 22, 26, 84, st.form ? h.glyph('form') : null],
       ['bottomLeft', B.active.x + 136, B.active.y + 24, 28, 74, st.active ? h.glyph('active') : null],
-      ...B.powers.map((r, i): [BigZone, number, number, number, number, string | null] => ['bottomRight', r.x + 38, r.y + r.h / 2, 32, 40, h.glyph('power', i)]),
+      ...B.powers.map((r, i): [BigZone, number, number, number, number, string | null] => ['bottomRight', r.x + 17, r.y + r.h - 15, 24, 40, h.glyph('power', i)]),
     ];
     for (const [zone, x, y, size, maxW, name] of spec) {
       if (!name) continue;

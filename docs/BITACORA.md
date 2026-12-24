@@ -3078,3 +3078,19 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - **Fallo arreglado**: el panel «Enter: …» de la partida salía vacío al reescribirse (`GlyphText`), en las dos interfaces.
 - La forja del descanso de la Torre conserva su dibujo: allí comparte sala con el Centro.
 - **Comprobado**: fotos de las 18 salas, gacha entero con ratón, teclado y táctil, tests y pruebas de navegador.
+
+## 25/12/2026 · Habilidades, objetos y pantalla de cambio con dibujo nuevo (rama `rediseno`)
+
+- **Efectos en alta definición** (`ui/art/hdFx.ts`): luz suave y degradados en vez de cuadros de píxel. `pixelFx.ts` y
+  `flowFx.ts` conservan sus nombres y firmas, así que cambian a la vez los ataques propios, los de los enemigos y las fusiones.
+- **Trazados** (`glyphs.ts`): los 24 símbolos de los ataques, los proyectiles, las partículas y el **icono de cada poder**
+  (color del tipo + forma del ataque + símbolo) salen del mismo sitio.
+- Las texturas suaves guardan 5-8 puntos por unidad, pero miden lo mismo para el juego (`hdTexture`): los cuerpos de
+  colisión no cambian. El daño, el alcance y las recargas tampoco.
+- Los poderes legendarios (potencia 100 o más) lanzan además un pilar de luz con onda y temblor corto.
+- **Objetos y poderes en el suelo**: en un pedestal con luz del color de la rareza. Se siguen cogiendo al pisarlos; el
+  Pokémon los alza con rayos detrás y vuelan al HUD (`skillArt.ts`). Igual con lo comprado o ganado en un evento.
+- **HUD**: icono en cada ranura (grande, clásico y móvil); en el grande la recarga se vacía como un reloj sobre el icono.
+- **Cambiar poder**: ficha grande del nuevo (potencia, rapidez, forma) y, en cada ranura, lo que ganas o pierdes.
+- Coste medido: menos de 1 ms más por fotograma con un ataque en pantalla. Con «reducir efectos» sigue la versión simple.
+- Siguen en píxel: patrones propios de los jefes, reacciones y sinergias.

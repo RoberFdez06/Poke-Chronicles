@@ -10,16 +10,10 @@ import type { Anim, Motion, Pattern } from '../data/movePatterns';
 import { typeColor } from '../data/types';
 import { typeImpact, typeTrail, projKey, projTailKey, fitProjectile, PROJ_FIT } from '../ui/art/typeFx';
 import { dustBurst, hitSpark } from '../ui/art/combatFx';
-import { animate, drawPixBeam, drawPixJet, drawPixOrb, lightOf, pixBlast, pixBolt, pixCracks, pixDebris, pixGeyser, pixMarker, pixMuzzle, pixRing, pixSpeedLines, pixTrap, pixFlash, pixSpokes, pixSpikes, darkOf, PX } from '../ui/art/pixelFx';
+import { animate, drawPixBeam, drawPixOrb, pixBlast, pixBolt, pixCracks, pixDebris, pixGeyser, pixMarker, pixMuzzle, pixRing, pixSpeedLines, pixFlash, pixSpokes, pixSpikes, darkOf, PX } from '../ui/art/pixelFx';
 import { lowFx } from '../ui/theme';
 import { clipBeamToBounds } from '../level/bounds';
-import { drawJetFx, drawWaveFx, mineBlastFx, trapFx, waveBreakFx, waveLaunchFx } from '../ui/art/flowFx';
-
-/** Mezcla dos colores (t = 0 → a, t = 1 → b). */
-function mixColor(a: number, b: number, t: number): number {
-  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
+import { drawBow, drawFallTrail, drawFissure, drawJetFx, drawOrbit, drawQuakeWave, drawTornado, drawTrail, drawWaveFx, mineBlastFx, trapFx, waveBreakFx, waveLaunchFx } from '../ui/art/flowFx';
 
 type Sprite = Phaser.Physics.Arcade.Sprite;
 type Body = Phaser.Physics.Arcade.Body;
@@ -137,7 +131,7 @@ function dressProjectile(s: Sprite) {
       return;
     }
     const f = sc.add.image(s.x, s.y, 'proj-flash').setTint(0xffffff).setScale(2 * k).setDepth(8).setAngle(Phaser.Math.Between(0, 1) * 45);
-    sc.tweens.add({ targets: f, scale: 4 * k, alpha: 0, angle: f.angle + 45, duration: 160, onComplete: () => f.destroy() });
+    sc.tweens.add({ targets: f, scale: 5 * k, alpha: 0, angle: f.angle + 45, duration: 160, onComplete: () => f.destroy() });
     typeImpact(sc, s.x, s.y, type, 0.8 * k, 5);
   });
 }
@@ -209,7 +203,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
         const len = Phaser.Math.Clamp(p.speed * slow * (p.life / 1000) * 0.85, 140, 280);
         const w1 = Phaser.Math.Clamp(Math.tan(p.spread / 2) * len * 2.2, PX * 7, PX * 13);
         const je = sc.time.addEvent({
-          delay: 40,
+          delay: 24,
           loop: true,
           callback: () => {
             const el = now(h) - jt0;
@@ -267,7 +261,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
           }
           return { x2, y2, a, len, on: false };
         }
-        // Rayo pixel art (supervisor): bandas de color con núcleo blanco y anillos de energía que viajan
+        // Rayo: resplandor, núcleo blanco y hélices de energía
         drawPixBeam(g, src.x, src.y, x2, y2, Math.max(PX * 3, p.width), color, t);
         return { x2, y2, a, len, on: true };
       };
@@ -360,40 +354,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
             const k = Math.min(1, (now(h) - t0) / p.ms);
             const r = p.radius * Phaser.Math.Easing.Cubic.Out(k);
             g.clear();
-            if (fancyQ) {
-              // Suelo hundido dentro de la onda y una segunda onda más baja detrás
-              g.fillStyle(0x000000, 0.18 * (1 - k)).fillEllipse(cx, cy, r * 2, r * 1.3);
-              g.fillStyle(color, 0.14 * (1 - k)).fillEllipse(cx, cy, r * 1.6, r * 1.04);
-              const r2 = r * 0.72;
-              const st2 = (PX * 1.2) / Math.max(r2, 10);
-              for (let t = 0; t < Math.PI * 2; t += st2) {
-                const px = Math.round((cx + Math.cos(t) * r2) / PX) * PX;
-                const py = Math.round((cy + Math.sin(t) * r2 * 0.65) / PX) * PX;
-                g.fillStyle(darkOf(color), 0.7 * (1 - k)).fillRect(px - PX / 2, py - PX / 2, PX, PX);
-              }
-              // Pinchos de roca que asoman en la cresta y se hunden detrás
-              for (const a of spikeA) {
-                const sx = Math.round((cx + Math.cos(a) * r) / PX) * PX;
-                const sy = Math.round((cy + Math.sin(a) * r * 0.65) / PX) * PX;
-                const hh = (k < 0.8 ? 1 : (1 - k) / 0.2) * (14 + 10 * Math.abs(Math.sin(a * 3)));
-                for (let yy = 0; yy < hh; yy += PX) {
-                  const w = Math.max(1, Math.round(((hh - yy) / hh) * 2));
-                  g.fillStyle(0x18202c, 1).fillRect(sx - w * PX - 2, sy - yy - PX, w * 2 * PX + 4, PX);
-                  g.fillStyle(lightOf(color), 1).fillRect(sx - w * PX, sy - yy - PX, w * PX, PX);
-                  g.fillStyle(darkOf(color), 1).fillRect(sx, sy - yy - PX, w * PX, PX);
-                }
-                if (hh > PX) g.fillStyle(0xffffff, 1).fillRect(sx - PX / 2, sy - hh - PX, PX, PX);
-              }
-            }
-            // Onda de tierra en píxeles: borde de rocas del color del tipo con cresta blanca
-            const stepA = (PX * 0.9) / Math.max(r, 10);
-            for (let t = 0; t < Math.PI * 2; t += stepA) {
-              const px = Math.round((cx + Math.cos(t) * r) / PX) * PX;
-              const py = Math.round((cy + Math.sin(t) * r * 0.65) / PX) * PX;
-              g.fillStyle(0x18202c, 0.6 * (1 - k)).fillRect(px - PX, py - PX + 2, PX * 2, PX * 2);
-              g.fillStyle(color, 1 - k).fillRect(px - PX, py - PX, PX * 2, PX);
-              g.fillStyle((t * 5) % 2 < 1 ? 0xffffff : color, 1 - k).fillRect(px - PX / 2, py - PX, PX, PX);
-            }
+            drawQuakeWave(g, cx, cy, r, k, color, spikeA, fancyQ);
             if (Math.random() < 0.6) {
               const a = Math.random() * Math.PI * 2;
               typeImpact(sc, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.65, type, 0.6, 3);
@@ -426,20 +387,12 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
           const fall = sc.add.image(x, y - 420, projKey(type)).setScale(4.5 * PROJ_FIT * 1.15).setDepth(12).setRotation(Math.PI / 2);
           // Arte: estela vertical de píxeles detrás de lo que cae (borde oscuro, color, claro y punta blanca)
           const streak = lowFx() ? undefined : sc.add.graphics().setDepth(11.9);
-          const sl = lightOf(color);
           sc.tweens.add({
             targets: fall, y, duration: p.delay, ease: 'Quad.easeIn',
             onUpdate: (tw) => {
               if (!streak) return;
               streak.clear();
-              const L = 30 + tw.progress * 90;
-              for (let d = 0; d < L; d += PX) {
-                const f = d / L;
-                const w = f < 0.3 ? 3 : f < 0.7 ? 2 : 1;
-                const yy = Math.round((fall.y - 14 - d) / PX) * PX;
-                streak.fillStyle(0x18202c, 0.5 * (1 - f)).fillRect(x - (w + 1) * PX / 2 - 3, yy, (w + 1) * PX, PX);
-                streak.fillStyle(f < 0.25 ? 0xffffff : f < 0.55 ? sl : color, 1 - f * 0.8).fillRect(x - w * PX / 2 - 3, yy, w * PX, PX);
-              }
+              drawFallTrail(streak, x, fall.y, 60 + tw.progress * 130, color, now(h));
             },
             onComplete: () => {
               fall.destroy();
@@ -474,7 +427,6 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
         // Arte: halo de energía detrás de la bomba y estela de píxeles que se apaga
         const glow = lowFx() ? undefined : sc.add.graphics().setDepth(11.9);
         const tail: [number, number][] = [];
-        const lt = lightOf(color);
         const k = { v: 0 };
         sc.tweens.add({
           targets: k, v: 1, duration: ms, ease: 'Linear',
@@ -485,14 +437,9 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
             shadow.setPosition(x, y + 16).setScale(0.6 + 0.4 * Math.abs(k.v - 0.5) * 2);
             if (glow) {
               tail.unshift([ball.x, ball.y]);
-              if (tail.length > 7) tail.pop();
+              if (tail.length > 12) tail.pop();
               glow.clear();
-              tail.forEach(([px, py], i) => {
-                if (i === 0) return;
-                const sz = PX * Math.max(1, 3 - i * 0.4);
-                glow.fillStyle(0x18202c, 0.4 * (1 - i / 8)).fillRect(Math.round(px / PX) * PX - sz / 2 - 2, Math.round(py / PX) * PX - sz / 2 - 2, sz + 4, sz + 4);
-                glow.fillStyle(i < 3 ? lt : color, 1 - i / 8).fillRect(Math.round(px / PX) * PX - sz / 2, Math.round(py / PX) * PX - sz / 2, sz, sz);
-              });
+              drawTrail(glow, tail, 18, color);
               drawPixOrb(glow, ball.x, ball.y, 22, color, k.v * ms, 0.85);
             }
           },
@@ -525,9 +472,8 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
       // Arte: anillo de órbita que gira, halo detrás de cada uno y estela en arco (mismo cálculo que updateShots)
       if (!lowFx()) {
         const og = sc.add.graphics().setDepth(3.9);
-        const ol = lightOf(color);
         const oe = sc.time.addEvent({
-          delay: 40,
+          delay: 24,
           loop: true,
           callback: () => {
             const live = orbs.filter((o) => o.s.active);
@@ -539,23 +485,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
             const tt = now(h);
             const turn = ((tt - t0) / 1000) * 5;
             og.clear();
-            const R = p.radius;
-            const step = (PX * 0.9) / R;
-            for (let a = 0; a < Math.PI * 2; a += step) {
-              if (Math.floor((a - turn * 0.3) / 0.4) % 2) continue;
-              og.fillStyle(a % 1.2 < 0.4 ? ol : color, 0.45).fillRect(Math.round((src.x + Math.cos(a) * R) / PX) * PX - PX / 2, Math.round((src.y + Math.sin(a) * R * 0.8) / PX) * PX - PX / 2, PX, PX);
-            }
-            for (const o of live) {
-              const a = o.phase + turn;
-              for (let j = 1; j <= 10; j++) {
-                const b = a - j * 0.1;
-                const sz = PX * (j < 6 ? 2 : 1);
-                const x = Math.round((src.x + Math.cos(b) * R) / PX) * PX;
-                const y = Math.round((src.y + Math.sin(b) * R * 0.8) / PX) * PX;
-                og.fillStyle(j < 3 ? 0xffffff : j < 6 ? ol : color, 1 - j / 11).fillRect(x - sz / 2, y - sz / 2, sz, sz);
-              }
-              drawPixOrb(og, src.x + Math.cos(a) * R, src.y + Math.sin(a) * R * 0.8, 12 + p.size * 8, color, tt - t0 + o.phase * 300, 0.9);
-            }
+            drawOrbit(og, src.x, src.y, p.radius, live.map((o) => o.phase), turn, 12 + p.size * 8, color, tt - t0);
           },
         });
       }
@@ -580,7 +510,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
         let last: { x: number; y: number }[] = [];
         waveLaunchFx(sc, src.x + dir.x * 24, src.y + dir.y * 24, { x: px, y: py }, (p.n - 1) * p.gap, color);
         const we = sc.time.addEvent({
-          delay: 40,
+          delay: 24,
           loop: true,
           callback: () => {
             if (!h.alive() || !row.some((r) => r.active)) {
@@ -633,20 +563,10 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
         const total = warn + p.steps * p.every + 700;
         const reach = p.gap * (p.steps + 0.4);
         const jit = Array.from({ length: 64 }, () => (Math.random() - 0.5) * PX * 1.6);
-        const el = lightOf(color);
         animate(sc, 1.6, total, (g, k, tt) => {
           const head = Math.min(1, tt / Math.max(1, warn + (p.steps - 1) * p.every + 1)) * reach;
           const fade = tt > total - 400 ? (total - tt) / 400 : 1;
-          let i = 0;
-          for (let d = PX * 3; d < head; d += PX, i++) {
-            const nx = -dir.y * jit[i % 64];
-            const ny = dir.x * jit[i % 64];
-            const x = Math.round((fx0 + dir.x * d + nx) / PX) * PX;
-            const y = Math.round((fy0 + dir.y * d + ny) / PX) * PX;
-            const hot = head - d < PX * 6;
-            g.fillStyle(0x1a120c, 0.85 * fade).fillRect(x - PX, y - PX / 2, PX * 2, PX);
-            g.fillStyle(hot ? 0xffffff : (i + Math.floor(tt / 80)) % 3 ? color : el, (hot ? 1 : 0.8) * fade).fillRect(x - PX / 2, y - PX / 2, PX, PX / 2 + 1);
-          }
+          drawFissure(g, fx0, fy0, dir, head, jit, color, fade, tt);
         }, 40);
       }
       for (let i = 0; i < p.steps; i++) {
@@ -727,8 +647,6 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
           pixRing(sc, src.x, src.y + 14, p.radius * 1.2, color, 300, 3, 0.55);
         });
       }
-      const bl = lightOf(color);
-      let bt = 0;
       const ev = sc.time.addEvent({
         delay: 30,
         repeat: Math.ceil(p.ms / 30),
@@ -738,19 +656,8 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
             return ev.remove();
           }
           if (bow?.active) {
-            bt += 1;
             bow.clear();
-            const a0 = Math.atan2(dir.y, dir.x);
-            for (let row = 0; row < 3; row++) {
-              const R = p.radius * 0.7 - row * PX;
-              for (let a = -1.1; a <= 1.1; a += (PX * 0.9) / R) {
-                const x = Math.round((src.x + Math.cos(a0 + a) * R) / PX) * PX;
-                const y = Math.round((src.y + Math.sin(a0 + a) * R) / PX) * PX;
-                const edge = Math.abs(a) > 0.8;
-                const c = row === 0 ? (edge ? color : 0xffffff) : row === 1 ? bl : color;
-                bow.fillStyle(c, (row === 0 ? 1 : 0.7) * (edge ? 0.6 : 1) * (bt % 2 ? 1 : 0.85)).fillRect(x - PX / 2, y - PX / 2, PX, PX);
-              }
-            }
+            drawBow(bow, src.x, src.y, Math.atan2(dir.y, dir.x), p.radius * 0.8, color, now(h));
           }
           const ghost = sc.add.image(src.x, src.y, src.texture.key, src.frame.name).setScale(src.scaleX, src.scaleY).setFlipX(src.flipX)
             .setTintFill(color).setAlpha(0.5).setDepth(src.depth - 0.1);
@@ -772,73 +679,14 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
       const tx = Phaser.Math.Clamp(x0 + dir.x * p.dist, rmV.x0 + 50, rmV.x1 - 50);
       const ty = Phaser.Math.Clamp(y0 + dir.y * p.dist, rmV.y0 + 50, rmV.y1 - 50);
       const c = sc.add.container(x0, y0).setDepth(7);
-      // Tornado pixel art (supervisor): embudo de anillos que giran, más ancho arriba, con sombra en el suelo y
-      // escombros dando vueltas. Se redibuja a saltos (como un sprite) para que se vea pixelado y no como líneas.
-      const R = p.radius;
-      const light = mixColor(color, 0xffffff, 0.45);
-      const dark = mixColor(color, 0x000000, 0.35);
-      const ground = sc.add.graphics();
-      ground.fillStyle(0x000000, 0.28).fillEllipse(0, 0, R * 1.5, R * 0.45);
-      ground.lineStyle(4, color, 0.45).strokeEllipse(0, 0, R * 1.7, R * 0.55);
       const g = sc.add.graphics();
-      c.add([ground, g]);
-      const PX = 6;
-      const LAYERS = 9;
-      let phase = 0;
-      const ring = (k: number) => {
-        const f = k / (LAYERS - 1);
-        const rx = R * (0.16 + 0.6 * f * f + 0.1 * f);
-        return {
-          rx,
-          ry: rx * 0.3,
-          cy: -k * R * 0.13 + Math.sin(phase * 0.7 + k) * 2,
-          cx: Math.sin(phase * 0.45 + k * 0.5) * R * 0.1 * f,
-        };
-      };
-      const snap = (v: number) => Math.round(v / PX) * PX;
+      c.add(g);
       const draw = () => {
-        if (!c.active) return;
         g.clear();
-        phase += 0.5;
-        // Cuerpo del embudo: contorno oscuro y relleno translúcido del color del tipo (anillos solapados)
-        for (let k = 0; k < LAYERS; k++) {
-          const r = ring(k);
-          g.fillStyle(0x18202c, 0.35).fillEllipse(r.cx, r.cy, r.rx * 2 + 8, r.ry * 2 + 8);
-        }
-        for (let k = 0; k < LAYERS; k++) {
-          const r = ring(k);
-          g.fillStyle(k % 2 ? color : dark, 0.6).fillEllipse(r.cx, r.cy, r.rx * 2, r.ry * 2);
-        }
-        // Jirones de viento que giran: detrás oscuros, delante claros con brillo blanco
-        for (const front of [false, true]) {
-          for (let k = 0; k < LAYERS; k++) {
-            const r = ring(k);
-            const step = (PX * 0.9) / r.rx;
-            for (let a = 0; a < Math.PI * 2; a += step) {
-              const sinA = Math.sin(a);
-              if ((sinA > 0) !== front) continue;
-              const band = (((a + phase + k * 0.7) % ((Math.PI * 2) / 3)) + Math.PI * 2) % ((Math.PI * 2) / 3);
-              if (band > 1.5) continue;
-              const x = snap(r.cx + Math.cos(a) * r.rx);
-              const y = snap(r.cy + sinA * r.ry);
-              const col = !front ? dark : band < 0.3 ? 0xffffff : band < 0.9 ? light : color;
-              g.fillStyle(col, 1).fillRect(x - PX / 2, y - PX / 2, PX, PX);
-            }
-          }
-        }
-        // Escombros (hojas, piedras, chispas del color del tipo) dando vueltas
-        for (let d = 0; d < 6; d++) {
-          const a = phase * 1.3 + d * 1.05;
-          const h = -(d % 3) * R * 0.32 - R * 0.15;
-          const rx = R * (0.35 + (d % 3) * 0.18);
-          const x = Math.round((Math.cos(a) * rx) / PX) * PX;
-          const y = Math.round((h + Math.sin(a) * rx * 0.28) / PX) * PX;
-          g.fillStyle(0x18202c, 1).fillRect(x - 4, y - 4, 8, 8);
-          g.fillStyle(d % 2 ? light : color, 1).fillRect(x - 2, y - 2, 4, 4);
-        }
+        drawTornado(g, p.radius, color, now(h));
       };
       draw();
-      const spin = sc.time.addEvent({ delay: 60, loop: true, callback: () => (c.active ? draw() : spin.remove()) });
+      const spin = sc.time.addEvent({ delay: 30, loop: true, callback: () => (c.active ? draw() : spin.remove()) });
       sc.tweens.add({ targets: c, x: tx, y: ty, duration: 550 / slow, ease: 'Cubic.easeOut' });
       c.setScale(0.3);
       sc.tweens.add({ targets: c, scale: 1, duration: 300 });

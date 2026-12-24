@@ -1,10 +1,15 @@
-import { MOVE_RARITY_LABEL, moveRarity } from '../data/items';
+import { MOVE_RARITY_COLOR, MOVE_RARITY_LABEL, moveRarity } from '../data/items';
+import { skillLook } from '../data/skillInfo';
+import { decimal } from '../data/decimal';
 import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
 import { COVER_H, COVER_W, DCX, DCY, fitDesign } from '../ui/layout';
 import { MenuList, NavInput } from '../ui/nav';
-import { drawBox, FONT, HEX } from '../ui/theme';
-import { addPixelText } from '../ui/art/pixel';
+import { FONT, lowFx } from '../ui/theme';
+import { fitTextLine } from '../ui/fitText';
+import { mobileUi } from '../ui/uiScale';
+import { bakeHdFx, HD, lightOf } from '../ui/art/hdFx';
+import { chip, glassPanel, moveIcon, raysTexture } from '../ui/art/skillArt';
 import { sfx } from '../ui/audio';
 import { typeColor, typeNameEs } from '../data/types';
 import type { MovePower } from '../data/items';
@@ -51,24 +56,85 @@ export class SlotSwapScene extends Phaser.Scene {
   create() {
     fitDesign(this);
     this.nav = new NavInput(this);
-    this.add.rectangle(DCX, DCY, COVER_W + 4, COVER_H + 4, 0x0d1425, 0.82).setInteractive();
-    drawBox(this.add.graphics(), 130, 70, 700, 500, { radius: 16, border: 0xd4a017 });
-    addPixelText(this, 480, 112, 'CAMBIAR PODER', { size: 16, scale: 2.4, color: '#f8d030', stroke: '#283068', strokeWidth: 3, shadow: '#101828' });
-    const m = this.args.move;
-    this.add.circle(250, 178, 9, typeColor(m.type)).setStrokeStyle(2, 0xffffff);
-    this.add
-      .text(270, 178, `Nuevo: ${pretty(m.name)} · ${typeNameEs(m.type)} · ${MOVE_RARITY_LABEL[moveRarity(m.power)]} · potencia ${m.power}`, { fontFamily: FONT, fontSize: '19px', color: HEX.text })
-      .setOrigin(0, 0.5);
-    this.add.text(480, 216, '¿Cuál quieres sustituir?', { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0.5);
-    const labels = this.args.slots.map((s, i) => (s ? `${i + 1} · ${pretty(s.name)} (${s.fusion ? s.fusion.types.map(typeNameEs).join('/') + ' · fusión' : typeNameEs(s.type)}, pot. ${s.power})` : `${i + 1} · vacío`));
-    this.fuseAt = canFuseOnPickup(this.args.slots, m) ? labels.length : -1;
+    this.add.rectangle(DCX, DCY, COVER_W + 4, COVER_H + 4, 0x080a1a, 0.86).setInteractive();
+    this.newCard();
+    const { slots, move: m } = this.args;
+    const text = (x: number, y: number, str: string, size: number, color = '#ffffff') =>
+      this.add.text(x, y, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color }).setOrigin(0, 0.5);
+    text(392, 74, '¿Cuál quieres sustituir?', 26);
+    const typeOf = (s: MovePower) => (s.fusion ? s.fusion.types.map(typeNameEs).join('/') + ' · fusión' : typeNameEs(s.type));
+    const labels = slots.map((s, i) => (s ? `${i + 1} · ${pretty(s.name)} (${typeOf(s)}, pot. ${s.power})` : `${i + 1} · vacío`));
+    this.fuseAt = canFuseOnPickup(slots, m) ? labels.length : -1;
     if (this.fuseAt >= 0) labels.push('Fusionar dos poderes (F)');
     labels.push('Dejarlo como está');
-    this.menu = new MenuList(this, 480, 236, labels, (i) => this.pick(i), { w: 540, h: 42, gap: 6, fontSize: 17 });
+    const W = 516;
+    const H = 66;
+    this.menu = new MenuList(this, 650, 140, labels, (i) => this.pick(i), {
+      w: W, h: H, gap: 10,
+      row: (box, bg, i) => {
+        const s = slots[i];
+        const add = <T extends Phaser.GameObjects.GameObject>(o: T): T => (box.add(o), o);
+        const L = -W / 2;
+        if (i >= slots.length || !s) {
+          const fuse = i === this.fuseAt;
+          add(text(0, 0, labels[i], 19, fuse ? '#ffe07a' : '#d8dcf4').setOrigin(0.5));
+          return (sel) => glassPanel(bg, L, -H / 2, W, H, fuse ? 0xf8c030 : 0x7a84b8, sel);
+        }
+        add(this.add.image(L + 38, 0, moveIcon(this, s)).setDisplaySize(52, 52));
+        add(this.add.text(L + 74, -13, pretty(s.name), { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5));
+        fitTextLine(box.last as Phaser.GameObjects.Text, 270, 13);
+        const look = skillLook(s);
+        fitTextLine(add(text(L + 74, 14, `${typeOf(s)} · ${look.form} · recarga ${decimal(look.secs, 1)} s`, 13, '#b8c0e8')), mobileUi() ? 350 : 290, 9);
+        // Lo que ganas o pierdes de potencia si lo cambias por el nuevo, con su signo
+        const d = m.power - s.power;
+        add(text(W / 2 - 18, -13, `Potencia ${s.power}`, 15).setOrigin(1, 0.5));
+        add(text(W / 2 - 18, 13, d === 0 ? 'igual' : `${d > 0 ? '+' : '−'}${Math.abs(d)}${mobileUi() ? '' : ' con el nuevo'}`, 13, d > 0 ? '#7cf08a' : d < 0 ? '#ff9a90' : '#b8c0e8').setOrigin(1, 0.5));
+        return (sel) => glassPanel(bg, L, -H / 2, W, H, typeColor(s.type), sel);
+      },
+    });
     this.input.keyboard?.on('keydown-F', () => this.fuseAt >= 0 && this.pick(this.fuseAt));
-    addHelpBar(this, 480, 542, 'Flechas o ratón · Enter o clic · 1-4 elige · Esc: dejarlo', { fontFamily: FONT, fontSize: '13px', color: HEX.textSoft }).setOrigin(0.5);
+    addHelpBar(this, 480, 612, 'Flechas o ratón · Enter o clic · 1-4 elige · Esc: dejarlo', { fontFamily: FONT, fontSize: '13px', color: '#c8d0f0' }).setOrigin(0.5);
     (['ONE', 'TWO', 'THREE', 'FOUR'] as const).forEach((k, i) => this.input.keyboard?.on(`keydown-${k}`, () => this.pick(i)));
     sfx('select');
+  }
+
+  /** A la izquierda, el poder nuevo en grande: icono, tipo, rareza y lo que hace. */
+  private newCard() {
+    const m = this.args.move;
+    const color = typeColor(m.type);
+    const rar = moveRarity(m.power);
+    const [x, y, w, h] = [40, 50, 310, 536];
+    const cx = x + w / 2;
+    glassPanel(this.add.graphics(), x, y, w, h, color, true, 22);
+    const add = (dy: number, str: string, size: number, c = '#ffffff') =>
+      fitTextLine(this.add.text(cx, y + dy, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: c }).setOrigin(0.5), w - 40, 13);
+    add(34, 'PODER NUEVO', 18, '#ffe07a');
+    bakeHdFx(this);
+    const rays = this.add.image(cx, y + 156, raysTexture(this)).setTint(lightOf(color)).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.75).setScale(1.05);
+    this.add.image(cx, y + 156, HD.glow).setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(1.7);
+    const icon = this.add.image(cx, y + 156, moveIcon(this, m)).setDisplaySize(124, 124);
+    if (!lowFx()) {
+      this.tweens.add({ targets: rays, angle: 360, duration: 14000, repeat: -1 });
+      this.tweens.add({ targets: icon, y: icon.y - 7, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    add(262, pretty(m.name), 28);
+    // Tipo y rareza, centrados juntos
+    const a = chip(this, 0, y + 304, typeNameEs(m.type), color, 15);
+    const b = chip(this, a.w + 10, y + 304, MOVE_RARITY_LABEL[rar], MOVE_RARITY_COLOR[rar], 15);
+    this.add.container(cx - (a.w + 10 + b.w) / 2, 0, [...a.parts, ...b.parts]);
+    const look = skillLook(m);
+    const bar = (dy: number, label: string, value: string, f: number) => {
+      const o = { fontFamily: FONT, fontSize: '16px', color: '#ffffff' };
+      this.add.text(x + 28, y + dy, label, { ...o, color: '#c8d0f0' }).setOrigin(0, 0.5);
+      this.add.text(x + w - 28, y + dy, value, { ...o, fontStyle: 'bold' }).setOrigin(1, 0.5);
+      const g = this.add.graphics();
+      g.fillStyle(0x05060f, 0.7).fillRoundedRect(x + 28, y + dy + 16, w - 56, 10, 5);
+      g.fillStyle(lightOf(color), 1).fillRoundedRect(x + 28, y + dy + 16, Math.max(10, (w - 56) * Math.min(1, f)), 10, 5);
+    };
+    bar(356, 'Potencia', String(m.power), m.power / 150);
+    bar(410, 'Rapidez', `cada ${decimal(look.secs, 1)} s`, 0.6 / Math.max(0.6, look.secs));
+    add(476, look.form, 20, '#ffffff');
+    add(502, 'Forma del ataque', 13, '#c8d0f0');
   }
 
   private pick(i: number) {

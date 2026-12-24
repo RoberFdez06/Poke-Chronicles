@@ -1,5 +1,5 @@
-// Efectos pixel por tipo (supervisor): partículas para el rastro de los disparos, el impacto y los estados.
-// Cada forma es una textura 8x8 en blanco que se tiñe con los colores del tipo; todo con NEAREST.
+// Efectos por tipo: partículas para el rastro de los disparos, el impacto y los estados, y los proyectiles.
+// Cada forma es un símbolo suave (glyphs.ts) en blanco que se tiñe con los colores del tipo.
 //
 // Uso (en GameScene):
 //   bakeTypeFx(this);                                  // una vez en create()
@@ -7,23 +7,17 @@
 //   typeImpact(this, enemy.x, enemy.y, 'fire', 1.5);   // al golpear (escala opcional)
 //   statusPuff(this, enemy.x, enemy.y, 'burn');        // cada ~300 ms mientras dura un estado
 import Phaser from 'phaser';
+import { lowFx } from '../theme';
+import { type GlyphId, paintGlyph } from './glyphs';
+import { bakeHdFx, HD, hdTexture, lightOf, mixColor, puff, rgba, sparks } from './hdFx';
 
 export type FxShape = 'flame' | 'drop' | 'bolt' | 'leaf' | 'flake' | 'bubble' | 'rock' | 'star' | 'wisp' | 'ring' | 'shard' | 'gust' | 'dot';
 
-const SHAPES: Record<FxShape, string[]> = {
-  flame: ['...X....', '..XX....', '..XXX...', '.XXXX.X.', '.XXXXXX.', 'XXXXXXXX', '.XXXXXX.', '..XXXX..'],
-  drop: ['...X....', '...X....', '..XXX...', '..XXX...', '.XXXXX..', '.XXXXX..', '.XXXXX..', '..XXX...'],
-  bolt: ['....XX..', '...XX...', '..XX....', '.XXXXX..', '....XX..', '...XX...', '..XX....', '.X......'],
-  leaf: ['......XX', '....XXXX', '...XXXX.', '..XXXX..', '.XXXX...', '.XXX....', 'XX......', 'X.......'],
-  flake: ['...X....', '.X.X.X..', '..XXX...', 'XXXXXXX.', '..XXX...', '.X.X.X..', '...X....', '........'],
-  bubble: ['..XXXX..', '.X....X.', 'X..X...X', 'X.X....X', 'X......X', 'X......X', '.X....X.', '..XXXX..'],
-  rock: ['........', '..XXX...', '.XXXXX..', 'XXXXXXX.', 'XXXXXXX.', '.XXXXXX.', '..XXXX..', '........'],
-  star: ['...X....', '...X....', '..XXX...', 'XXXXXXX.', '..XXX...', '.XX.XX..', '.X...X..', '........'],
-  wisp: ['..XXX...', '.XXXXX..', 'XXXXXXX.', 'XX.X.XX.', 'XXXXXXX.', 'XXXXXXX.', 'X.X.X.X.', '........'],
-  ring: ['..XXXX..', '.XX..XX.', 'XX....XX', 'X......X', 'X......X', 'XX....XX', '.XX..XX.', '..XXXX..'],
-  shard: ['X.......', 'XX......', '.XXX....', '.XXXX...', '..XXXX..', '...XXX..', '....XX..', '.....X..'],
-  gust: ['........', 'XXXXX...', '.....XX.', '........', '.XXXXXXX', '........', 'XXXX....', '....XX..'],
-  dot: ['........', '..XXX...', '.XXXXX..', '.XXXXX..', '.XXXXX..', '..XXX...', '........', '........'],
+/** Símbolo de cada forma (glyphs.ts), con el giro que la deja como la espera PROJ_OFFSET, y su tamaño. */
+const SHAPES: Record<FxShape, { id: GlyphId; rot?: number; k?: number }> = {
+  flame: { id: 'llamas' }, drop: { id: 'gotas' }, bolt: { id: 'chispas', rot: 0.55, k: 1.1 }, leaf: { id: 'hojas' },
+  flake: { id: 'copos' }, bubble: { id: 'anillo' }, rock: { id: 'terrones' }, star: { id: 'estrellas' }, wisp: { id: 'espectros' },
+  ring: { id: 'anillo' }, shard: { id: 'esquirla' }, gust: { id: 'rafaga' }, dot: { id: 'bola', k: 0.8 },
 };
 
 /** Forma y colores de cada tipo (por nombre en inglés de PokeAPI). */
@@ -56,22 +50,20 @@ const STATUS_TYPE: Record<string, string> = {
 
 const fxKey = (s: FxShape) => `fx-${s}`;
 const fxFor = (type: string) => TYPE_FX[type] ?? TYPE_FX.normal;
-/** Tamaño de cada píxel de las partículas (las texturas son 8x8). */
+/** Las partículas miden 8 × 8 para el juego (la textura, 64 × 64). */
 const PX = 3;
 
-/** Crea (una vez) las texturas de todas las formas. */
+/** Crea (una vez) las texturas de todas las formas: blancas, con luz alrededor, para teñir. */
 export function bakeTypeFx(scene: Phaser.Scene) {
+  bakeHdFx(scene);
   for (const shape of Object.keys(SHAPES) as FxShape[]) {
-    const key = fxKey(shape);
-    if (scene.textures.exists(key)) continue;
-    const g = scene.make.graphics({}, false);
-    g.fillStyle(0xffffff, 1);
-    SHAPES[shape].forEach((row, y) => {
-      for (let x = 0; x < row.length; x++) if (row[x] === 'X') g.fillRect(x, y, 1, 1);
+    const { id, rot, k = 1 } = SHAPES[shape];
+    hdTexture(scene, fxKey(shape), 8, 8, 8, (c) => {
+      c.shadowColor = '#fff';
+      c.shadowBlur = 8;
+      c.fillStyle = '#fff';
+      paintGlyph(c, id, 4, 4, 5.8 * k, rot);
     });
-    g.generateTexture(key, 8, 8);
-    g.destroy();
-    scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 }
 
@@ -88,6 +80,7 @@ function particle(scene: Phaser.Scene, x: number, y: number, type: string, scale
 
 /** Una partícula detrás de un disparo de ese tipo: se queda atrás y se desvanece. */
 export function typeTrail(scene: Phaser.Scene, x: number, y: number, type: string, scale = 1, depth = 6) {
+  if (Math.random() < 0.5) puff(scene, HD.glow, x, y, { color: fxFor(type).colors[0], size: 34 * scale, to: 12 * scale, ms: 300, depth: depth - 0.1, alpha: 0.7 });
   const { img, fx } = particle(scene, x + Phaser.Math.Between(-4, 4), y + Phaser.Math.Between(-4, 4), type, scale * 0.8, depth);
   scene.tweens.add({
     targets: img, alpha: 0, scale: img.scale * 0.4, y: img.y + (fx.rise ? -18 : 8), duration: 360,
@@ -97,6 +90,14 @@ export function typeTrail(scene: Phaser.Scene, x: number, y: number, type: strin
 
 /** Explosión de partículas de ese tipo al golpear. */
 export function typeImpact(scene: Phaser.Scene, x: number, y: number, type: string, scale = 1, count = 9, depth = 7) {
+  // Golpe de verdad (no un simple roce): fogonazo, onda y chispas
+  if (count >= 5 && !lowFx()) {
+    const c = fxFor(type).colors[0];
+    puff(scene, HD.glow, x, y, { color: c, size: 70 * scale, to: 150 * scale, ms: 260, depth: depth - 0.1, alpha: 0.9 });
+    puff(scene, HD.flare, x, y, { color: fxFor(type).colors[1], size: 60 * scale, to: 120 * scale, ms: 200, depth: depth + 0.1, angle: Math.random() });
+    puff(scene, HD.ring, x, y, { color: c, size: 24 * scale, to: 110 * scale, ms: 280, depth: depth - 0.1, flat: 0.75 });
+    sparks(scene, x, y, c, Math.min(8, count), 62 * scale, depth + 0.2);
+  }
   for (let i = 0; i < count; i++) {
     const { img, fx } = particle(scene, x, y, type, scale, depth);
     const a = (i / count) * Math.PI * 2 + Math.random() * 0.5;
@@ -120,7 +121,7 @@ export function statusPuff(scene: Phaser.Scene, x: number, y: number, status: st
 }
 
 // --- Proyectiles con la forma de su tipo (supervisor, 19/10) ---
-// Cada disparo es la forma del tipo (llama, gota, rayo, hoja, copo…) en 10x10 con contorno oscuro y brillo,
+// Cada disparo es la forma del tipo (llama, gota, rayo, hoja, copo…) en 24x24 con borde oscuro, luz y núcleo blanco,
 // en los colores del tipo (sin teñir). Cómo se orienta al volar:
 //   'tail'  la punta del dibujo queda detrás (llama, gota): bola de fuego, gota que cae hacia delante
 //   'head'  la parte redonda va delante (fantasma)
@@ -174,98 +175,64 @@ export const projTailKey = (type: string) => `projtail-${TYPE_FX[type] ? type : 
 /** Crea (una vez) las texturas de proyectil de todos los tipos (24x24) y su estela (36x12, la cabeza a la derecha). */
 export function bakeProjectiles(scene: Phaser.Scene) {
   for (const type of Object.keys(TYPE_FX)) {
-    const key = projKey(type);
-    if (scene.textures.exists(key)) continue;
-    const fx = TYPE_FX[type];
-    const rows = SHAPES[fx.shape];
-    const on = (x: number, y: number) => y >= 0 && y < 8 && x >= 0 && x < 8 && rows[y][x] === 'X';
-    const inner = (x: number, y: number) => on(x, y) && on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1);
-    const light = shadeHex(fx.colors[0], 0.45);
-    const g = scene.make.graphics({}, false);
-    // Halo: dos discos pixelados del color del tipo, translúcidos
-    for (let y = 0; y < PT; y += 2) {
-      for (let x = 0; x < PT; x += 2) {
-        const d = Math.hypot(x + 1 - PT / 2, y + 1 - PT / 2);
-        if (d < 12) g.fillStyle(d < 9 ? light : fx.colors[0], d < 9 ? 0.5 : 0.32).fillRect(x, y, 2, 2);
+    const { shape, colors } = TYPE_FX[type];
+    const { id, rot, k = 1 } = SHAPES[shape];
+    const base = colors[0];
+    const light = lightOf(base);
+    hdTexture(scene, projKey(type), PT, PT, 5, (c) => {
+      const M = PT / 2;
+      const halo = c.createRadialGradient(M, M, 1, M, M, M);
+      halo.addColorStop(0, rgba(light, 0.95));
+      halo.addColorStop(0.5, rgba(base, 0.55));
+      halo.addColorStop(1, rgba(base, 0));
+      c.fillStyle = halo;
+      c.fillRect(0, 0, PT, PT);
+      // Borde oscuro suave: se ve igual sobre hierba clara que sobre roca
+      c.shadowColor = rgba(mixColor(base, 0x05030f, 0.75));
+      c.shadowBlur = 7;
+      c.fillStyle = rgba(mixColor(base, 0x05030f, 0.45));
+      paintGlyph(c, id, M, M, 17.5 * k, rot);
+      c.shadowBlur = 0;
+      const g = c.createRadialGradient(M, M + 1, 0.5, M, M, 9);
+      g.addColorStop(0, '#fff');
+      g.addColorStop(0.35, rgba(light));
+      g.addColorStop(1, rgba(base));
+      c.fillStyle = g;
+      paintGlyph(c, id, M, M, 16 * k, rot);
+      const core = c.createRadialGradient(M, M, 0, M, M, 5);
+      core.addColorStop(0, 'rgba(255,255,255,.95)');
+      core.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = core;
+      c.fillRect(0, 0, PT, PT);
+    });
+    // Estela de cometa: resplandor del color, cuerpo claro y núcleo blanco junto a la cabeza
+    hdTexture(scene, projTailKey(type), 36, 12, 5, (c) => {
+      for (const [half, col, a] of [[6, base, 0.6], [3.4, light, 0.9], [1.5, 0xffffff, 1]] as const) {
+        const g = c.createLinearGradient(0, 0, 36, 0);
+        g.addColorStop(0, rgba(col, 0));
+        g.addColorStop(0.55, rgba(col, a * 0.4));
+        g.addColorStop(1, rgba(col, a));
+        c.fillStyle = g;
+        c.beginPath();
+        c.moveTo(0, 6);
+        c.quadraticCurveTo(24, 6 - half, 36, 6 - half * 0.9);
+        c.lineTo(36, 6 + half * 0.9);
+        c.quadraticCurveTo(24, 6 + half, 0, 6);
+        c.fill();
       }
-    }
-    const O = 4; // la forma (16x16) va centrada
-    const cell = (x: number, y: number, c: number) => g.fillStyle(c, 1).fillRect(O + x * 2, O + y * 2, 2, 2);
-    // Contorno oscuro de una celda
-    for (let y = -1; y <= 8; y++) {
-      for (let x = -1; x <= 8; x++) {
-        if (on(x, y)) continue;
-        if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1)) cell(x, y, 0x18202c);
-        else if (on(x - 1, y - 1) || on(x + 1, y + 1) || on(x - 1, y + 1) || on(x + 1, y - 1)) g.fillStyle(0x18202c, 0.45).fillRect(O + x * 2, O + y * 2, 2, 2);
-      }
-    }
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 8; x++) {
-        if (!on(x, y)) continue;
-        const edgeTL = !on(x - 1, y) || !on(x, y - 1);
-        const edgeBR = !on(x + 1, y) || !on(x, y + 1);
-        const deep = inner(x, y) && inner(x - 1, y) && inner(x + 1, y) && inner(x, y - 1) && inner(x, y + 1);
-        const c = deep ? 0xffffff : inner(x, y) ? light : edgeBR ? shadeHex(fx.colors[0], -0.3) : edgeTL ? fx.colors[1] : fx.colors[0];
-        cell(x, y, c);
-        // Brillo de medio píxel arriba a la izquierda en el borde
-        if (edgeTL && !edgeBR) g.fillStyle(0xffffff, 0.55).fillRect(O + x * 2, O + y * 2, 1, 1);
-      }
-    }
-    // Formas finas sin interior (rayo, hoja, anillo…): una chispa blanca en el centro de la forma
-    // Núcleo blanco: si la forma no tiene celdas hondas, la celda interior (o de la forma) más cerca del centro
-    const deepAt = (x: number, y: number) => inner(x, y) && inner(x - 1, y) && inner(x + 1, y) && inner(x, y - 1) && inner(x, y + 1);
-    let any = false;
-    for (let y = 0; y < 8 && !any; y++) for (let x = 0; x < 8; x++) if (deepAt(x, y)) any = true;
-    if (!any) {
-      let bx = 3;
-      let by = 3;
-      let bd = 99;
-      for (let y = 0; y < 8; y++) {
-        for (let x = 0; x < 8; x++) {
-          const d = Math.hypot(x - 3.5, y - 3.5) - (inner(x, y) ? 10 : 0);
-          if (on(x, y) && d < bd) [bx, by, bd] = [x, y, d];
-        }
-      }
-      cell(bx, by, 0xffffff);
-    }
-    g.generateTexture(key, PT, PT);
-    g.destroy();
-    scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
-
-    // Estela: cinta pixelada que se afina y se deshace hacia atrás (blanco junto al proyectil, luego claro y color)
-    const tk = projTailKey(type);
-    if (!scene.textures.exists(tk)) {
-      const tg = scene.make.graphics({}, false);
-      const TW = 36;
-      for (let x = 0; x < TW; x += 2) {
-        const f = 1 - x / TW; // 0 junto a la cabeza (derecha), 1 al final
-        const half = Math.max(1, Math.round((1 - f) * 4 + 1)) * 2; // 2..10 px
-        for (let y = 6 - half / 2; y < 6 + half / 2; y += 2) {
-          if (f > 0.55 && ((x + y) / 2) % 2 === 0) continue; // tramado al final
-          const edge = y === 6 - half / 2 || y === 6 + half / 2 - 2;
-          const mid = Math.abs(y + 1 - 6) <= 1;
-          const c = edge ? shadeHex(fx.colors[0], -0.35) : mid && f < 0.5 ? 0xffffff : f < 0.35 ? light : fx.colors[0];
-          tg.fillStyle(c, edge ? 0.6 : 0.95).fillRect(x, y, 2, 2);
-        }
-      }
-      tg.generateTexture(tk, TW, 12);
-      tg.destroy();
-      scene.textures.get(tk).setFilter(Phaser.Textures.FilterMode.NEAREST);
-    }
+    });
   }
-  // Destello de impacto (estrella de 4 puntas blanca, 14x14)
-  if (!scene.textures.exists('proj-flash')) {
-    const g = scene.make.graphics({}, false);
-    g.fillStyle(0xffffff, 1);
-    g.fillRect(6, 0, 2, 14).fillRect(0, 6, 14, 2).fillRect(4, 4, 6, 6);
-    g.fillStyle(0xffffff, 0.6).fillRect(2, 2, 2, 2).fillRect(10, 2, 2, 2).fillRect(2, 10, 2, 2).fillRect(10, 10, 2, 2);
-    g.generateTexture('proj-flash', 14, 14);
-    g.destroy();
-    scene.textures.get('proj-flash').setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
-}
-
-function shadeHex(c: number, f: number) {
-  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(f >= 0 ? v + (255 - v) * f : v * (1 + f))));
-  return (ch((c >> 16) & 255) << 16) | (ch((c >> 8) & 255) << 8) | ch(c & 255);
+  // Destello de impacto (estrella de luz, 14x14)
+  hdTexture(scene, 'proj-flash', 14, 14, 8, (c) => {
+    const g = c.createRadialGradient(7, 7, 0, 7, 7, 7);
+    g.addColorStop(0, '#fff');
+    g.addColorStop(0.3, 'rgba(255,255,255,.7)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g;
+    for (const [a, b] of [[7, 0.9], [0.9, 7], [3.2, 3.2]]) {
+      c.beginPath();
+      c.ellipse(7, 7, a, b, 0, 0, Math.PI * 2);
+      c.fill();
+    }
+  });
 }
