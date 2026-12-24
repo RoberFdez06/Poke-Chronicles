@@ -1116,8 +1116,6 @@ export class GameScene extends Phaser.Scene {
   /** Interfaz grande (Ajustes, solo en ordenador): la sala ocupa la pantalla y el HUD va en sus esquinas (bigHud.ts). */
   private big = false;
   private bigHud?: BigHud;
-  /** Paisaje del bioma alrededor de las salas (interfaz grande: la cámara ve más allá de su casilla). */
-  private backdrop?: Phaser.GameObjects.TileSprite;
   /** El clic izquierdo empezó fuera del HUD: se sigue disparando aunque el puntero pase por encima. */
   private mouseFire = false;
 
@@ -1337,7 +1335,6 @@ export class GameScene extends Phaser.Scene {
     setBigView(this.big);
     this.bigHud = undefined;
     this.foeRings = [];
-    this.backdrop = undefined;
     this.covers = [];
     this.camZoom = this.big ? BIG_ZOOM.room : GAME_ZOOM * viewFactor(view.roomZoom, mobileView);
     setHudUiScale(viewFactor(view.uiSize, mobileView));
@@ -3112,7 +3109,6 @@ export class GameScene extends Phaser.Scene {
       this.buildRoom(r);
       this.roomObjs.set(r.id, this.children.list.slice(before));
     });
-    if (this.big) this.addBackdrop();
     // Minijefe del piso (Normal e Infinito): la sala de combate más lejos de la entrada
     this.minibossRoom = undefined;
     if ((this.mode === 'normal' || this.mode === 'endless') && !isFinalFloor(this.mode, this.floorNum)) {
@@ -4664,26 +4660,25 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     cam.startFollow(this.player, true, 0.12, 0.12);
   }
 
-  /** Interfaz grande: el paisaje del bioma sigue más allá de la casilla de cada sala, hasta donde llega la cámara. */
-  private addBackdrop() {
-    const key = `outside-${this.biome.id}`;
-    if (!this.textures.exists(key)) return;
-    const gx = this.floor.rooms.map((r) => r.gx);
-    const gy = this.floor.rooms.map((r) => r.gy);
-    const x = (Math.min(...gx) - 1) * VIEW.w;
-    const y = (Math.min(...gy) - 1) * VIEW.h;
-    const w = (Math.max(...gx) + 2) * VIEW.w - x;
-    const h = (Math.max(...gy) + 2) * VIEW.h - y;
-    this.backdrop = this.add.tileSprite(x, y, w, h, key).setOrigin(0).setTileScale(OUTSIDE_SCALE).setDepth(-2);
-  }
-
-  /** El mismo paisaje por encima de las salas de al lado: sus estantes, premios y objetos no se ven desde esta (roomCovers). */
-  private covers: Phaser.GameObjects.TileSprite[] = [];
+  /**
+   * Interfaz grande: el paisaje del bioma sigue más allá de la sala y tapa las de al lado (roomCovers). Todas las casillas
+   * usan la misma imagen pequeña: un solo tileSprite del tamaño del piso reservaba un lienzo de 5760 × 5760, y con él el
+   * juego pasaba de 1 GB de memoria a 4.
+   */
+  private covers: Phaser.GameObjects.Image[] = [];
   private coverAround(rooms: readonly Room[]) {
-    const b = this.backdrop;
-    if (!b) return;
+    const tile = `outside-${this.biome.id}`;
+    if (!this.textures.exists(tile)) return;
+    const key = `${tile}-casilla`;
+    if (!this.textures.exists(key)) {
+      const t = this.textures.createCanvas(key, VIEW.w / OUTSIDE_SCALE, VIEW.h / OUTSIDE_SCALE);
+      if (!t) return;
+      const f = this.textures.getFrame(tile);
+      for (let x = 0; x < t.width; x += f.width) for (let y = 0; y < t.height; y += f.height) t.drawFrame(tile, undefined, x, y);
+      t.refresh();
+    }
     this.covers.forEach((c) => c.destroy());
-    this.covers = roomCovers(rooms).map((r) => this.add.tileSprite(r.x, r.y, r.w, r.h, b.texture.key).setOrigin(0).setTileScale(OUTSIDE_SCALE).setDepth(COVER_DEPTH));
+    this.covers = roomCovers(rooms).map((r) => this.add.image(r.x, r.y, key).setOrigin(0).setScale(OUTSIDE_SCALE).setDepth(COVER_DEPTH));
   }
 
   /** Botones táctiles por rehacer con el nuevo «Tamaño de la interfaz» (se hace al reanudar: con la escena en
