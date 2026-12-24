@@ -12,7 +12,7 @@ test('activos nuevos y pociones', async ({ page }) => {
   await advance(page, 1.2);
 
   // Poción de suelo: se coge (vuela al contador) y C la bebe
-  await game(page, 'g.hp = 20; g.spawnLoot(g.current.id, g.player.x + 4, g.player.y, { kind: "potion" });');
+  await game(page, 'g.potions = 0; g.hp = 20; g.spawnLoot(g.current.id, g.player.x + 4, g.player.y, { kind: "potion" });');
   await until(page, 'g.potions === 1', 5);
   expect(await game(page, 'return g.bigHud.counts[3].text.text')).toBe('1');
   await press(page, 'c');
