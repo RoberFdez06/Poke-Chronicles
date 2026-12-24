@@ -75,7 +75,7 @@ export const BIG_HUD = {
   actions: row(202, BOTTOM.y, TILE_W, BOTTOM.h, 4, TILE_GAP),
   // --- Abajo a la derecha: los cuatro poderes, hasta la esquina, y encima el combo ---
   powers: row(1102, BOTTOM.y, 195.5, BOTTOM.h, 4, TILE_GAP),
-  combo: { x: COL.right, y: 830, w: COL.w, h: 160 },
+  combo: { x: COL.right, y: 756, w: COL.w, h: 234 },
 } as const;
 
 /** Barra del jefe y nombre de su ataque: debajo de la franja de arriba y de un aviso de dos líneas (las arenas son grandes y la cámara deja sitio). */
@@ -147,7 +147,7 @@ export const BIG_ZONES = {
   topLeft: [{ x: 0, y: 0, w: 830, h: 86 }, { x: 0, y: 86, w: 200, h: 310 }],
   topRight: [{ x: 1092, y: 0, w: 828, h: 86 }, { x: 1720, y: 86, w: 200, h: 230 }],
   bottomLeft: [{ x: 0, y: 684, w: 200, h: 396 }, { x: 200, y: 994, w: 630, h: 86 }],
-  bottomRight: [{ x: 1092, y: 994, w: 828, h: 86 }, { x: 1720, y: 820, w: 200, h: 174 }],
+  bottomRight: [{ x: 1092, y: 994, w: 828, h: 86 }, { x: 1720, y: 746, w: 200, h: 248 }],
 } as const satisfies Record<string, readonly HudRect[]>;
 export type BigZone = keyof typeof BIG_ZONES;
 

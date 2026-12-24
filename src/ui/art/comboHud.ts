@@ -29,14 +29,14 @@ export class ComboHud {
     /** Mete un objeto en la capa de la interfaz (así sale en pantalla y no en el mundo). */
     private adopt: <T extends Phaser.GameObjects.GameObject>(o: T) => T = (o) => o,
     /** Letra grande (interfaz grande de la partida). */
-    big = false,
+    private big = false,
   ) {
-    this.dy = big ? { label: 44, bar: 66, bonus: 92 } : { label: 30, bar: 46, bonus: 70 };
+    this.dy = big ? { label: 44, bar: 66, bonus: 80 } : { label: 30, bar: 46, bonus: 70 };
     const style = { fontFamily: font, fontStyle: 'bold' as const, color: '#ffffff' };
     this.g = adopt(scene.add.graphics().setDepth(11));
     this.num = adopt(scene.add.text(x, y, '', { ...style, fontSize: big ? '56px' : '44px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 7));
     this.label = adopt(scene.add.text(x, y + this.dy.label, '', { ...style, fontSize: big ? '25px' : '18px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 5));
-    this.bonus = adopt(scene.add.text(x, y + this.dy.bonus, '', { ...style, fontSize: big ? '19px' : '12px', color: '#e8ecf6' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 4));
+    this.bonus = adopt(scene.add.text(x, y + this.dy.bonus, '', { ...style, fontSize: big ? '19px' : '12px', color: '#e8ecf6' }).setOrigin(0, big ? 0 : 0.5).setDepth(11).setStroke('#1d2848', 4));
     this.setVisible(false);
   }
 
@@ -62,7 +62,9 @@ export class ComboHud {
     const color = lvl?.color ?? 0xffffff;
     this.num.setText(`x${s.count}`).setColor(hex);
     this.label.setText(lvl ? lvl.name : 'Combo').setColor(hex);
-    this.bonus.setText(lvl ? comboBonusText(lvl) : `Racha a x${COMBO_LEVELS[0].at}`);
+    // En la interfaz grande va en una columna estrecha: una ventaja por línea
+    const bonus = lvl ? comboBonusText(lvl) : `Racha a x${COMBO_LEVELS[0].at}`;
+    this.bonus.setText(this.big ? bonus.replace(/ · /g, '\n') : bonus);
     if (s.count !== this.shown) {
       this.shown = s.count;
       this.scene.tweens.killTweensOf(this.num);
