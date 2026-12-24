@@ -210,7 +210,9 @@ import { megaBlastFx, reactionChain, reactionFx } from '../ui/art/reactionFx';
 import { shinyChainBadge } from '../ui/art/shinyChainArt';
 import { buildClue, buildNpc, drawBallIcon } from '../ui/art/worldArt';
 import { buildShopArt, type ShopArt } from '../ui/art/shopArt';
-import { buildForgeArt, buildLagoonArt, buildSlotArt } from '../ui/art/eventArt';
+import { buildPiece, buildStage, type StageId } from '../ui/art/stage';
+import { Plaque, type PlaqueOptions } from '../ui/art/plaque';
+import { buildForgeArt } from '../ui/art/eventArt';
 import { ballEscape, ballShake, ballSuccess, ballThrow, dayNightLayer, megaAura, megaEvolveFx } from '../ui/art/powerFx';
 import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAura, evolveBurst, evolveGlow, phaseShock, clawMarks, dustBurst, cheerPlayer, damageNumber, starBurst, faintBoss, faintEnemy, faintPlayer, hitSpark, muzzle, wallPop } from '../ui/art/combatFx';
 import { bakeIcons, iconKey } from '../ui/art/icons';
@@ -414,6 +416,8 @@ const VIEW = { w: 960, h: 640 };
 const ROOM = { x: 80, y: 80, w: 800, h: 480 };
 /** Paisaje que tapa las salas de al lado (interfaz grande): por encima de todo lo del mundo; el HUD tiene su cámara. */
 const COVER_DEPTH = 17;
+/** Eventos sin pelea al entrar: su sala va despejada. */
+const CALM_EVENTS: ReadonlySet<RoomEventKind> = new Set(['merchant', 'altar', 'trapChest', 'fountain', 'egg', 'slots', 'fishing', 'forge', 'story']);
 /** T72: marcas en eventsDone del descanso de la Torre (lejos de las salas y de MEGA_STONE_DONE_BASE). */
 const TOWER_ALTAR_DONE = 200000;
 /** Suministros de la Torre ya elegidos en este piso. */
@@ -763,7 +767,7 @@ export class GameScene extends Phaser.Scene {
   private rivalName = '';
   /** Especies del equipo del rival, en el orden en que salen (del piso y su bioma; ver pickRivalTeam). */
   private rivalKinds: FoeKind[] = [];
-  private timeTrial?: { roomId: number; until: number; failed: boolean; label: Phaser.GameObjects.Text };
+  private timeTrial?: { roomId: number; until: number; failed: boolean; label: Plaque };
   private eggLeft = 0;
   private allyId = 0;
   private ally?: { sprite: Sprite; type: string; nextAt: number };
@@ -1336,6 +1340,7 @@ export class GameScene extends Phaser.Scene {
     this.bigHud = undefined;
     this.foeRings = [];
     this.covers = [];
+    this.stages.clear();
     this.camZoom = this.big ? BIG_ZOOM.room : GAME_ZOOM * viewFactor(view.roomZoom, mobileView);
     setHudUiScale(viewFactor(view.uiSize, mobileView));
     {
@@ -1979,6 +1984,13 @@ export class GameScene extends Phaser.Scene {
     };
     const label = (x: number, y: number, text: string, size = 15, color = '#ffffff') =>
       keep(this.add.text(x, y, text, { fontFamily: FONT, fontSize: `${size}px`, color, stroke: '#101828', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setDepth(4));
+    const plaque = (x: number, y: number, text: string, o?: PlaqueOptions) => keep(new Plaque(this, x, y, text, o));
+    const COIN = iconKey('coin');
+    // El decorado se queda al terminar; el mercader, en cambio, recoge y se va con todo
+    if (kind !== 'megaStone' && kind !== 'forge' && kind !== 'runaway') {
+      if (kind === 'merchant') this.eventObjs.push(...buildStage(this, kind, i.cx, i.cy));
+      else this.addStage(room.id, kind, i.cx, i.cy);
+    }
 
     if (kind === 'megaStone') {
       // Sin enemigos ni puertas cerradas: solo el altar (ver placeMegaAltar)
@@ -2035,35 +2047,27 @@ export class GameScene extends Phaser.Scene {
       // Easter egg: a veces vende un Magikarp «por solo 5 monedas»
       const karp = sellsMagikarp(rng(), this.passives);
       if (karp) stock[0] = { goods: { kind: 'passive', id: MAGIKARP }, price: MAGIKARP_PRICE, sold: false };
-      const g = keep(this.add.graphics().setDepth(2));
-      g.fillStyle(0x6b4423, 1).fillRect(i.cx - 200, i.cy - 120, 400, 26);
-      for (let k = 0; k < 5; k++) g.fillStyle(k % 2 ? 0xf4f1e6 : 0x1abc9c, 1).fillTriangle(i.cx - 200 + k * 80, i.cy - 120, i.cx - 120 + k * 80, i.cy - 120, i.cx - 160 + k * 80, i.cy - 156);
-      label(i.cx, i.cy - 176, karp ? '«¡Un Magikarp por solo 5 monedas! ¡Una ganga!»' : 'Mercader ambulante: elige uno y se marcha', 16, '#ffe9a8');
+      plaque(i.cx, i.cy - 194, karp ? '«¡Un Magikarp por solo 5 monedas! ¡Una ganga!»' : 'Mercader: elige uno y se marcha', { size: 17 });
       stock.forEach((slot, k) => {
         const x = i.cx + (k - 1) * 150;
-        const y = i.cy + 10;
+        const y = i.cy;
         const gd = slot.goods;
         const passive = gd.kind === 'passive' ? passiveById(gd.id) : undefined;
         const name = gd.kind === 'move' ? pretty(gd.move.name) : (passive?.name ?? 'Objeto');
-        keep(this.add.ellipse(x, y + 26, 80, 26, 0x000000, 0.25).setDepth(1));
         const img = keep(this.add.image(x, y, iconKey(gd.kind === 'move' ? 'disc' : 'bag')).setScale(3).setDepth(3));
         if (gd.kind === 'move') img.setTint(typeColor(gd.move.type));
         clickable(img, () => this.buyFromMerchant(room, slot, name));
-        label(x, y + 48, name, 14);
-        label(x, y + 68, `${slot.price} monedas`, 14, '#ffd34d');
+        plaque(x, y + 52, name, { minW: 90 });
+        plaque(x, y + 80, `${slot.price}`, { tone: 'gold', icon: COIN, size: 17 });
         this.eventSpots.push({ x, y, prompt: () => `Enter / A / clic: comprar ${name} por ${slot.price} (tienes ${this.coins})`, use: () => this.buyFromMerchant(room, slot, name) });
       });
       return;
     }
 
     if (kind === 'altar') {
-      const g = keep(this.add.graphics().setDepth(2));
-      g.fillStyle(0x4a4a5a, 1).fillRect(i.cx - 60, i.cy - 10, 120, 50);
-      g.fillStyle(0x6e6e84, 1).fillRect(i.cx - 72, i.cy - 22, 144, 16);
-      g.fillStyle(0xb388ff, 0.8).fillRect(i.cx - 40, i.cy + 4, 80, 6);
-      const orb = keep(this.add.image(i.cx, i.cy - 56, iconKey('star')).setScale(3).setDepth(3).setTint(0xd9c2ff));
-      this.tweens.add({ targets: orb, y: i.cy - 66, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-      label(i.cx, i.cy + 64, 'Altar: da PS máximos a cambio de un objeto', 15, '#e3d4ff');
+      const orb = keep(buildPiece(this, 'orb', i.cx, i.cy - 86));
+      this.tweens.add({ targets: orb, y: orb.y - 10, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      plaque(i.cx, i.cy + 68, 'Altar: da PS máximos a cambio de un objeto', { tone: 'dark' });
       const use = () => this.useAltar(room, i.cx, i.cy + 90);
       clickable(keep(this.add.zone(i.cx, i.cy + 9, 144, 62)), use);
       this.eventSpots.push({
@@ -2082,7 +2086,7 @@ export class GameScene extends Phaser.Scene {
       this.rivalTeam = rivalTeamSize(this.floorNum);
       this.rivalName = rivalTrainerName(Math.random);
       this.rivalKinds = pickRivalTeam(this.foeKinds, this.rivalTeam, Math.random);
-      label(i.cx, i.y0 + 40, this.rivalName, 22, '#ff8a80');
+      plaque(i.cx, i.y0 + 122, this.rivalName, { tone: 'dark', size: 18 });
       this.setDoorsLocked(room, true, true);
       sfx('door');
       this.notify(`¡${this.rivalName} te desafía!\nTiene ${this.rivalTeam} Pokémon · 1/${this.rivalTeam}`, { kind: 'danger', icon: 'sword' });
@@ -2094,7 +2098,7 @@ export class GameScene extends Phaser.Scene {
       // Sala del tiempo: enemigos y un reloj; si se acaba, entran más (ver updateTimeTrial y checkClear)
       this.setDoorsLocked(room, true, true);
       sfx('door');
-      const clock = label(i.cx, i.y0 + 40, '', 26, '#ffd34d');
+      const clock = plaque(i.cx, i.y0 + 34, '00 s', { tone: 'dark', size: 24, minW: 110 });
       this.timeTrial = { roomId: room.id, until: this.time.now + TIME_TRIAL_SECONDS * 1000, failed: false, label: clock };
       this.spawnEnemies(timeTrialSize(this.floorNum));
       return;
@@ -2102,17 +2106,6 @@ export class GameScene extends Phaser.Scene {
 
     if (kind === 'fountain') {
       // Fuente curativa: pagar monedas o beber gratis y cansarse unas salas
-      const g = keep(this.add.graphics().setDepth(2));
-      g.fillStyle(0x6e7686, 1).fillCircle(i.cx, i.cy, 62);
-      g.fillStyle(0x9aa3b4, 1).fillCircle(i.cx, i.cy, 54);
-      g.fillStyle(0x64b5f6, 0.95).fillCircle(i.cx, i.cy, 44);
-      g.fillStyle(0xbbdefb, 0.9).fillCircle(i.cx - 12, i.cy - 12, 10);
-      const drops = keep(this.add.graphics().setDepth(3));
-      this.tweens.addCounter({ from: 0, to: 1, duration: 900, repeat: -1, onUpdate: (tw) => {
-        const v = tw.getValue() ?? 0;
-        drops.clear().fillStyle(0xe3f2fd, 1 - v);
-        for (let k = 0; k < 3; k++) drops.fillRect(i.cx - 20 + k * 20, i.cy - 30 - v * 30, 4, 4);
-      } });
       const price = fountainPrice(this.floorNum);
       const amount = () => fountainHeal(this.stats.maxHp);
       const pay = () => this.useFountain(room, true, price);
@@ -2120,9 +2113,9 @@ export class GameScene extends Phaser.Scene {
       for (const [x, text, use] of [[i.cx - 150, `Pagar ${price} monedas`, pay], [i.cx + 150, 'Beber gratis (cansa)', free]] as const) {
         const z = keep(this.add.zone(x, i.cy + 70, 170, 50));
         clickable(z, use);
-        label(x, i.cy + 70, text, 15, '#bbdefb');
+        plaque(x, i.cy + 94, text, { tone: x < i.cx ? 'gold' : 'wood' });
       }
-      label(i.cx, i.cy - 84, 'Fuente curativa', 18, '#e3f2fd');
+      plaque(i.cx, i.cy - 128, 'Fuente curativa', { size: 17 });
       this.eventSpots.push(
         { x: i.cx - 150, y: i.cy + 70, prompt: () => `Enter / A / clic: curar ${amount()} PS por ${price} monedas (tienes ${this.coins})`, use: pay },
         { x: i.cx + 150, y: i.cy + 70, prompt: () => `Enter / A / clic: curar ${amount()} PS gratis, pero irás más lento ${FOUNTAIN_TIRED_ROOMS} salas`, use: free },
@@ -2142,16 +2135,15 @@ export class GameScene extends Phaser.Scene {
 
     if (kind === 'slots') {
       // T68: sala de juegos. Tres apuestas fijas; cada una es un punto de uso (Enter / A cerca, o clic)
-      keep(buildSlotArt(this, i.cx, i.cy));
-      const reelTxt = [-72, 0, 72].map((dx) => label(i.cx + dx, i.cy - 35, '?', 22, '#101828'));
-      const status = label(i.cx, i.cy - 128, 'Sala de juegos', 18, '#ffccbc');
+      const reelTxt = [-72, 0, 72].map((dx) => label(i.cx + dx, i.cy - 35, '?', 24, '#c8283c').setStroke('#fffaf0', 0));
+      const status = plaque(i.cx, i.cy - 150, 'Sala de juegos', { tone: 'gold', size: 17 });
       const spinsLeft = () => SLOT_MAX_SPINS - (this.slotSpins.get(room.id) ?? 0);
       SLOT_BETS.forEach((bet, k) => {
         const x = i.cx + (k - 1) * 150;
         const y = i.cy + 70;
         const play = () => this.playSlots(room, bet, reelTxt, status);
         clickable(keep(this.add.zone(x, y, 130, 50)), play);
-        label(x, y, `Apostar ${bet}`, 15, '#ffd34d');
+        plaque(x, y, `Apostar ${bet}`, { tone: 'gold', icon: COIN });
         this.eventSpots.push({
           x,
           y,
@@ -2164,8 +2156,7 @@ export class GameScene extends Phaser.Scene {
 
     if (kind === 'fishing') {
       // T69: laguna de pesca. Un solo botón (Enter / A cerca, o clic en el agua): lanzar y, cuando pica, recoger
-      keep(buildLagoonArt(this, i.cx, i.cy));
-      const status = label(i.cx, i.cy - 120, 'Laguna de pesca', 18, '#b3e5fc');
+      const status = plaque(i.cx, i.cy - 162, 'Laguna de pesca', { size: 17 });
       const castsLeft = () => FISH_MAX_CASTS - (this.fishCasts.get(room.id) ?? 0);
       const use = () => this.useFishingRod(room, status, rng);
       clickable(keep(this.add.zone(i.cx, i.cy - 20, 300, 150)), use);
@@ -2183,12 +2174,10 @@ export class GameScene extends Phaser.Scene {
 
     if (kind === 'egg') {
       // Huevo misterioso: se lleva y eclosiona tras unas salas limpiadas
-      const g = keep(this.add.graphics().setDepth(3));
-      g.fillStyle(0x101828, 1).fillEllipse(i.cx, i.cy, 52, 66);
-      g.fillStyle(0xfdf6e3, 1).fillEllipse(i.cx, i.cy, 46, 60);
-      g.fillStyle(0x7cb342, 1).fillCircle(i.cx - 8, i.cy - 10, 6).fillCircle(i.cx + 10, i.cy + 8, 5).fillCircle(i.cx - 4, i.cy + 18, 4);
-      this.tweens.add({ targets: g, angle: { from: -3, to: 3 }, duration: 300, yoyo: true, repeat: -1, repeatDelay: 900 });
-      label(i.cx, i.cy + 56, 'Huevo misterioso', 15, '#f8bbd0');
+      // El balanceo va alrededor de su pie: antes giraba respecto a la esquina del mundo y el huevo salía volando
+      const egg = keep(buildPiece(this, 'egg', i.cx, i.cy));
+      this.tweens.add({ targets: egg, angle: { from: -4, to: 4 }, duration: 300, yoyo: true, repeat: -1, repeatDelay: 900 });
+      plaque(i.cx, i.cy + 66, 'Huevo misterioso');
       const take = () => this.takeEgg(room);
       const z = keep(this.add.zone(i.cx, i.cy, 70, 80));
       clickable(z, take);
@@ -2197,9 +2186,9 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Cofre misterioso: se abre sin llave… pero puede ser una trampa
-    const img = keep(this.add.image(i.cx, i.cy, iconKey('chest')).setScale(3.4).setDepth(3).setTint(0xd9b3ff));
-    this.tweens.add({ targets: img, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: -1, repeatDelay: 1400 });
-    label(i.cx, i.cy + 52, 'Cofre misterioso (sin llave)', 15, '#f0dcff');
+    const img = keep(buildPiece(this, 'chest', i.cx, i.cy));
+    this.tweens.add({ targets: img, angle: { from: -3, to: 3 }, duration: 160, yoyo: true, repeat: -1, repeatDelay: 1400 });
+    plaque(i.cx, i.cy + 62, 'Cofre misterioso, sin llave', { tone: 'dark' });
     const open = () => this.openTrapChest(room, i.cx, i.cy, rng);
     clickable(img, open);
     this.eventSpots.push({ x: i.cx, y: i.cy, prompt: () => 'Enter / A / clic: abrir el cofre', use: open });
@@ -2337,6 +2326,15 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: objs, alpha: 0, duration: 500, onComplete: () => objs.forEach((o) => o.destroy()) });
   }
 
+  /** Decorados ya puestos en este piso (sala y tipo), para no repetirlos al volver a entrar. */
+  private stages = new Set<string>();
+  private addStage(roomId: number, id: StageId, x: number, y: number) {
+    const key = `${roomId}-${id}`;
+    if (this.stages.has(key)) return;
+    this.stages.add(key);
+    buildStage(this, id, x, y);
+  }
+
   private clearEventObjs() {
     this.eventObjs.forEach((o) => o.destroy());
     this.eventObjs = [];
@@ -2449,7 +2447,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** T68: una tirada de la tragaperras (la lógica, el premio y el tope están en slotMachine.ts). */
-  private playSlots(room: Room, bet: number, reels: Phaser.GameObjects.Text[], status: Phaser.GameObjects.Text) {
+  private playSlots(room: Room, bet: number, reels: Phaser.GameObjects.Text[], status: Plaque) {
     if (this.ended || this.transitioning || this.eventsDone.has(room.id)) return;
     const done = this.slotSpins.get(room.id) ?? 0;
     if (done >= SLOT_MAX_SPINS) return this.notify('La máquina se ha parado', { kind: 'warning', icon: 'coin' });
@@ -2479,7 +2477,7 @@ export class GameScene extends Phaser.Scene {
    * T69: la caña. Sin sedal echado, lanza y programa el picotazo; con él, comprueba la ventana (fishing.ts). Si no
    * pulsas a tiempo, el pez se va solo y gasta el lanzamiento igual.
    */
-  private useFishingRod(room: Room, status: Phaser.GameObjects.Text, rng: () => number) {
+  private useFishingRod(room: Room, status: Plaque, rng: () => number) {
     if (this.ended || this.transitioning || this.eventsDone.has(room.id)) return;
     const now = this.time.now;
     const line = this.fishLine?.roomId === room.id ? this.fishLine : undefined;
@@ -2506,7 +2504,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Fin de un lanzamiento: premio si ha picado a tiempo; al gastar el último, la laguna se acaba. */
-  private endCast(room: Room, status: Phaser.GameObjects.Text, res: 'early' | 'hooked' | 'late', rng: () => number) {
+  private endCast(room: Room, status: Plaque, res: 'early' | 'hooked' | 'late', rng: () => number) {
     this.fishLine = undefined;
     const last = !canCast(this.fishCasts.get(room.id) ?? FISH_MAX_CASTS);
     if (res !== 'hooked') {
@@ -2536,7 +2534,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Premio gordo: un Pokémon de agua raro sale a pelear; al vencerlo suelta un objeto y monedas (eventFoeDefeated). */
-  private hookRareFish(room: Room, status: Phaser.GameObjects.Text) {
+  private hookRareFish(room: Room, status: Plaque) {
     const water = this.foeKinds.filter((k) => k.types.includes('water'));
     const pool = water.length > 0 ? water : this.foeKinds;
     if (pool.length === 0) return this.finishEvent(room);
@@ -3151,6 +3149,9 @@ export class GameScene extends Phaser.Scene {
     }
     // T72: la regla del piso de la Torre vale para todas sus casillas (es una sola sala)
     const tRule = this.towerSpec?.rule;
+    // Salas de evento sin pelea: sin fosos, charcos ni rocas, que se cruzaban con su decorado
+    const calm = this.roomEvent && CALM_EVENTS.has(this.roomEvent.kind) ? this.roomEvent.roomId : undefined;
+    for (const id of [calm, this.megaRoomId]) if (id !== undefined) this.emptyRoom(this.floor.rooms[id]);
     if (tRule) this.roomRules = new Map(this.floor.rooms.map((rm) => [rm.id, tRule]));
 
     // Al continuar: objetos, estado del jugador y sala donde estabas
@@ -4776,11 +4777,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
     // Paisaje alrededor, manchas, detalles y sombras del bioma (supervisor)
     decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room));
-    if (!plain) {
-      // Salas especiales: alfombra de su color (Centro rosa, tienda verde, objeto dorado…) sobre el suelo del bioma
-      const m = 70;
-      drawRoomRug(this, i.x0 + m, i.y0 + m * 0.7, ROOM.w - m * 2, ROOM.h - m * 1.4, floorColor, ts * 2.4);
-    }
+    if (room.kind === 'item' || room.kind === 'secret') this.addStage(room.id, 'item', i.cx, i.cy);
+    else if (room.kind === 'challenge') this.addStage(room.id, 'challenge', i.cx, i.cy);
     g.setDepth(0.5);
 
     for (const d of DIRS) {
@@ -6016,9 +6014,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   private placeStory(room: Room, x: number, y: number, rng: () => number) {
     const story = pickStory(this.storiesSeen, rng());
     if (!story) return this.finishEvent(room);
-    this.eventObjs.push(buildStoryArt(this, story.id, x, y));
-    const t = this.add.text(x, y + 70, `${story.title}\n¿Qué haces?`, { fontFamily: FONT, fontSize: '16px', color: '#e6f4d0', stroke: '#101828', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setDepth(4);
-    this.eventObjs.push(t);
+    this.eventObjs.push(...buildStoryArt(this, story.id, x, y));
+    this.eventObjs.push(new Plaque(this, x, y + 78, `${story.title}\n¿Qué haces?`));
     const open = () => this.openStory(room, story);
     const z = this.add.zone(x, y, 260, 110).setInteractive({ useHandCursor: true });
     z.on('pointerover', () => (this.overHud = true));
@@ -6092,30 +6089,30 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** Forja: yunque con dos puntos de uso (reciclar y fusionar). Un solo uso por forja. */
   private placeForge(room: Room, x: number, y: number) {
-    const g = buildForgeArt(this, x, y);
-    this.eventObjs.push(g);
-    const label = (lx: number, ly: number, text: string, color = '#ffffff') => {
-      const t = this.add.text(lx, ly, text, { fontFamily: FONT, fontSize: '15px', color, stroke: '#101828', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setDepth(4);
-      this.eventObjs.push(t);
-    };
-    label(x, y - 44, 'Forja', '#ffcc80');
+    if (this.towerSpec) this.eventObjs.push(buildForgeArt(this, x, y));
+    else this.addStage(room.id, 'forge', x, y);
+    const label = (lx: number, ly: number, text: string, o?: PlaqueOptions) => void this.eventObjs.push(new Plaque(this, lx, ly, text, o));
+    if (this.towerSpec) label(x, y - 84, 'Forja');
+    else label(x - 148, y - 148, 'Forja', { size: 18 });
+    // En la Torre está pegada a la pared: los tres puntos van más juntos
+    const step = this.towerSpec ? 112 : 150;
     const actions: [number, string, () => void][] = [
-      [x - 150, 'Reciclar', () => this.forgeRecycle(room)],
+      [x - step, 'Reciclar', () => this.forgeRecycle(room)],
       [x, 'Mejorar', () => this.forgeUpgrade(room)],
-      [x + 150, 'Fusionar', () => this.forgeFuse(room)],
+      [x + step, 'Fusionar', () => this.forgeFuse(room)],
     ];
     for (const [ax, text, use] of actions) {
-      const z = this.add.zone(ax, y + 70, 130, 44).setInteractive({ useHandCursor: true });
+      const z = this.add.zone(ax, y + 70, step - 20, 44).setInteractive({ useHandCursor: true });
       z.on('pointerover', () => (this.overHud = true));
       z.on('pointerout', () => (this.overHud = false));
       z.on('pointerdown', () => this.current?.id === room.id && use());
       this.eventObjs.push(z);
-      label(ax, y + 70, text, '#ffe0b2');
+      label(ax, y + 70, text, { tone: 'gold' });
     }
     this.eventSpots.push(
-      { x: x - 150, y: y + 70, prompt: () => 'Enter / A / clic: reciclar un objeto por monedas (libera su hueco)', use: actions[0][2] },
+      { x: x - step, y: y + 70, prompt: () => 'Enter / A / clic: reciclar un objeto por monedas (libera su hueco)', use: actions[0][2] },
       { x, y: y + 70, prompt: () => 'Enter / A / clic: mejorar un objeto (+25 % a su efecto, hasta +3)', use: actions[1][2] },
-      { x: x + 150, y: y + 70, prompt: () => 'Enter / A / clic: fusionar dos objetos de la misma rareza en uno mejor', use: actions[2][2] },
+      { x: x + step, y: y + 70, prompt: () => 'Enter / A / clic: fusionar dos objetos de la misma rareza en uno mejor', use: actions[2][2] },
     );
   }
 
@@ -6138,6 +6135,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       have: this.passives.includes(MEGA_STONE_ID),
     });
     const view: MegaShrineView = { mode: megaAltarMode(facts()) };
+    this.addStage(room.id, 'megaStone', x, y);
     let art = keep(buildMegaShrine(this, x, y, view));
     const caption = (): [string, string] => {
       if (view.mode === 'guarded') return ['Santuario de la Mega Piedra\nVence a su guardián', '#ffb3a8'];
@@ -6145,7 +6143,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       return [this.passives.includes(MEGA_STONE_ID) ? 'Santuario de la Mega Piedra\nYa la llevas' : 'Santuario de la Mega Piedra\nVacío', '#9aa3b4'];
     };
     const [t0, c0] = caption();
-    const text = keep(this.add.text(x, y + 58, t0, { fontFamily: FONT, fontSize: '15px', color: c0, stroke: '#101828', strokeThickness: 4, align: 'center' }).setOrigin(0.5).setDepth(4));
+    const text = keep(new Plaque(this, x, y + 66, t0, { tone: 'dark', color: c0 }));
     const redraw = () => {
       // Con pocos efectos el dibujo no se repinta solo: se rehace
       const fresh = buildMegaShrine(this, x, y, view);
@@ -7197,6 +7195,19 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // T72: la Torre decide su plantilla (towerFloorSpec) para no repetirla en dos pisos seguidos
     const grid = this.towerSpec ? towerGrid(this.towerSpec) : layoutFor(this.floorSeed, room.id, room.kind, this.groupIds(room).length > 1);
     this.renderObstacles(room, grid);
+  }
+
+  /** Quita los obstáculos de una sala ya montada y la deja despejada. */
+  private emptyRoom(room: Room) {
+    const old = this.obstacleObjs.get(room.id);
+    const grid = this.grids.get(room.id);
+    if (!old || !grid) return;
+    const gone = new Set(old);
+    old.forEach((o) => o.destroy());
+    for (const k of [...this.rocks.keys()]) if (k.startsWith(`${room.id}:`)) this.rocks.delete(k);
+    this.renderObstacles(room, grid.map((row) => row.map(() => '.')) as Grid);
+    const mine = this.roomObjs.get(room.id) ?? [];
+    this.roomObjs.set(room.id, [...mine.filter((o) => !gone.has(o)), ...(this.obstacleObjs.get(room.id) ?? [])]);
   }
 
   /**
@@ -13640,7 +13651,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const y = i.cy - 60;
     // Dibujo de la sala (centerArt.ts, del supervisor): mostrador, máquina de curación, sanadora, alfombra y bancos
     this.counter?.art.destroy();
-    this.counter = { x, y, art: buildCenterArt(this, i, x, y) };
+    this.counter = { x, y, art: buildCenterArt(this, i, x, y, this.backWall(room, i)) };
     this.paintCounter();
     // Con ratón: clic en el mostrador
     const hit = this.add.zone(x, y, 240, 90).setInteractive({ useHandCursor: true });
@@ -13676,29 +13687,34 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   // --- Tienda ---
 
+  /** Tienda y Centro: la pared del fondo no se pisa (se deja el paso de la puerta). Devuelve si hay puerta arriba. */
+  private backWall(room: Room, i: { x0: number; y0: number; x1: number; cx: number }): boolean {
+    const door = room.doors.up !== undefined;
+    if (!door) this.addWall(i.x0, i.y0, i.x1 - i.x0, 92);
+    else for (const x of [i.x0, i.cx + 68]) this.addWall(x, i.y0, i.cx - 68 - i.x0, 92);
+    return door;
+  }
+
   private buildShop(room: Room) {
     const i = this.interior(room);
-    // Dibujo de la sala (shopArt.ts, del supervisor): toldo, estantes, mercader, alfombra y pedestales
+    // Dibujo de la sala (shopArt.ts): paredes, estanterías, tendero y mesas
     this.shopArt?.destroy();
-    this.shopArt = buildShopArt(this, i, i.cx, i.cy, SHOP_OFFSETS);
+    const door = this.backWall(room, i);
+    this.shopArt = buildShopArt(this, i.x0, i.y0, i.cx, i.cy, SHOP_OFFSETS, door);
+    const sx = door ? i.x0 + 236 : i.cx;
+    this.addWall(sx - 106, i.y0 + 110, 212, 60);
+    new Plaque(this, sx, i.y0 + 160, 'Tienda', { tone: 'gold', size: 18, depth: 1 });
     this.shopViews = this.shop.map((slot, k) => {
       if (slot.sold) return [];
       const x = i.cx + SHOP_OFFSETS[k];
-      const y = i.cy;
+      const y = i.cy - 8;
       const { name, color } = this.goodsInfo(slot);
       const g = slot.goods;
       const iconName = g.kind === 'potion' ? (g.id === 'pocion' ? 'potion' : 'superpotion') : g.kind === 'move' ? 'disc' : 'bag';
       const icon = this.add.image(x, y, iconKey(iconName)).setScale(3).setDepth(2);
       if (g.kind === 'move') icon.setTint(color);
-      const label = this.add
-        .text(x, y - 40, name, { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: HEX.text })
-        .setOrigin(0.5)
-        .setDepth(3);
-      const price = this.add
-        .text(x, y + 44, `● ${slot.price}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#b8860b' })
-        .setOrigin(0.5)
-        .setDepth(3)
-        .setStroke('#ffffff', 4);
+      const label = new Plaque(this, x, y - 46, name, { minW: 110 });
+      const price = new Plaque(this, x, y + 62, `${slot.price}`, { tone: 'gold', icon: iconKey('coin'), size: 18, minW: 70 });
       // Con ratón: clic en el artículo para comprarlo
       icon.setInteractive({ useHandCursor: true });
       icon.on('pointerover', () => (this.overHud = true));

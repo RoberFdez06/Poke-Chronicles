@@ -4,6 +4,8 @@ import Phaser from 'phaser';
 import type { Rarity } from '../../data/gacha';
 import { drawPixelGrid, type PixelIcon } from './icons';
 import { lowFx } from '../theme';
+import { type Pix, pokeball } from './pix';
+import { pixTexture } from './pixTexture';
 
 /** Poké Ball de cada rareza: Poké Ball, Super Ball, Ultra Ball, Ente Ball y Master Ball. */
 export const RARITY_BALLS: Record<Rarity, PixelIcon> = {
@@ -102,93 +104,71 @@ export const RARITY_BALLS: Record<Rarity, PixelIcon> = {
 export const ballKey = (r: Rarity) => `gacha-ball-${r}`;
 export const MACHINE_KEY = 'gacha-machine';
 export const CRANK_KEY = 'gacha-crank';
-/** Tamaño de la máquina en píxeles del dibujo (escálala x4 o x5). */
-export const MACHINE = { w: 64, h: 96, crankX: 50, crankY: 66, chuteX: 32, chuteY: 84 } as const;
+/** Tamaño de la máquina en píxeles del dibujo (la escena la enseña a escala entera). */
+export const MACHINE = { w: 100, h: 142, crankX: 77, crankY: 105, chuteX: 50, chuteY: 122 } as const;
+/** Cúpula de cristal: centro y radio. */
+const DOME = { x: 50, y: 48, r: 40 } as const;
 
-const OUT = 0x18202c;
-const GLASS = 0xbfe8ff;
-const BODY = 0xe03838;
-const BODY_D = 0xa01c1c;
-const BODY_L = 0xff7a7a;
-const GOLD = 0xf2c230;
+const BALL_TOPS: Record<string, string> = { poke: '#e8434a', super: '#3a78d8', ultra: '#3a3a4c', ente: '#50b8e8', master: '#8a48c8' };
 
-type G = Phaser.GameObjects.Graphics;
-const px = (g: G, c: number, x: number, y: number, w = 1, h = 1, a = 1) => g.fillStyle(c, a).fillRect(x, y, w, h);
-
-function drawMachine(g: G) {
-  // Cúpula de cristal (círculo pixelado de radio 26 centrado en 32,30)
-  const cx = 32;
-  const cy = 30;
-  const R = 26;
-  for (let y = -R; y <= R; y++) {
-    const half = Math.floor(Math.sqrt(R * R - y * y));
-    px(g, OUT, cx - half - 1, cy + y, half * 2 + 3, 1);
-  }
-  for (let y = -R + 1; y <= R - 1; y++) {
-    const half = Math.floor(Math.sqrt((R - 1) * (R - 1) - y * y));
-    px(g, GLASS, cx - half, cy + y, half * 2 + 1, 1);
-  }
-  // Bolas dentro (mitad roja/blanca, de colores)
-  const inside: [number, number, number][] = [
-    [18, 40, 0xe03838], [27, 44, 0x3a78d8], [37, 42, 0x30303c], [45, 38, 0xe03838], [22, 31, 0x50b8e8],
-    [33, 34, 0xe03838], [42, 29, 0x3a78d8], [14, 33, 0xe03838], [28, 24, 0x8a48c8], [37, 22, 0xe03838],
-    [48, 30, 0x30303c], [20, 22, 0x3a78d8],
+function drawMachine(p: Pix) {
+  const { x: cx, y: cy, r } = DOME;
+  // Cúpula: cristal azul noche con luz por dentro, para que las bolas resalten
+  p.prop(() => {
+    p.oval(cx, cy, r, r, '#c8d8f0').oval(cx, cy, r - 2, r - 2, '#18305e').oval(cx, cy - 2, r - 4, r - 6, '#234a88').oval(cx, cy - 8, r - 10, r - 16, '#2f66ac');
+  });
+  // Bolas apiladas: de atrás (oscuras) hacia delante
+  const pile: [number, number, string][] = [
+    [22, 50, 'poke'], [36, 46, 'ultra'], [50, 43, 'super'], [64, 46, 'poke'], [78, 51, 'master'],
+    [17, 61, 'super'], [30, 58, 'poke'], [44, 55, 'ente'], [58, 55, 'poke'], [71, 59, 'ultra'], [83, 62, 'poke'],
+    [25, 70, 'ultra'], [38, 68, 'poke'], [51, 67, 'master'], [64, 69, 'super'], [76, 71, 'poke'],
+    [34, 79, 'super'], [47, 79, 'poke'], [60, 80, 'ente'], [70, 79, 'ultra'],
   ];
-  const BALL = ['..kkk..', '.kcccc.', 'kcWccck', 'kkkkkkk', 'kwwwwwk', '.kwwwk.', '..kkk..'];
-  for (const [x, y, c] of inside) {
-    BALL.forEach((row, j) => {
-      for (let i = 0; i < row.length; i++) {
-        const ch = row[i];
-        if (ch === '.') continue;
-        px(g, ch === 'k' ? OUT : ch === 'c' ? c : 0xffffff, x - 1 + i, y - 3 + j);
-      }
-    });
+  p.ctx.save();
+  p.ctx.beginPath();
+  p.ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+  p.ctx.clip();
+  pile.forEach(([x, y, k], i) => {
+    pokeball(p, x, y, 8, BALL_TOPS[k]);
+    if (i < 5) p.oval(x, y, 8, 8, '#18305e', 0.35);
+  });
+  p.r(0, 84, 100, 8, '#101f42', 0.6);
+  p.ctx.restore();
+  // Reflejos del cristal
+  for (let k = 0; k < 16; k++) {
+    const a = Math.PI * (1.02 + k * 0.021);
+    p.r(cx + Math.cos(a) * 33, cy + Math.sin(a) * 33, 3, 3, '#ffffff', 0.75);
   }
-  // Brillo del cristal
-  px(g, 0xffffff, 14, 14, 3, 1, 0.9);
-  px(g, 0xffffff, 12, 16, 2, 4, 0.9);
-  px(g, 0xffffff, 11, 21, 1, 3, 0.7);
-  // Tapa
-  px(g, OUT, 26, 1, 13, 4);
-  px(g, BODY, 27, 2, 11, 2);
-  px(g, OUT, 30, 4, 5, 1);
-  // Cuerpo
-  px(g, OUT, 8, 54, 49, 40);
-  px(g, BODY, 9, 55, 47, 38);
-  px(g, BODY_L, 9, 55, 47, 2);
-  px(g, BODY_D, 9, 89, 47, 4);
-  px(g, GOLD, 9, 58, 47, 2);
-  // Ranura de tickets
-  px(g, OUT, 14, 64, 12, 8);
-  px(g, 0x30303c, 15, 65, 10, 6);
-  px(g, GOLD, 18, 67, 4, 2);
-  // Salida (donde cae la bola)
-  px(g, OUT, 22, 76, 21, 14);
-  px(g, 0x1a1a24, 23, 77, 19, 12);
-  px(g, BODY_D, 23, 77, 19, 2);
-  // Patas
-  px(g, OUT, 10, 93, 8, 3);
-  px(g, OUT, 47, 93, 8, 3);
+  p.r(24, 18, 5, 3, '#ffffff', 0.85).r(82, 60, 2, 9, '#bfe0ff', 0.6).r(80, 69, 2, 4, '#bfe0ff', 0.5);
+  // Tapa con corona
+  p.prop(() => {
+    p.box(34, 6, 32, 5, '#c8344a').box(39, 2, 22, 5, '#e8505b').box(46, -1, 8, 4, '#ffd34d');
+  });
+  // Collar dorado con el hueco de las bombillas
+  p.prop(() => p.box(13, 84, 74, 9, '#e0a82e').r(15, 86, 70, 5, '#7a4a18'));
+  // Cuerpo: rojo, con cantos y panel crema
+  p.prop(() => {
+    for (let j = 0; j < 40; j++) p.r(16 - Math.floor(j / 8), 93 + j, 68 + Math.floor(j / 8) * 2, 1, j < 2 ? '#ff8a80' : j > 35 ? '#8a1c30' : '#d23a48');
+    p.r(16, 94, 3, 34, '#f0707a').r(82, 94, 3, 36, '#a02438');
+    p.box(20, 97, 26, 16, '#fff0d2').box(23, 100, 20, 7, '#33263a').r(26, 103, 14, 2, '#ffd34d').r(24, 109, 18, 2, '#c99a5c');
+    p.box(64, 95, 25 - 2, 20, '#e0a82e').r(66, 97, 19, 15, '#b57a1c');
+    p.box(33, 110, 34, 21, '#e0a82e').r(36, 113, 28, 16, '#1c1428').r(36, 113, 28, 4, '#0e0a18').oval(50, 127, 12, 2, '#4a3a66');
+  });
+  // Zócalo
+  p.prop(() => p.box(8, 132, 84, 5, '#e0a82e').box(12, 137, 14, 4, '#33263a').box(74, 137, 14, 4, '#33263a'));
 }
 
-function drawCrank(g: G) {
-  // Rueda de 16x16 con asa (gira alrededor del centro)
-  for (let y = -7; y <= 7; y++) {
-    const half = Math.floor(Math.sqrt(49 - y * y));
-    px(g, OUT, 8 - half, 8 + y, half * 2 + 1, 1);
-  }
-  for (let y = -6; y <= 6; y++) {
-    const half = Math.floor(Math.sqrt(36 - y * y));
-    px(g, GOLD, 8 - half, 8 + y, half * 2 + 1, 1);
-  }
-  px(g, OUT, 7, 0, 3, 8);
-  px(g, 0xffffff, 8, 1, 1, 6);
-  px(g, OUT, 6, 7, 5, 3);
+function drawCrank(p: Pix) {
+  // Rueda de 21 px con asa (gira alrededor del centro)
+  p.prop(() => {
+    p.oval(0, 0, 9, 9, '#c9942c').oval(-1, -1, 7, 7, '#ffe07a').oval(0, 0, 4, 4, '#c9942c');
+    p.box(-2, -9, 5, 18, '#f4f2ea').oval(0, 0, 2, 2, '#e8434a');
+  });
 }
 
 /** Crea (una vez) las texturas de la máquina, la manivela y las cinco Poké Balls. */
 export function bakeGachaArt(scene: Phaser.Scene) {
-  const bake = (key: string, w: number, h: number, draw: (g: G) => void) => {
+  const bake = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => {
     if (scene.textures.exists(key)) return;
     const g = scene.make.graphics({}, false);
     draw(g);
@@ -196,8 +176,8 @@ export function bakeGachaArt(scene: Phaser.Scene) {
     g.destroy();
     scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
-  bake(MACHINE_KEY, MACHINE.w, MACHINE.h, drawMachine);
-  bake(CRANK_KEY, 16, 16, drawCrank);
+  pixTexture(scene, MACHINE_KEY, MACHINE.w, MACHINE.h, 0, 0, drawMachine);
+  pixTexture(scene, CRANK_KEY, 23, 23, 11, 11, drawCrank);
   (Object.keys(RARITY_BALLS) as Rarity[]).forEach((r) => bake(ballKey(r), 16, 16, (g) => drawPixelGrid(g, RARITY_BALLS[r])));
 }
 
@@ -215,29 +195,28 @@ export function addMachineIdle(scene: Phaser.Scene, machine: Phaser.GameObjects.
     g.clear();
     const ox = Math.round(machine.x - (MACHINE.w * s) / 2);
     const oy = Math.round(machine.y - (MACHINE.h * s) / 2);
-    // Brillo diagonal de 2 px que cruza la cúpula cada ~4 s (recortado al círculo del cristal)
+    // Brillo diagonal que cruza la cúpula cada ~4 s (recortado al círculo del cristal)
     const t = k % 44;
-    if (t < 18) {
-      const bx = 2 + t * 3.4;
-      for (let y = -24; y <= 24; y++) {
-        const half = Math.floor(Math.sqrt(25 * 25 - y * y));
-        const x = Math.round(bx + y * 0.55);
-        for (let i = 0; i < 3; i++) {
+    const R = DOME.r - 3;
+    if (t < 20) {
+      const bx = 2 + t * 5;
+      for (let y = -R; y <= R; y++) {
+        const half = Math.floor(Math.sqrt(R * R - y * y));
+        const x = Math.round(bx - y * 0.55);
+        for (let i = 0; i < 6; i++) {
           const xx = x + i;
-          if (xx > 32 - half && xx < 32 + half) p(ox, oy, 0xffffff, xx, 30 + y, 1, 1, i === 1 ? 0.55 : 0.28);
+          if (xx > DOME.x - half && xx < DOME.x + half) p(ox, oy, 0xffffff, xx, DOME.y + y, 1, 1, i === 1 || i === 2 ? 0.3 : 0.14);
         }
       }
     }
-    // Bombillas que corren por la franja dorada
-    for (let i = 0; i < 6; i++) {
+    // Bombillas que corren por el collar
+    for (let i = 0; i < 9; i++) {
       const on = (i + Math.floor(k / 3)) % 3 === 0;
-      p(ox, oy, on ? 0xfff6b0 : 0xb8860b, 11 + i * 8, 58, 3, 2);
-      if (on) p(ox, oy, 0xffffff, 12 + i * 8, 58, 1, 1);
+      if (on) p(ox, oy, 0xffd34d, 17 + i * 8 - 1, 86, 5, 5, 0.35);
+      p(ox, oy, on ? 0xfffbe0 : 0xc98a2c, 17 + i * 8, 87, 3, 3);
     }
     // Ranura de tickets: luz que respira
-    p(ox, oy, 0xfff6b0, 18, 67, 4, 2, 0.25 + 0.6 * Math.abs(Math.sin(k * 0.18)));
-    // Una bola de dentro se mueve un píxel de vez en cuando, como si la máquina vibrara
-    if (k % 30 < 3) p(ox, oy, 0xffffff, 34, 33, 1, 1, 0.9);
+    p(ox, oy, 0xfff6b0, 26, 103, 14, 2, 0.2 + 0.6 * Math.abs(Math.sin(k * 0.18)));
   };
   draw();
   if (lowFx()) return g;

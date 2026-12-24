@@ -3,6 +3,8 @@
 // resto del juego. Solo dibujo: la curación y el «una vez por piso» siguen en GameScene (`useCenter`).
 // Con efectos bajos no hay animaciones sueltas: los huecos se quedan quietos y la curación solo cambia el color.
 import Phaser from 'phaser';
+import { Plaque } from './plaque';
+import { buildInterior } from './stage';
 import { FONT, lowFx } from '../theme';
 import { starBurst } from './combatFx';
 import { pixRing } from './pixelFx';
@@ -59,10 +61,6 @@ const HEALER = [
   '.kWWRWWWWRWWk.',
 ];
 const HEART = ['.kk.kk.', 'kRRkRRk', 'kRRRRRk', '.kRRRk.', '..kRk..', '...k...'];
-const PLANT = [
-  '...gg.gg...', '..gGGgGGg..', '.gGGGGGGGg.', '..gGGGGGg..', '...kbbbk...', '...kBBBk...', '...kBBBk...', '....kkk....',
-];
-const BENCH = ['kkkkkkkkkkkkkkkkkk', 'kBBBBBBBBBBBBBBBBk', 'kbbbbbbbbbbbbbbbbk', '.kk..........kk..', '.kk..........kk..'];
 
 export interface CenterArt {
   /** Pasa a gris (ya usado en este piso) o vuelve a rosa. */
@@ -75,24 +73,12 @@ export interface CenterArt {
 /** Sitio de cada hueco de la máquina respecto al centro del mostrador. */
 const BAYS = [-70, -34, 2];
 
-export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom, x: number, y: number): CenterArt {
+export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom, x: number, y: number, door: boolean): CenterArt {
   const objs: Phaser.GameObjects.GameObject[] = [];
   const keep = <T extends Phaser.GameObjects.GameObject>(o: T): T => (objs.push(o), o);
   const low = lowFx();
 
-  // Alfombra rosa delante del mostrador, con borde claro y un corazón
-  const rug = keep(scene.add.graphics().setDepth(0.5));
-  rug.fillStyle(OUT, 0.35).fillRoundedRect(x - 150, y + 56, 300, 78, 14);
-  rug.fillStyle(PINK, 1).fillRoundedRect(x - 146, y + 52, 292, 74, 12);
-  rug.lineStyle(4, PINK_L, 1).strokeRoundedRect(x - 138, y + 60, 276, 58, 8);
-  for (let k = -5; k <= 5; k++) rug.fillStyle(PINK_L, 0.55).fillRect(x + k * 24 - 2, y + 66, 4, 4).fillRect(x + k * 24 - 2, y + 106, 4, 4);
-
-  // Bancos junto a la pared de arriba y plantas en las esquinas de abajo
-  const deco = keep(scene.add.graphics().setDepth(1));
-  stamp(deco, room.x0 + 70, room.y0 + 54, BENCH, 5);
-  stamp(deco, room.x1 - 70 - 18 * 5, room.y0 + 54, BENCH, 5);
-  stamp(deco, room.x0 + 34, room.y1 - 80, PLANT, 5);
-  stamp(deco, room.x1 - 34 - 11 * 5, room.y1 - 80, PLANT, 5);
+  keep(buildInterior(scene, 'center', room.x0, room.y0, door));
 
   // Mostrador (de madera, con tapa blanca y ribete rosa) y la sanadora detrás
   const base = keep(scene.add.graphics().setDepth(1));
@@ -112,7 +98,7 @@ export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom, x: number,
   base.fillStyle(PINK, 1).fillRect(x - 94, y - 41, 122, 3);
   // Cartel con el corazón y el nombre
   stamp(base, x - 70 + 22, y - 82, HEART, 4);
-  keep(scene.add.text(x - 36, y - 98, 'Centro Pokémon', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#c2185b' }).setOrigin(0.5).setStroke('#ffffff', 5).setDepth(3));
+  keep(new Plaque(scene, x, y + 38, 'Centro Pokémon', { size: 17, depth: 1.3 }));
 
   // Los tres huecos: se redibujan cuando cambia el estado
   const bays = keep(scene.add.graphics().setDepth(1.2));

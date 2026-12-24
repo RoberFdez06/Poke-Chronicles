@@ -3063,3 +3063,17 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - Las reglas son lógica pura en `data/enemyAI.ts`. Los jefes siguen con las suyas.
 - **Comprobado**: tests y el robot de partidas enteras (Charmander con dos semillas y Squirtle con una, a 5 pisos): 1 muerte en
   total con la IA de antes y 1 con la nueva. Es una muestra pequeña.
+
+## 24/12/2026 · Tienda, salas de evento y gacha con dibujo nuevo (rama `rediseno`)
+
+- **Pincel común** (`ui/art/pix.ts`): cada pieza sale con el mismo contorno, la misma luz y la misma sombra. Se pinta una
+  vez en un lienzo pequeño y se enseña a escala entera; lo que se mueve va aparte (`stageAnim`).
+- **Tienda y Centro**: ahora son un interior entero (suelo, pared, muebles), con muro en la pared del fondo.
+- **Salas de evento** (`ui/art/stage.ts`): un decorado para cada una, más las del objeto y del desafío. Las diez historias
+  están en `storyPix.ts`. Los rótulos son carteles de madera (`plaque.ts`) que se leen sobre cualquier suelo.
+- En los eventos sin pelea ya no salen fosos, charcos ni rocas (`emptyRoom`): se cruzaban con el decorado.
+- **Gacha** (`gachaHall.ts`, `gachaMachine.ts`): teatrillo con telón, máquina nueva, cartel con el color de la región y la
+  estrella del día en grande, y botones con color propio. Se maneja igual que antes; probabilidades y precios no cambian.
+- **Fallo arreglado**: el huevo misterioso giraba alrededor de la esquina del mundo y se salía de la sala.
+- La forja del descanso de la Torre conserva su dibujo: allí comparte sala con el Centro.
+- **Comprobado**: fotos de las 18 salas, gacha entero con ratón, teclado y táctil, tests y pruebas de navegador.
