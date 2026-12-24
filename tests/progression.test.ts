@@ -48,14 +48,14 @@ test('la dificultad sube con el piso', () => {
   assert.ok(difficultyFor(5).damage < 2 && difficultyFor(5).hp < 2.5);
 });
 
-test('los tickets escalan con el piso: jefe 6 + 2 × piso, salas +1 cada dos pisos hasta +2 (economía 06/11)', () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 20].map(roomTicketsFor), [ROOM_TICKETS, ROOM_TICKETS, ROOM_TICKETS + 1, ROOM_TICKETS + 1, ROOM_TICKETS + 2, ROOM_TICKETS + 2, ROOM_TICKETS + 2]);
+test('los tickets escalan con el piso: jefe 12 + 4 × piso, salas +1 por piso hasta +4 (economía 23/12)', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 20].map(roomTicketsFor), [0, 1, 2, 3, 4, 4, 4].map((n) => ROOM_TICKETS + n));
   assert.equal(bossTicketsFor(1), BOSS_BASE_TICKETS + BOSS_TICKETS);
-  assert.deepEqual([1, 2, 3, 4, 5].map(bossTicketsFor), [8, 10, 12, 14, 16]);
-  // La Torre (jefe cada 10 pisos) apenas cambia: 206 en el piso 100 (antes 200)
-  assert.equal(bossTicketsFor(100), 206);
-  assert.equal(minibossTicketsFor(2), ROOM_TICKETS * 2);
-  assert.equal(minibossTicketsFor(5), (ROOM_TICKETS + 2) * 2);
+  assert.deepEqual([1, 2, 3, 4, 5].map(bossTicketsFor), [16, 20, 24, 28, 32]);
+  // La Torre (jefe cada 10 pisos): 412 en el piso 100
+  assert.equal(bossTicketsFor(100), 412);
+  assert.equal(minibossTicketsFor(2), (ROOM_TICKETS + 1) * 2);
+  assert.equal(minibossTicketsFor(5), (ROOM_TICKETS + 4) * 2);
 });
 
 test('el jefe siempre es legendario o singular', () => {

@@ -22,7 +22,7 @@ export const MEDALS: readonly Medal[] = [
 ];
 
 /** Tickets por conseguir una medalla nueva, y de más al reunirlas todas. */
-export const MEDAL_TICKETS = 5;
+export const MEDAL_TICKETS = 10;
 export const ALL_MEDALS_BONUS = 30;
 
 export function medalById(id: string): Medal | undefined {

@@ -90,12 +90,13 @@ y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el prin
 ## Progreso fuera de la partida
 
 - **Gacha:** los **tickets** que ganas jugando se gastan en tiradas para desbloquear nuevos Pokémon (común, raro,
-  épico, ultraente y legendario, con shinies). Hay un **banner por región** (Kanto a Paldea), otro de **formas
-  regionales** (Alola, Galar, Hisui y Paldea) y «Todas»; cada uno con su garantía (Épico cada 10, Legendario a las 80)
-  y su progreso X/Y. Cambia de banner con las pestañas, deslizando la ficha, Q/E o LB/RB.
+  épico, ultraente y legendario, con shinies). **Eliges de qué región tirar**: un botón por región (Kanto a Paldea), otro
+  de **formas regionales** (Alola, Galar, Hisui y Paldea) y «Todas»; cada una con su garantía (Épico cada 10, Legendario
+  a las 80) y su progreso X/Y. También se cambia deslizando la ficha, con Q/E o con LB/RB. Tu primer Pokémon trae de
+  regalo 100 tickets: una tirada de 10.
 - **Mejoras:** los **caramelos**, que también se ganan jugando, suben las estadísticas de cada Pokémon (daño, PS,
   velocidad, cadencia, alcance, crítico y defensa). Caen de los enemigos (siempre del minijefe y del jefe) y se ganan
-  con cada ticket (3 por ticket), también en las misiones y en la Defensa de torres.
+  con cada ticket (2 por ticket), también en las misiones y en la Defensa de torres.
 - **Premios extra:** primera victoria del día (el primer jefe o nivel de la Defensa de torres; más con días seguidos) y
   premio por rendimiento al acabar la partida según lo lejos que llegues.
 - **Pokédex**, misiones y logros, historial de partidas y tutorial.

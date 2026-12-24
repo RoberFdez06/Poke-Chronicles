@@ -36,7 +36,7 @@ export const GIANT_HP_MUL = 3.5;
 export const GIANT_RAGE_AT = 0.25;
 export const GIANT_SIZE = 230;
 /** Tickets extra por superar el reto final. */
-export const FINALE_BONUS = 90;
+export const FINALE_BONUS = 150;
 
 /**
  * Elige el reto: trío o gigante al 50 %. `ok` dice qué Pokémon se pueden usar (sin conexión, solo los guardados);

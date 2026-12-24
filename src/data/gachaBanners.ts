@@ -29,6 +29,19 @@ export const BANNERS: readonly Banner[] = [
   { id: FORMS_BANNER, name: 'Formas regionales', kind: 'forms' },
 ];
 
+/** Filas del selector de región de la pantalla (seis botones arriba y cinco abajo). */
+export const BANNER_ROWS: readonly (readonly Banner[])[] = [BANNERS.slice(0, 6), BANNERS.slice(6)];
+/** Nombre corto para su botón. */
+export const bannerShort = (b: Banner): string => (b.kind === 'forms' ? 'Formas' : b.name);
+/** Botón al que se llega desde `id` con arriba o abajo (el más cercano de la otra fila), o null si se sale del selector. */
+export function bannerVertical(id: string, dir: -1 | 1): string | null {
+  const r = BANNER_ROWS.findIndex((row) => row.some((b) => b.id === id));
+  const to = BANNER_ROWS[r + dir];
+  if (r < 0 || !to) return null;
+  const c = BANNER_ROWS[r].findIndex((b) => b.id === id);
+  return to[Math.min(to.length - 1, Math.round(((c + 0.5) / BANNER_ROWS[r].length) * to.length - 0.5))].id;
+}
+
 export const bannerById = (id: string): Banner | undefined => BANNERS.find((b) => b.id === id);
 export const bannerIndex = (id: string): number => Math.max(0, BANNERS.findIndex((b) => b.id === id));
 

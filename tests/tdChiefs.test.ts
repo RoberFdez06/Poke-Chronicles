@@ -117,11 +117,11 @@ test('vencer a un jefe de oleada da dinero extra y tickets al acabar', () => {
   const m = g.money;
   (g as unknown as { damage: (e: TdEnemy, n: number, t: null, o: object) => void }).damage.call(g, c, 1e9, null, { type: 'fire', mul: 1, crit: false, special: false, splash: 0 });
   assert.ok(g.money - m >= 60 && g.chiefsBeaten === 1 && g.outcome().chiefs === 1);
-  assert.equal(chiefTicketsFor(2), 6);
-  assert.equal(chiefTicketsFor(99), 15);
+  assert.equal(chiefTicketsFor(2), 12);
+  assert.equal(chiefTicketsFor(99), 30);
   const a = rewardsFor({ mapId: MAP.id, level: 2, waves: 6, won: true, stars: 3, chiefs: 1 }, { stars: [3, 0], endless: 0 });
   const b = rewardsFor({ mapId: MAP.id, level: 2, waves: 6, won: true, stars: 3 }, { stars: [3, 0], endless: 0 });
-  assert.equal(a.tickets - b.tickets, 3);
+  assert.equal(a.tickets - b.tickets, 6);
   assert.equal(a.candies, b.candies, 'sin mezclar: solo tickets');
 });
 

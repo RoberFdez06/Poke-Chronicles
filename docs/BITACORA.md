@@ -2946,3 +2946,13 @@ Medido con un robot que juega partidas enteras con la IA del modo automático (s
 - **Personajes** (`underdogMul`, `powerStat`): a los que están por debajo de la media se les sube todo a la vez, sin igualarlos, para que evolucionar siga notándose. Los poderes usan el At. Esp. o, en los físicos, el 90 % del Ataque.
 - **Respiros**: 1,1 s de inmunidad tras un golpe (antes 0,9), 30 % de los PS al bajar de piso, una poción al empezar, más del doble de bayas y aún más si vas mal de vida (`lowHpLuck`).
 - **Fácil** da 3 de cada 4 tickets (antes la mitad). **Difícil** queda parecido al Normal de antes en los jefes.
+
+## Gacha por región a la vista y el doble de tickets (rama `gacha-tickets`, 23/12)
+
+- **Región**: el Gacha ya dejaba tirar por región desde el 06/11, pero con once iconos de 16 px sin rótulo que se llamaban «banners»; nadie los reconocía. Ahora hay un cuadro «¿De qué región quieres tirar?» con un botón por región, con nombre y emblema (`BANNER_ROWS`, `bannerShort`, `bannerVertical` en `gachaBanners.ts`). La confirmación también dice la región.
+- **Botones**: «Tirar 1 vez · 10 tickets» en vez de «x1 · 10», y apagados con «Te faltan N» si no llega. Las flechas de la ficha apuntaban hacia dentro.
+- **Mala conexión**: la tirada esperaba a todas las imágenes sin tope; ahora 8 s como mucho y sale la bola en su lugar.
+- **Tickets**: el doble en todos los modos (salas 6-10, minijefe, jefe 12 + 4 × piso, oleadas, Torre, Defensa de torres, misiones, logros, racha, medallas, primera victoria y premio por rendimiento). Los repetidos devuelven 5 en vez de 3.
+- **Regalo**: el primer Pokémon trae 100 tickets, una tirada de 10 (`claimFirstStarter`).
+- **Caramelos**: de 3 a 2 por ticket para que no se disparen; en total suben alrededor de un 40 %.
+- Cuentas (`balance.ts`): partida completa de ~28 a ~58 tiradas; hasta el piso 1, de ~3 a ~6.
