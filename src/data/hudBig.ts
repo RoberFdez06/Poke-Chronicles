@@ -129,16 +129,16 @@ export function bigBounds(floor: { x0: number; y0: number; x1: number; y1: numbe
 /**
  * Lo que hay que tapar alrededor de una sala (o de dos, al cruzar una puerta), en unidades del mundo: la cámara llega más
  * allá de su casilla, sobre todo en pantallas anchas, y se veían los estantes y los premios de las salas de al lado.
- * Cuatro franjas alrededor de sus casillas y cada casilla que quede vacía en medio (salas en L).
+ * Casilla a casilla: las de alrededor y las que queden vacías en medio (salas en L).
  */
 export function roomCovers(cells: readonly { gx: number; gy: number }[]): HudRect[] {
   if (cells.length === 0) return [];
   const gx = cells.map((c) => c.gx);
   const gy = cells.map((c) => c.gy);
   const [x0, x1, y0, y1] = [Math.min(...gx), Math.max(...gx) + 1, Math.min(...gy), Math.max(...gy) + 1];
-  const at = (x: number, y: number, w: number, h: number): HudRect => ({ x: x * CELL.w, y: y * CELL.h, w: w * CELL.w, h: h * CELL.h });
-  const out = [at(x0 - 1, y0 - 1, 1, y1 - y0 + 2), at(x1, y0 - 1, 1, y1 - y0 + 2), at(x0, y0 - 1, x1 - x0, 1), at(x0, y1, x1 - x0, 1)];
-  for (let x = x0; x < x1; x++) for (let y = y0; y < y1; y++) if (!cells.some((c) => c.gx === x && c.gy === y)) out.push(at(x, y, 1, 1));
+  const out: HudRect[] = [];
+  for (let x = x0 - 1; x <= x1; x++)
+    for (let y = y0 - 1; y <= y1; y++) if (!cells.some((c) => c.gx === x && c.gy === y)) out.push({ x: x * CELL.w, y: y * CELL.h, w: CELL.w, h: CELL.h });
   return out;
 }
 

@@ -2920,6 +2920,8 @@ Pedido por Roberto: «es muy pequeña y pasan muchas cosas, por lo que cuesta co
 - **Pantallas anchas** (21:9): la vista llega más lejos que la sala y se veían los estantes y premios de las de al lado; ahora
   los tapa el mismo paisaje (`roomCovers`). El dibujo de fuera va a 160 px por repetición para que case de una casilla a otra.
 - **Ajustes**: filas en dos columnas, una línea que explica la opción elegida y «Interfaz de partida: Grande / Clásica».
+- **Memoria**: ese paisaje era un tileSprite del tamaño del piso (un lienzo de 5760 × 5760) y el juego pasaba de 1 GB a 4.
+  Ahora es una imagen de 384 × 256 repetida por casillas. Ojo: un tileSprite de Phaser reserva un lienzo de su tamaño.
 - `GAME_VIEW` pasa a ser un valor vivo: lo cambia `setBigView` al cargar cada piso. El móvil usa siempre la clásica.
 - **Comprobado**: tsc, tests (`tests/hudBig.test.ts` nuevo), recorridos en navegador con teclado, ratón y mando, y capturas a
   1366 × 768, 1920 × 1080, 21:9 y 5:4 de salas normales, grandes, jefe, tienda, Oleadas, Torre y Rush. El trabajo por
