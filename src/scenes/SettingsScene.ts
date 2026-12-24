@@ -13,6 +13,7 @@ import { addBackButton } from '../ui/cards';
 import { ARROW, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { accountInfo } from '../net/cloud';
+import { assist, DAMAGE_STEPS, saveAssist, SHAKE_STEPS, SPEED_STEPS, stepOf } from '../data/assist';
 import { adminAllowed } from '../data/admin';
 import { openAdmin } from './AdminScene';
 import { currentRunAdminRows, generalAdminRows } from '../ui/adminPanel';
@@ -26,12 +27,18 @@ export interface SettingsData {
    * progreso, para salir de la partida sin guardarla.
    */
   overlay?: boolean;
+  /** Página de ayudas y accesibilidad (se abre desde su fila). */
+  assist?: boolean;
   onClose?: () => void;
   onReset?: () => void;
 }
 
-type Row = 'music' | 'sfx' | 'fullscreen' | 'hud' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
-const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'hud', 'effects', 'texts', 'guide', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
+type AssistRow = 'aDamage' | 'aSpeed' | 'aAim' | 'aShake';
+type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'hud' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
+const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'hud', 'effects', 'texts', 'guide', 'assist', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
+/** Página de ayudas. En el móvil el apuntado automático ya está en «Modo automático». */
+const ROWS_ASSIST: Row[] = ['aDamage', 'aSpeed', 'aAim', 'aShake', 'back'];
+const ROW_ASSIST = { w: 560, h: 52, gap: 14, top: 170 };
 /** Solo en el móvil: van detrás de las flechas guía. La interfaz grande, en cambio, es solo del ordenador. */
 const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 7).filter((r) => r !== 'hud'), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(7)];
 /** En dos columnas: en una sola ya no cabían con un tamaño cómodo (y en el móvil no se podían tocar bien). */
@@ -39,6 +46,11 @@ const ROW = { w: 430, h: 44, gap: 7, top: 132, cols: 2 };
 const ROW_MOBILE = { w: 430, h: 50, gap: 4, top: 128, cols: 2 };
 /** Qué hace la opción elegida, en una línea debajo de las filas. */
 const HINT: Partial<Record<Row, string>> = {
+  assist: 'Menos daño, juego más lento, apuntado automático y menos sacudidas.',
+  aDamage: 'Cuánto daño te hacen los enemigos. No cambia los premios.',
+  aSpeed: 'Todo va más despacio, tú y los enemigos, para tener más tiempo de reaccionar.',
+  aAim: 'Si no apuntas con nada, tu Pokémon dispara al enemigo más cercano.',
+  aShake: 'Sacudidas de la cámara y destellos de pantalla.',
   hud: 'Grande: la sala llena la pantalla. Clásica: sala pequeña con columnas a los lados.',
   effects: 'Bajos: menos partículas, destellos y sacudidas. Va más suave en ordenadores flojos.',
   texts: 'Cuántos números y rótulos salen durante la pelea.',
@@ -73,6 +85,8 @@ export class SettingsScene extends Phaser.Scene {
   private nav!: NavInput;
   private selected = 0;
   private hint!: Phaser.GameObjects.Text;
+  /** Al volver de las ayudas, la fila elegida sigue siendo la suya. */
+  private fromAssist = false;
   private rows: { bg: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; arrow: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   /** Diálogo de confirmación o panel de controles abierto encima. */
   private dialog?: { layer: Phaser.GameObjects.Container; list?: MenuList };
@@ -97,8 +111,15 @@ export class SettingsScene extends Phaser.Scene {
     this.closing = false;
     this.selected = 0;
     const base = touchOnlyDevice() ? ROWS_MOBILE : ROWS;
-    this.list = adminAllowed() ? [...base.slice(0, -1), 'admin', 'back'] : base;
-    this.geo = base === ROWS_MOBILE ? ROW_MOBILE : ROW;
+    if (this.args.assist) {
+      this.list = touchOnlyDevice() ? ROWS_ASSIST.filter((r) => r !== 'aAim') : ROWS_ASSIST;
+      this.geo = ROW_ASSIST;
+    } else {
+      this.list = adminAllowed() ? [...base.slice(0, -1), 'admin', 'back'] : base;
+      this.geo = base === ROWS_MOBILE ? ROW_MOBILE : ROW;
+      if (this.fromAssist) this.selected = this.list.indexOf('assist');
+      this.fromAssist = false;
+    }
     this.nav = new NavInput(this);
     fitDesign(this);
     if (this.args.overlay) {
@@ -110,7 +131,7 @@ export class SettingsScene extends Phaser.Scene {
     }
 
     this.add
-      .text(480, 70, 'Ajustes', { fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: HEX.gold })
+      .text(480, 70, this.args.assist ? 'Ayudas' : 'Ajustes', { fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: HEX.gold })
       .setOrigin(0.5)
       .setStroke('#2b3a67', 10);
     addBackButton(this, () => this.close());
@@ -131,6 +152,7 @@ export class SettingsScene extends Phaser.Scene {
         if (row === 'music' || row === 'sfx') this.adjust(row, d);
         else if (row === 'roomZoom' || row === 'uiSize') this.stepView(row, d);
         else if (row === 'autoMode') this.stepAuto(d);
+        else if (this.isAssist(row)) this.stepAssist(row, d);
         else this.activate();
       });
       this.rows.push({ bg, text, arrow, x, y });
@@ -158,6 +180,16 @@ export class SettingsScene extends Phaser.Scene {
         return `Efectos   ◀ ${pct(a.sfx)} ▶`;
       case 'fullscreen':
         return `Pantalla completa: ${this.scale.isFullscreen ? 'Sí' : 'No'}`;
+      case 'assist':
+        return 'Ayudas y accesibilidad';
+      case 'aDamage':
+        return `Daño que recibes   ◀ ${pct(assist().damage)} ▶`;
+      case 'aSpeed':
+        return `Velocidad del juego   ◀ ${pct(assist().speed)} ▶`;
+      case 'aAim':
+        return `Apuntado automático   ◀ ${assist().aim ? 'Sí' : 'No'} ▶`;
+      case 'aShake':
+        return `Sacudidas y destellos   ◀ ${assist().shake === 0 ? 'Ninguno' : assist().shake < 1 ? 'Suaves' : 'Normales'} ▶`;
       case 'hud':
         return `Interfaz de partida   ◀ ${HUD_STYLE_LABEL[loadFx().hud]} ▶`;
       case 'effects':
@@ -246,6 +278,22 @@ export class SettingsScene extends Phaser.Scene {
     this.refresh();
   }
 
+  private isAssist(row: Row): row is AssistRow {
+    return row === 'aDamage' || row === 'aSpeed' || row === 'aAim' || row === 'aShake';
+  }
+
+  /** Ayudas: se guardan y se notan en el acto. */
+  private stepAssist(row: AssistRow, d: number) {
+    const a = { ...assist() };
+    if (row === 'aDamage') a.damage = stepOf(DAMAGE_STEPS, a.damage, d);
+    else if (row === 'aSpeed') a.speed = stepOf(SPEED_STEPS, a.speed, d);
+    else if (row === 'aShake') a.shake = stepOf(SHAKE_STEPS, a.shake, d);
+    else a.aim = !a.aim;
+    saveAssist(a);
+    sfx('select');
+    this.refresh();
+  }
+
   private adjust(row: 'music' | 'sfx', d: number) {
     const a = getAudioSettings();
     a[row] = stepVolume(a[row], d);
@@ -260,6 +308,8 @@ export class SettingsScene extends Phaser.Scene {
     if (row === 'music' || row === 'sfx') this.adjust(row, 1);
     else if (row === 'roomZoom' || row === 'uiSize') this.stepView(row, 1);
     else if (row === 'autoMode') this.stepAuto(1);
+    else if (this.isAssist(row)) this.stepAssist(row, 1);
+    else if (row === 'assist') this.scene.restart({ ...this.args, assist: true });
     else if (row === 'hud' || row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
     else if (row === 'fullscreen') {
       // El navegador solo lo permite tras un gesto (Enter, A o clic lo son)
@@ -303,6 +353,10 @@ export class SettingsScene extends Phaser.Scene {
   private close() {
     if (this.closing) return;
     if (this.dialog) return this.closeDialog();
+    if (this.args.assist) {
+      this.fromAssist = true;
+      return void this.scene.restart({ ...this.args, assist: false });
+    }
     this.closing = true;
     if (this.args.overlay) {
       this.args.onClose?.();
@@ -393,6 +447,7 @@ export class SettingsScene extends Phaser.Scene {
     if (s.dx && row === 'texts') this.toggleFx(row, Math.sign(s.dx));
     if (s.dx && (row === 'roomZoom' || row === 'uiSize')) this.stepView(row, Math.sign(s.dx));
     if (s.dx && row === 'autoMode') this.stepAuto(Math.sign(s.dx));
+    if (s.dx && this.isAssist(row)) this.stepAssist(row, Math.sign(s.dx));
     if (s.ok) this.activate();
   }
 }

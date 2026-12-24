@@ -2,7 +2,7 @@
 // Comprueba que salen, que tienen menos vida, que no pasan del máximo y que se van al caer el jefe.
 import { test, expect, type Page } from '@playwright/test';
 import { advance, collectErrors, game, mockPokeApi, press, toGame, until, waitGone, waitScene } from './helpers';
-import { MAX_HELPERS, summonCount } from '../../src/data/bossPatterns';
+import { maxHelpers, summonCount } from '../../src/data/bossPatterns';
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
@@ -38,17 +38,15 @@ test('el jefe invoca ayudantes con aviso y se van con él', async ({ page }) => 
   await advance(page, 0.3);
   const boss = 'const b = g.enemies.getChildren().find((e) => e.active && e.getData("ai")?.boss);';
   await game(page, `${boss} g.bossSummon(b, b.getData("ai"));`);
-  // Antes de salir hay aviso; luego aparecen los de la fase 1
+  // Antes de salir hay aviso; luego aparecen los de la fase 1 del piso 1 (rampa 0)
   expect(await game(page, helpers)).toBe(0);
-  await until(page, `(() => { ${helpers} })() === ${summonCount(1)}`);
+  await until(page, `(() => { ${helpers} })() === ${summonCount(1, 0)}`);
   // Sin pasar del máximo por muchas veces que invoque
   await game(page, `${boss} g.bossSummon(b, b.getData("ai"));`);
-  await until(page, `(() => { ${helpers} })() === ${summonCount(1) * 2}`);
-  await game(page, `${boss} g.bossSummon(b, b.getData("ai"));`);
-  await until(page, `(() => { ${helpers} })() === ${MAX_HELPERS}`);
+  await until(page, `(() => { ${helpers} })() === ${maxHelpers(0)}`);
   await game(page, `${boss} g.bossSummon(b, b.getData("ai"));`);
   await advance(page, 1.2);
-  expect(await game(page, helpers)).toBe(MAX_HELPERS);
+  expect(await game(page, helpers)).toBe(maxHelpers(0));
   await page.screenshot({ path: 'test-results/screens/15-invocacion.png' });
   // Al caer el jefe, se van
   await game(page, `${boss} g.killEnemy(b);`);

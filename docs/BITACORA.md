@@ -3043,3 +3043,12 @@ en móvil; que «Saltar» funciona en las cuatro salas; y que con mando y en tá
 intro y el daño potenciado, el objeto activo se ve cargado y su paso avanza, y «Saltar» vuelve al menú. El cartel cabe en
 móvil. De paso: los textos, a la mitad (como mucho 200 letras por cartel), y las salas del tutorial ya no anuncian unos
 tickets que no se guardan. Queda por probar con un mando de verdad y en un móvil de verdad.
+
+## 24/12/2026 · Ayudas y accesibilidad (rama `accesibilidad`)
+
+- **Ajustes > Ayudas y accesibilidad**, también desde la pausa: daño que recibes (100 a 25 %), velocidad del juego (100 a
+  70 %), apuntado automático en ordenador y sacudidas y destellos (normales, suaves o ninguno). Se notan en el acto.
+- La velocidad frena el reloj de todo el juego (`slowClock` en `data/assist.ts`, instalado en `ui/assistHooks.ts`), así que
+  recargas, avisos y física van a la vez. Los menús no cambian.
+- El **Desafío diario** se juega sin las tres que dan ventaja, para que las marcas valgan lo mismo.
+- **Comprobado**: tests (`tests/assist.test.ts`) y en pantalla, con teclado, desde la pausa.

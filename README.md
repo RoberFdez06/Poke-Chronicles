@@ -117,6 +117,9 @@ y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el prin
 La partida ocupa toda la pantalla, con los datos en las esquinas. Si prefieres la sala pequeña con columnas a los lados,
 está en **Ajustes > Interfaz de partida**.
 
+En **Ajustes > Ayudas y accesibilidad** puedes bajar el daño que recibes, frenar el juego, activar el apuntado automático y
+quitar las sacudidas y los destellos.
+
 Las teclas se pueden cambiar en **Ajustes > Controles y teclas**. En el juego, **Controles** enseña solo los del
 dispositivo que estés usando.
 

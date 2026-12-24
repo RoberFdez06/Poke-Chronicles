@@ -394,6 +394,7 @@ import { DARK_ALPHA, DARK_RADIUS, darkEdge, darkHoleAlpha, oneTypeFor, pickRoomR
 import { canOfferRevive, reviveCost, revivedHp, REVIVE_IMMUNE_MS } from '../data/secondChance';
 import type { SecondChanceChoice } from './SecondChanceScene';
 import { accountInfo } from '../net/cloud';
+import { assist, assistedDamage } from '../data/assist';
 import { CASCADE_LABEL, CASCADE_SHAPES, cascadePlan, cascadeShapesFor, cascadeSpec, comboPlan, comboSpec, chaseSpec, frenzyRest, isFrenzyAttack, lightningPlan, lightningSpec, normalizeShape, pickFrenzy, pickShape, stormPlan, stormSpec, type CascadeShape, type FrenzyAttack } from '../data/bossFrenzy';
 import { bossRamp } from '../data/bossRamp';
 import { frenzyHazards, runCascade, runChase, runCombo, runLightning, type FrenzyHost } from './frenzyRuntime';
@@ -12261,11 +12262,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (a.lengthSq() > 0.04) return a.clone().normalize();
       // Modo automático: sin tocar el joystick de apuntar, dispara solo al enemigo más cercano a tiro
       if (autoFires(this.autoMode()) && !manualOverride(a.lengthSq())) {
-        const t = pickAimTarget({ x: this.player.x, y: this.player.y }, this.autoTargets(), AUTO_FIRE_RANGE);
-        if (t) {
-          const d = new Phaser.Math.Vector2(t.x - this.player.x, t.y - this.player.y);
-          if (d.lengthSq() > 1) return d.normalize();
-        }
+        const d = this.nearestAim();
+        if (d) return d;
       }
     }
 
@@ -12281,7 +12279,21 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (pad && pad.rightStick.length() > 0.3) {
       return new Phaser.Math.Vector2(pad.rightStick.x, pad.rightStick.y).normalize();
     }
+    // Ayuda «Apuntado automático»: sin apuntar con nada, al enemigo más cercano a tiro
+    if (!this.touch && assist().aim && !this.daily) return this.nearestAim();
     return null;
+  }
+
+  /** Dirección hacia el enemigo más cercano a tiro, o null. */
+  private nearestAim(): Phaser.Math.Vector2 | null {
+    const t = pickAimTarget({ x: this.player.x, y: this.player.y }, this.autoTargets(), AUTO_FIRE_RANGE);
+    const d = t && new Phaser.Math.Vector2(t.x - this.player.x, t.y - this.player.y);
+    return d && d.lengthSq() > 1 ? d.normalize() : null;
+  }
+
+  /** Ayuda «Velocidad del juego» (ui/assistHooks.ts). El Desafío diario va siempre a la normal. */
+  assistSpeed(): number {
+    return this.daily ? 1 : assist().speed;
   }
 
   /**
@@ -14364,8 +14376,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const rawTaken = Math.max(1, Math.round(((enemy.getData('dmg') as number | undefined) ?? 10) * weak * this.stats.damageTaken * weatherPowerMul(this.weather, foeType) * phasePowerMul(this.phase ?? 'day', foeType) * damageMul(foeType, this.playerTypes)));
     this.effectivenessPopup(effectOf(foeType, this.playerTypes), this.player.x, this.player.y - 70);
     // T75: el escudo del Dinamax/Gigamax para el golpe antes que los PS
-    const taken = absorbWithShield(this.powerForm, rawTaken);
-    if (taken < rawTaken) this.popup(this.player.x, this.player.y - 50, '¡Escudo Dinamax!', 0xe8384f);
+    const taken = absorbWithShield(this.powerForm, assistedDamage(rawTaken, assist(), !!this.daily));
+    if (taken < assistedDamage(rawTaken, assist(), !!this.daily)) this.popup(this.player.x, this.player.y - 50, '¡Escudo Dinamax!', 0xe8384f);
     if (taken <= 0) return;
     // Represalia: al recibir daño, onda que golpea a todos los de cerca
     const ret = this.synFx.retaliate;

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { installAssist } from './ui/assistHooks';
 import { installScreenFit } from './ui/screenFit';
 import { installTouchSanity } from './ui/touchSanity';
 import { initialWideWidth, installWideScreen } from './ui/wideScreen';
@@ -125,6 +126,7 @@ function startGame() {
     // PauseScene va la última para dibujarse encima de la partida
     scene: [TitleScene, MenuScene, SlotsScene, StarterScene, GameScene, GachaScene, FirstStarterScene, ModeScene, SettingsScene, PokedexScene, UpgradeScene, MissionsScene, GardenScene, RunDexScene, SummaryScene, HistoryScene, KeysScene, BossIntroScene, GymPuzzleScene, FloorIntroScene, FinalPromptScene, RouteScene, SlotSwapScene, FusionScene, ItemChoiceScene, ConfirmScene, ControlsScene, SecondChanceScene, SeedCodeScene, PauseScene, AccountScene, PadLegendScene, TowerDefenseMenuScene, TowerDefenseScene, AdminScene, SynergyBookScene, LegalScene],
   });
+  installAssist(game);
   lockEscapeInFullscreen(game);
   // Teclas que no se quedan pilladas (foco, pestaña, pausa, cambio de escena) y ratón fiable en los menús
   installKeyGuard(game);
