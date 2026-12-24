@@ -18,6 +18,8 @@ export class ComboHud {
   private g: Phaser.GameObjects.Graphics;
   private shown = 0;
   private drawnKey = '';
+  /** Alturas del nombre, la barra y la bonificación debajo del número (con letra grande, más separadas). */
+  private dy: { label: number; bar: number; bonus: number };
 
   constructor(
     private scene: Phaser.Scene,
@@ -26,12 +28,15 @@ export class ComboHud {
     font: string,
     /** Mete un objeto en la capa de la interfaz (así sale en pantalla y no en el mundo). */
     private adopt: <T extends Phaser.GameObjects.GameObject>(o: T) => T = (o) => o,
+    /** Letra grande (interfaz grande de la partida). */
+    big = false,
   ) {
+    this.dy = big ? { label: 44, bar: 66, bonus: 92 } : { label: 30, bar: 46, bonus: 70 };
     const style = { fontFamily: font, fontStyle: 'bold' as const, color: '#ffffff' };
     this.g = adopt(scene.add.graphics().setDepth(11));
-    this.num = adopt(scene.add.text(x, y, '', { ...style, fontSize: '44px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 7));
-    this.label = adopt(scene.add.text(x, y + 30, '', { ...style, fontSize: '18px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 5));
-    this.bonus = adopt(scene.add.text(x, y + 70, '', { ...style, fontSize: '12px', color: '#e8ecf6' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 4));
+    this.num = adopt(scene.add.text(x, y, '', { ...style, fontSize: big ? '56px' : '44px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 7));
+    this.label = adopt(scene.add.text(x, y + this.dy.label, '', { ...style, fontSize: big ? '25px' : '18px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 5));
+    this.bonus = adopt(scene.add.text(x, y + this.dy.bonus, '', { ...style, fontSize: big ? '19px' : '12px', color: '#e8ecf6' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 4));
     this.setVisible(false);
   }
 
@@ -73,7 +78,7 @@ export class ComboHud {
     this.drawnKey = key;
     const g = this.g.clear();
     const bx = this.x;
-    const by = this.y + 46;
+    const by = this.y + this.dy.bar;
     const sw = BAR_W / SEG;
     g.fillStyle(INK, 0.9).fillRect(bx - 3, by - 3, BAR_W + 6, 12);
     // Casi agotado: parpadea en blanco para avisar
@@ -96,7 +101,7 @@ export class ComboHud {
   /** Subida de nivel: destello del contador, chispas pixel y el nombre que crece (en la esquina, no en el centro). */
   levelUp(l: ComboLevel) {
     const sc = this.scene;
-    const t = this.adopt(sc.add.text(this.x, this.y + 30, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
+    const t = this.adopt(sc.add.text(this.x, this.y + this.dy.label, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
       .setOrigin(0, 0.5).setDepth(12).setStroke('#1d2848', 6));
     sc.tweens.add({ targets: t, x: this.x + 40, alpha: 0, scale: 1.4, duration: 900, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
     if (lowFx()) return;

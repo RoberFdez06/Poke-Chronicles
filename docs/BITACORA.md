@@ -2906,3 +2906,22 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   por tiempos de espera. Ahora van a cada opción por su nombre (`pick`), adelantan el juego sin dibujar (`advance`,
   `until`) y comparten el recorrido hasta la partida (`toGame`). Pasan todas también sin tarjeta gráfica.
 - **Comprobado**: tsc, tests y los recorridos completos con teclado, ratón, mando y táctil.
+
+## 24/12/2026 · Interfaz grande de la partida (rama `interfaz-grande`)
+
+Pedido por Roberto: «es muy pequeña y pasan muchas cosas, por lo que cuesta concentrarse».
+
+- **La sala llena la pantalla.** Antes ocupaba 1200 × 720 de 1920 × 1080; ahora, 1520 × 912 (un 60 % más de superficie), y los
+  Pokémon se ven un 27 % más grandes. El HUD pasa de dos columnas a las cuatro esquinas, encima de las paredes.
+- **Menos ruido durante la pelea**: avisos de uno en uno (los que no corren prisa esperan a que acabe), objetos pasivos y
+  suelo atenuados, sin motas de ambiente nuevas, cerco rojo en todos los disparos enemigos y la vida debajo del personaje.
+- **Consejos del tutorial** más cortos (80 letras como mucho) y su cartel de práctica, en la franja de arriba.
+- **Con M** la primera vez se elige la forma de poder y la siguiente se usa: en esta interfaz no está la barra de formas.
+- **Pantallas anchas** (21:9): la vista llega más lejos que la sala y se veían los estantes y premios de las de al lado; ahora
+  los tapa el mismo paisaje (`roomCovers`). El dibujo de fuera va a 160 px por repetición para que case de una casilla a otra.
+- **Ajustes**: filas en dos columnas, una línea que explica la opción elegida y «Interfaz de partida: Grande / Clásica».
+- `GAME_VIEW` pasa a ser un valor vivo: lo cambia `setBigView` al cargar cada piso. El móvil usa siempre la clásica.
+- **Comprobado**: tsc, tests (`tests/hudBig.test.ts` nuevo), recorridos en navegador con teclado, ratón y mando, y capturas a
+  1366 × 768, 1920 × 1080, 21:9 y 5:4 de salas normales, grandes, jefe, tienda, Oleadas, Torre y Rush. El trabajo por
+  fotograma es parecido al de la clásica.
+

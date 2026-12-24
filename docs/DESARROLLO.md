@@ -40,9 +40,21 @@ pantalla o acción nueva debe cumplirlo.
 El juego se dibuja a **1920×1080** (16:9) y se adapta a cualquier ventana (en pantallas 16:9 la llena; en otras deja
 bandas). Los tamaños están en `src/ui/layout.ts`. Las pantallas de menú se componen en un espacio de diseño de
 960×640 que la cámara escala ×1,6875 sin suavizar (los textos se generan a doble resolución, así que se ven nítidos) y
-los fondos llenan también los lados. En la partida la sala se ve **entera en el centro** (×1,5, con sus cuatro
-puertas) y el HUD va en las franjas de alrededor: a la izquierda la pausa, tu Pokémon con sus PS, monedas, llaves y
-bombas, los objetos y el objeto activo; a la derecha el minimapa y los cuatro poderes; arriba la barra del jefe.
+los fondos llenan también los lados.
+
+La partida tiene dos interfaces (**Ajustes > Interfaz de partida**):
+
+- **Grande** (por defecto en ordenador): la cámara ocupa toda la pantalla y la sala se acerca hasta que sus paredes llegan
+  casi al borde (×1,9; ×1,7 en las salas grandes y ×1,5 en las arenas de jefe, donde sigue al jugador). El HUD va encima de
+  las paredes, en las cuatro esquinas y con letra de 20 px o más, así que no tapa el suelo ni las puertas. Arriba a la
+  izquierda, la vida, la adrenalina y los contadores; arriba a la derecha, los avisos y el minimapa; abajo a la izquierda, los
+  objetos y las acciones; abajo a la derecha, los cuatro poderes. Para ayudar a concentrarse: los avisos salen de uno en
+  uno y, con enemigos delante, solo los que corren prisa; el suelo se apaga un poco durante la pelea; los disparos
+  enemigos llevan un cerco rojo; tu vida sale también debajo de tu Pokémon, y si pasas por debajo de una esquina del HUD
+  se vuelve transparente. La colocación es lógica pura (`src/data/hudBig.ts`) y sus tests comprueban que nada se pisa ni
+  tapa el suelo o una puerta.
+- **Clásica** (y siempre en el móvil, con sus controles táctiles): la sala se ve entera en el centro (×1,5) y el HUD va en
+  las franjas de alrededor.
 
 ## Sprites
 
@@ -484,7 +496,7 @@ src/
     roomLayouts.ts        plantillas de sala con obstáculos, conectividad y campo de flujo
     progression.ts        pisos: tamaño, dificultad, tickets y jefes legendarios
   ui/
-    toast.ts              avisos en tarjetas apiladas en la franja del HUD
+    toast.ts              avisos en tarjetas apiladas en la franja del HUD (interfaz clásica)
     errorScreen.ts        pantalla "Algo ha fallado" (HTML encima del juego) y vuelta al menú
     keys.ts               de nombre de tecla a código de Phaser y al revés
     layout.ts             tamaños de pantalla (1920×1080), espacio de diseño de los menús y franjas del HUD
@@ -506,6 +518,7 @@ src/
     FirstStarterScene.ts  primera partida: elegir región e inicial
     ModeScene.ts          elegir modo de juego
     GameScene.ts          la partida: salas, jugador, enemigos, poderes, tienda, evolución y HUD
+    bigHud.ts             interfaz grande de la partida: vida, poderes, objetos, acciones y avisos (colocación en data/hudBig.ts)
     minimap.ts            minimapa
     GachaScene.ts         gacha
     PokedexScene.ts       Pokédex con todos los Pokémon y filtros

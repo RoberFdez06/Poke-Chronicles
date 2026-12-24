@@ -4,7 +4,7 @@
 // victoria con la recompensa. Con pocos efectos, versiones cortas y sin cámara.
 import Phaser from 'phaser';
 import { FONT } from '../theme';
-import { GAME_VIEW } from '../layout';
+import { cineView } from '../layout';
 import { animate, lightOf, pixBlast, pixDebris, pixFlash, pixRing, pixSpokes } from './pixelFx';
 import { starBurst } from './combatFx';
 
@@ -130,7 +130,7 @@ export function finalBossDeath(sc: Phaser.Scene, s: Phaser.GameObjects.Sprite, o
  * ganados, con lluvia de monedas y rayos girando detrás. Llama a `onDone` tras `ms`.
  */
 export function finaleVictoryBanner(sc: Phaser.Scene, hud: <T extends Phaser.GameObjects.GameObject>(o: T) => T, o: { name: string; bonus: number; low: boolean; ms?: number; onDone: () => void }) {
-  const V = GAME_VIEW;
+  const V = cineView();
   const cx = V.x + V.w / 2;
   const cy = V.y + V.h / 2 - 40;
   const gold = 0xffd34d;

@@ -134,7 +134,8 @@ export class PromptPanel {
   private y: number;
   private maxW: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, maxW: number, adopt: (o: Phaser.GameObjects.GameObject) => void, private size = 18) {
+  /** `centered`: (x, y) es el centro del panel en vez de su borde izquierdo. */
+  constructor(scene: Phaser.Scene, x: number, y: number, maxW: number, adopt: (o: Phaser.GameObjects.GameObject) => void, private size = 18, private centered = false) {
     this.x = x;
     this.y = y;
     this.maxW = maxW;
@@ -161,9 +162,11 @@ export class PromptPanel {
     const w = Math.min(this.maxW, this.text.displayW + 28);
     const h = Math.max(40, this.size + 22);
     const g = this.box;
-    g.fillStyle(0x101828, 0.92).fillRect(this.x + 2, this.y - h / 2, w - 4, h).fillRect(this.x, this.y - h / 2 + 2, w, h - 4);
-    g.fillStyle(0x3a4560, 1).fillRect(this.x + 2, this.y - h / 2 + 2, w - 4, 2);
-    g.fillStyle(0xffd34d, 1).fillRect(this.x + 2, this.y - h / 2 + 4, 4, h - 8);
+    const x = this.centered ? Math.round(this.x - w / 2) : this.x;
+    if (this.centered) this.text.setX(x + 14);
+    g.fillStyle(0x101828, 0.92).fillRect(x + 2, this.y - h / 2, w - 4, h).fillRect(x, this.y - h / 2 + 2, w, h - 4);
+    g.fillStyle(0x3a4560, 1).fillRect(x + 2, this.y - h / 2 + 2, w - 4, 2);
+    g.fillStyle(0xffd34d, 1).fillRect(x + 2, this.y - h / 2 + 4, 4, h - 8);
     return this;
   }
 

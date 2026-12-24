@@ -118,3 +118,23 @@ export const tipText = (id: TipId, touch: boolean): string => (touch ? (TOUCH_TI
 /** Botones del cartel del consejo: con sus teclas y gatillos, o sin ellos en táctil (se tocan). */
 export const tipButtons = (touch: boolean): { ok: string; off: string } =>
   touch ? { ok: 'Vale', off: 'No más consejos' } : { ok: 'Vale (T · RT)', off: 'No más consejos (N · LT)' };
+
+/**
+ * Consejos de la interfaz grande (data/hudBig.ts): salen arriba a la derecha con letra grande, así que van más cortos
+ * (como mucho 80 letras, que son dos líneas) y con el sitio de cada cosa en ella.
+ */
+export const BIG_TIPS: Readonly<Partial<Record<TipId, string>>> = {
+  move: 'W A S D, stick izquierdo o mantén el clic derecho.',
+  shoot: 'Flechas, stick derecho o clic izquierdo. Limpia la sala para abrir las puertas.',
+  pause: 'Esc, P o Start. La partida se guarda sola.',
+  powers: 'Están abajo a la derecha: teclas 1-4, botones A B X Y o un clic.',
+  items: 'Duran toda la partida y se suman. Algunos se combinan en sinergias.',
+  active: 'Se carga limpiando salas. Úsalo con Espacio, LB o un clic.',
+  center: 'Cura media vida una vez por piso: pulsa Enter o A en el mostrador.',
+  shop: 'Acércate a un artículo y pulsa Enter o A para comprarlo.',
+  chest: 'Los cofres piden llave. Las bombas (E o RB) abren paredes y rompen rocas.',
+  forms: 'Con el medidor lleno, M o la cruceta arriba. X cambia de forma.',
+  defend: 'Parry: F o RT con la marca ! en blanco. Esquiva: Mayús o la cruceta abajo.',
+};
+export const bigTipText = (id: TipId, touch: boolean): string => (touch ? tipText(id, true) : BIG_TIPS[id] ?? TIPS[id].text).replace(/\n/g, ' ');
+export const BIG_TIP_BUTTONS = { ok: 'Vale (T · RT)', off: 'No más (N · LT)' };

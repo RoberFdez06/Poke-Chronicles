@@ -76,6 +76,8 @@ const OUTSIDE: Record<string, Outside> = {
 
 /** Lado de la textura del paisaje de fuera (se repite cada 192 px en pantalla). */
 const OUT_TEX = 64;
+/** Escala del paisaje de fuera: 160 px por repetición, que caben justos en una casilla (960 × 640) y casan de una a otra. */
+export const OUTSIDE_SCALE = 2.5;
 
 /** Paisaje de fuera (64x64, se repite): copas, pinos nevados, rocas, lava, olas, tejados o cielo. */
 function drawOutside(g: G, b: BiomeLook, kind: Outside) {
@@ -874,7 +876,7 @@ export function decorateRoom(
   bakeRoomDecor(scene, b);
   const r = rng(seed * 7919 + 13);
   // Paisaje de fuera, detrás de todo
-  scene.add.tileSprite(cell.x, cell.y, cell.w, cell.h, `outside-${b.id}`).setOrigin(0).setTileScale(scale).setDepth(-1);
+  scene.add.tileSprite(cell.x, cell.y, cell.w, cell.h, `outside-${b.id}`).setOrigin(0).setTileScale(OUTSIDE_SCALE).setDepth(-1);
 
   const w = room.x1 - room.x0;
   const h = room.y1 - room.y0;
@@ -1182,7 +1184,8 @@ function addRoomAmbient(
     }
     // --- Dentro: el tiempo del bioma ---
     for (let i = motes.length - 1; i >= 0; i--) if (++motes[i].t > motes[i].life) motes.splice(i, 1);
-    if (motes.length < wx.max && Math.random() < 0.5) motes.push(spawnMote());
+    // En plena pelea no sale nada nuevo (GameScene.calmTick): que no se confunda con los disparos
+    if (motes.length < wx.max && !scene.data.get('enPelea') && Math.random() < 0.5) motes.push(spawnMote());
     for (const m of motes) {
       const t = m.t;
       const a = Math.min(1, Math.sin((t / m.life) * Math.PI) * 1.6);

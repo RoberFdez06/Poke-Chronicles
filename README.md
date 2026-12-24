@@ -112,6 +112,9 @@ Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords.
 | Esquiva | Mayús | Doble clic derecho o clic en su cuadro | Cruceta abajo |
 | Pausa | Esc o P | Botón ❚❚ | Start |
 
+La partida ocupa toda la pantalla, con los datos en las esquinas. Si prefieres la sala pequeña con columnas a los lados,
+está en **Ajustes > Interfaz de partida**.
+
 Las teclas se pueden cambiar en **Ajustes > Controles y teclas**. En el juego, **Controles** enseña solo los del
 dispositivo que estés usando.
 

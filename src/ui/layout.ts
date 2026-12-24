@@ -63,21 +63,37 @@ export function fitDesign(scene: Phaser.Scene) {
 }
 
 /**
- * Partida: la sala (una celda de 960×640 del mundo) se ve entera en el centro, escalada ×1,5, y alrededor quedan
- * franjas para el HUD: 240 px a cada lado y 60 px arriba y abajo (N8: el HUD ya no tapa la sala ni sus puertas).
+ * Partida, interfaz clásica (y móvil): la sala (una celda de 960×640 del mundo) se ve entera en el centro, escalada ×1,5,
+ * y alrededor quedan franjas para el HUD: 240 px a cada lado y 60 px arriba y abajo (N8: el HUD ya no tapa la sala ni
+ * sus puertas).
  */
 export const GAME_ZOOM = 1.5;
-export const GAME_VIEW = {
+const CLASSIC_VIEW = {
   x: (W - DW * GAME_ZOOM) / 2,
   y: (H - DH * GAME_ZOOM) / 2,
   w: DW * GAME_ZOOM,
   h: DH * GAME_ZOOM,
 };
-/** Franjas del HUD de la partida (coordenadas reales). */
+/**
+ * Zona de juego en pantalla (coordenadas del diseño). Con la interfaz grande (data/hudBig.ts) es la pantalla entera y el
+ * HUD va encima de las paredes. Es un enlace vivo: la pone GameScene al empezar cada piso.
+ */
+export let GAME_VIEW = CLASSIC_VIEW;
+export let BIG_VIEW = false;
+export function setBigView(on: boolean) {
+  BIG_VIEW = on;
+  GAME_VIEW = on ? { x: 0, y: 0, w: W, h: H } : CLASSIC_VIEW;
+}
+/** Lo que ocupan las bandas de cine y los carteles a todo lo ancho (coordenadas del HUD): la vista de la sala entera. */
+export const cineView = (): { x: number; y: number; w: number; h: number } => (BIG_VIEW ? { x: -OFF, y: 0, w: LW, h: H } : GAME_VIEW);
+/** Visor de la cámara de la sala en el lienzo real (con la interfaz grande, también los lados de más en pantalla ancha). */
+export const gameViewport = (): { x: number; y: number; w: number; h: number } =>
+  BIG_VIEW ? { x: 0, y: 0, w: LW, h: H } : { x: GAME_VIEW.x + OFF, y: GAME_VIEW.y, w: GAME_VIEW.w, h: GAME_VIEW.h };
+/** Franjas del HUD clásico (coordenadas reales). */
 export const HUD = {
-  left: { x: 0, w: GAME_VIEW.x },
-  right: { x: GAME_VIEW.x + GAME_VIEW.w, w: W - GAME_VIEW.x - GAME_VIEW.w },
-  top: { y: 0, h: GAME_VIEW.y },
-  bottom: { y: GAME_VIEW.y + GAME_VIEW.h, h: H - GAME_VIEW.y - GAME_VIEW.h },
+  left: { x: 0, w: CLASSIC_VIEW.x },
+  right: { x: CLASSIC_VIEW.x + CLASSIC_VIEW.w, w: W - CLASSIC_VIEW.x - CLASSIC_VIEW.w },
+  top: { y: 0, h: CLASSIC_VIEW.y },
+  bottom: { y: CLASSIC_VIEW.y + CLASSIC_VIEW.h, h: H - CLASSIC_VIEW.y - CLASSIC_VIEW.h },
   pad: 16,
 };

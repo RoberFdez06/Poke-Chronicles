@@ -2,7 +2,7 @@
 // disparar → pausa → salir y guardar → continuar, y "← Volver" en cada pantalla. Sin tocar el teclado.
 // Falla si hay errores en consola.
 import { test, expect, type Page } from '@playwright/test';
-import { activeScenes, clickText, collectErrors, mockPokeApi, runSaved, toMenu, until, waitGone, waitScene, waitSceneProp } from './helpers';
+import { activeScenes, clickPause, clickText, collectErrors, mockPokeApi, runSaved, toMenu, until, waitGone, waitScene, waitSceneProp } from './helpers';
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -71,12 +71,12 @@ test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', a
   expect(await runSaved(page, 0)).not.toBeNull();
 
   // Pausa con el botón ❚❚ del HUD → "Salir y guardar"
-  await clickText(page, 'Game', '❚❚', 'hud');
+  await clickPause(page);
   await waitScene(page, 'Pause');
   await clickText(page, 'Pause', 'Reanudar');
   await waitGone(page, 'Pause');
   await page.waitForTimeout(300);
-  await clickText(page, 'Game', '❚❚', 'hud');
+  await clickPause(page);
   await waitScene(page, 'Pause');
   await clickText(page, 'Pause', 'Salir y guardar');
   await waitScene(page, 'Menu');

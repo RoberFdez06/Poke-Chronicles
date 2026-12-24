@@ -8,6 +8,8 @@ import { FONT } from '../theme';
 const SPARK = 'cfx-spark';
 const DUST = 'cfx-dust';
 const STAR = 'cfx-star';
+/** Cerco de los disparos enemigos: 26 px, 1 más por cada lado que el disparo (24), para ponerlo con su misma escala. */
+export const FOE_RING = 'cfx-foe-ring';
 
 /** Crea (una vez) las texturas pixel de las partículas. Llamar en create(). */
 export function bakeCombatFx(scene: Phaser.Scene) {
@@ -28,6 +30,14 @@ export function bakeCombatFx(scene: Phaser.Scene) {
     g.fillStyle(0x9a9080, 1).fillRect(2, 0, 6, 10).fillRect(0, 2, 10, 6);
     g.fillStyle(0xe8e0d0, 1).fillRect(2, 2, 6, 6);
     g.fillStyle(0xffffff, 1).fillRect(3, 2, 2, 2);
+  });
+  // Aro pixel rojo con el borde de fuera oscuro: se ve sobre cualquier suelo
+  make(FOE_RING, 26, 26, (g) => {
+    for (let y = 0; y < 26; y++) for (let x = 0; x < 26; x++) {
+      const d = Math.hypot(x - 12.5, y - 12.5);
+      if (d < 10.6 || d >= 13) continue;
+      g.fillStyle(d < 11.9 ? 0xff3b3b : 0x2a0410, 1).fillRect(x, y, 1, 1);
+    }
   });
   // Estrella de 9x9
   make(STAR, 9, 9, (g) => {

@@ -1,5 +1,6 @@
 // Ayudas de las pruebas en navegador: PokeAPI falsa, saber qué pantalla está activa y recoger errores de consola.
 import { expect, type Page } from '@playwright/test';
+import { BIG_HUD } from '../../src/data/hudBig';
 
 /** PNG de 1 × 1 transparente: vale para todos los sprites. */
 const PNG = Buffer.from(
@@ -312,6 +313,16 @@ export async function clickText(page: Page, key: string, label: string, cam = ''
   const box = await page.locator('canvas').boundingBox();
   if (!box) throw new Error('sin canvas');
   await page.mouse.click(box.x + pos.x * box.width, box.y + pos.y * box.height);
+  await page.waitForTimeout(200);
+}
+
+/** Clic en el botón de pausa de la partida, con la interfaz grande (la de por defecto). */
+export async function clickPause(page: Page) {
+  const w = await page.evaluate(() => (window as unknown as { __POKEISAAC__: Phaser.Game }).__POKEISAAC__.scale.width);
+  const box = (await page.locator('canvas').boundingBox())!;
+  const b = BIG_HUD.pause;
+  // El HUD se diseña en 1920 de ancho y va centrado si el lienzo es más ancho
+  await page.mouse.click(box.x + ((b.x + b.w / 2 + (w - 1920) / 2) * box.width) / w, box.y + ((b.y + b.h / 2) * box.height) / 1080);
   await page.waitForTimeout(200);
 }
 

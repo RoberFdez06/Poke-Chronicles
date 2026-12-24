@@ -21,10 +21,11 @@ test('el jefe invoca ayudantes con aviso y se van con él', async ({ page }) => 
   await toGame(page);
   await advance(page, 1.5);
 
-  // T37: los avisos van en tarjetas en la franja derecha (como mucho 4 a la vez)
+  // Los avisos salen de uno en uno arriba a la derecha y esperan 4 como mucho; los de peligro, antes
   await game(page, `for (let k = 1; k <= 5; k++) g.notify('Aviso ' + k + '\\nSegunda línea del aviso ' + k, { kind: k % 2 ? 'reward' : 'danger' });`);
   await advance(page, 0.5);
-  expect(await game(page, 'return g.toasts.cards.filter((c) => !c.leaving).length;')).toBe(4);
+  expect(await game(page, 'return !!g.bigHud.notice && g.bigHud.notice.urgent;')).toBe(true);
+  expect(await game(page, 'return g.bigHud.queue.length;')).toBeLessThanOrEqual(4);
   await page.screenshot({ path: 'test-results/screens/14b-avisos.png' });
 
   const helpers = 'return g.enemies.getChildren().filter((e) => e.active && e.getData("helper")).length;';

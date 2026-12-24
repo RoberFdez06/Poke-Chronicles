@@ -5,7 +5,7 @@ import { addHelpBar } from '../ui/helpBar';
 import { fitDesign, COVER_H, COVER_W, DCX, DCY } from '../ui/layout';
 import { openControls } from './ControlsScene';
 import { loadFx, resetProgress, saveFx } from '../data/save';
-import { TEXTS_LABEL, nextTexts } from '../data/fxSettings';
+import { HUD_STYLE_LABEL, TEXTS_LABEL, nextTexts } from '../data/fxSettings';
 import { stepVolume } from '../data/sounds';
 import { getAudioSettings, setAudioSettings, sfx } from '../ui/audio';
 import { addPanel, MenuList, NavInput } from '../ui/nav';
@@ -30,17 +30,25 @@ export interface SettingsData {
   onReset?: () => void;
 }
 
-type Row = 'music' | 'sfx' | 'fullscreen' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
-const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'effects', 'fps', 'texts', 'guide', 'controls', 'account', 'credits', 'reset', 'back'];
-const ROW = { w: 520, h: 38, gap: 3, top: 124 };
-/** Con «Panel admin» (solo dev o cuenta admin) hay una fila más: van más juntas. */
-const ROW_ADMIN = { ...ROW, h: 33, gap: 3 };
-const ROWS_GEO = ROW;
-/**
- * Móvil: tres filas más (zoom de la sala, tamaño de la interfaz y modo automático). En una columna medían 18 px
- * reales de alto (imposibles de tocar bien): van en dos columnas, con filas el doble de altas.
- */
+type Row = 'music' | 'sfx' | 'fullscreen' | 'hud' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
+const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'hud', 'effects', 'texts', 'guide', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
+/** Solo en el móvil: van detrás de las flechas guía. La interfaz grande, en cambio, es solo del ordenador. */
+const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 7).filter((r) => r !== 'hud'), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(7)];
+/** En dos columnas: en una sola ya no cabían con un tamaño cómodo (y en el móvil no se podían tocar bien). */
+const ROW = { w: 430, h: 44, gap: 7, top: 132, cols: 2 };
 const ROW_MOBILE = { w: 430, h: 50, gap: 4, top: 128, cols: 2 };
+/** Qué hace la opción elegida, en una línea debajo de las filas. */
+const HINT: Partial<Record<Row, string>> = {
+  hud: 'Grande: la sala llena la pantalla. Clásica: sala pequeña con columnas a los lados.',
+  effects: 'Bajos: menos partículas, destellos y sacudidas. Va más suave en ordenadores flojos.',
+  texts: 'Cuántos números y rótulos salen durante la pelea.',
+  guide: 'Flechas en el borde que señalan al jefe y a la trampilla.',
+  fps: 'Fotogramas por segundo, en una esquina de la partida.',
+  roomZoom: 'Cuánto se acerca la cámara a la sala.',
+  uiSize: 'Tamaño de los botones y los datos de la partida.',
+  autoMode: 'Tu Pokémon dispara (y se mueve) solo.',
+  reset: 'Borra Pokémon, tickets, monedas y récords. Pide confirmación dos veces.',
+};
 type RowGeo = { w: number; h: number; gap: number; top: number; cols?: number };
 /** Centro de la fila `i` de `n` (en una o dos columnas, de arriba abajo y luego a la derecha). */
 function rowPos(geo: RowGeo, i: number, n: number): { x: number; y: number } {
@@ -64,6 +72,7 @@ export class SettingsScene extends Phaser.Scene {
   private args: SettingsData = {};
   private nav!: NavInput;
   private selected = 0;
+  private hint!: Phaser.GameObjects.Text;
   private rows: { bg: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; arrow: Phaser.GameObjects.Text; x: number; y: number }[] = [];
   /** Diálogo de confirmación o panel de controles abierto encima. */
   private dialog?: { layer: Phaser.GameObjects.Container; list?: MenuList };
@@ -87,9 +96,9 @@ export class SettingsScene extends Phaser.Scene {
     this.dialog = undefined;
     this.closing = false;
     this.selected = 0;
-    const base: Row[] = touchOnlyDevice() ? [...ROWS.slice(0, 7), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(7)] : ROWS;
+    const base = touchOnlyDevice() ? ROWS_MOBILE : ROWS;
     this.list = adminAllowed() ? [...base.slice(0, -1), 'admin', 'back'] : base;
-    this.geo = base !== ROWS ? ROW_MOBILE : adminAllowed() ? ROW_ADMIN : ROWS_GEO;
+    this.geo = base === ROWS_MOBILE ? ROW_MOBILE : ROW;
     this.nav = new NavInput(this);
     fitDesign(this);
     if (this.args.overlay) {
@@ -106,14 +115,14 @@ export class SettingsScene extends Phaser.Scene {
       .setStroke('#2b3a67', 10);
     addBackButton(this, () => this.close());
 
-    const ROW = this.geo;
+    const geo = this.geo;
     this.list.forEach((row, i) => {
-      const { x, y } = rowPos(ROW, i, this.list.length);
+      const { x, y } = rowPos(geo, i, this.list.length);
       const bg = this.add.graphics();
       const text = this.add.text(x, y, '', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5);
-      const arrow = this.add.text(x - ROW.w / 2 + 16, y, ARROW, { fontFamily: FONT, fontSize: '20px', color: HEX.text }).setOrigin(0, 0.5);
+      const arrow = this.add.text(x - geo.w / 2 + 16, y, ARROW, { fontFamily: FONT, fontSize: '20px', color: HEX.text }).setOrigin(0, 0.5);
       // Ratón: clic en la fila la usa; en las de volumen, la mitad izquierda baja y la derecha sube
-      const zone = this.add.zone(x, y, ROW.w, ROW.h).setInteractive({ useHandCursor: true });
+      const zone = this.add.zone(x, y, geo.w, geo.h).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => !this.dialog && this.select(i));
       zone.on('pointerdown', (p: Phaser.Input.Pointer) => {
         if (this.dialog) return;
@@ -127,6 +136,8 @@ export class SettingsScene extends Phaser.Scene {
       this.rows.push({ bg, text, arrow, x, y });
     });
 
+    this.hint = this.add.text(480, 562, '', { fontFamily: FONT, fontSize: '17px', color: '#ffffff', align: 'center', wordWrap: { width: 860 } })
+      .setOrigin(0.5).setStroke('#101828', 5);
     addHelpBar(this, 480, 604, '↑/↓: elegir · ←/→ o clic en ◀ ▶: cambiar valor · Enter o clic: usar · Esc: volver', {
         fontFamily: FONT,
         fontSize: '14px',
@@ -147,6 +158,8 @@ export class SettingsScene extends Phaser.Scene {
         return `Efectos   ◀ ${pct(a.sfx)} ▶`;
       case 'fullscreen':
         return `Pantalla completa: ${this.scale.isFullscreen ? 'Sí' : 'No'}`;
+      case 'hud':
+        return `Interfaz de partida   ◀ ${HUD_STYLE_LABEL[loadFx().hud]} ▶`;
       case 'effects':
         return `Efectos visuales: ${loadFx().low ? 'Bajos' : 'Altos'}`;
       case 'fps':
@@ -192,6 +205,10 @@ export class SettingsScene extends Phaser.Scene {
       r.text.setScale(1).setScale(shrinkTo(r.text.width, this.geo.w - 84));
       r.arrow.setVisible(sel);
     });
+    const row = this.list[this.selected];
+    // Con la partida en pausa, estos cambios se ven al cargar el siguiente piso
+    const later = this.args.overlay && (row === 'hud' || row === 'effects' || row === 'fps');
+    this.hint.setText(`${HINT[row] ?? ''}${later ? ' Se aplica en el siguiente piso.' : ''}`);
   }
 
   private select(i: number) {
@@ -200,9 +217,10 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   /** Efectos visuales altos/bajos y contador de FPS (T41): se aplican al empezar el siguiente piso o partida. */
-  private toggleFx(row: 'effects' | 'fps' | 'texts' | 'guide', d = 1) {
+  private toggleFx(row: 'hud' | 'effects' | 'fps' | 'texts' | 'guide', d = 1) {
     const fx = loadFx();
     if (row === 'texts') fx.texts = nextTexts(fx.texts, d);
+    else if (row === 'hud') fx.hud = fx.hud === 'big' ? 'classic' : 'big';
     else if (row === 'effects') fx.low = !fx.low;
     else if (row === 'guide') fx.guideArrows = !fx.guideArrows;
     else fx.showFps = !fx.showFps;
@@ -242,7 +260,7 @@ export class SettingsScene extends Phaser.Scene {
     if (row === 'music' || row === 'sfx') this.adjust(row, 1);
     else if (row === 'roomZoom' || row === 'uiSize') this.stepView(row, 1);
     else if (row === 'autoMode') this.stepAuto(1);
-    else if (row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
+    else if (row === 'hud' || row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
     else if (row === 'fullscreen') {
       // El navegador solo lo permite tras un gesto (Enter, A o clic lo son)
       // Si el jugador la quita a mano se guarda y no se vuelve a forzar en móvil; si la pone, vuelve a ser automática
@@ -371,7 +389,7 @@ export class SettingsScene extends Phaser.Scene {
     if (s.dy) this.select(this.selected + Math.sign(s.dy));
     const row = this.list[this.selected];
     if (s.dx && (row === 'music' || row === 'sfx')) this.adjust(row, Math.sign(s.dx));
-    if (s.dx && (row === 'effects' || row === 'fps' || row === 'guide')) this.toggleFx(row);
+    if (s.dx && (row === 'hud' || row === 'effects' || row === 'fps' || row === 'guide')) this.toggleFx(row);
     if (s.dx && row === 'texts') this.toggleFx(row, Math.sign(s.dx));
     if (s.dx && (row === 'roomZoom' || row === 'uiSize')) this.stepView(row, Math.sign(s.dx));
     if (s.dx && row === 'autoMode') this.stepAuto(Math.sign(s.dx));

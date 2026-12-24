@@ -3,7 +3,7 @@
 // Saltable con teclado, ratón y mando. Con pocos efectos, versión corta sin cámara.
 import Phaser from 'phaser';
 import { FONT } from '../theme';
-import { GAME_VIEW } from '../layout';
+import { cineView } from '../layout';
 import { darkOf, lightOf, pixRing } from './pixelFx';
 import { starBurst } from './combatFx';
 
@@ -66,7 +66,7 @@ export function bossCinematic(sc: Phaser.Scene, o: BossCinematic) {
   const final = !!o.final;
   const low = !!o.low;
   const ms = cinematicMs(final, low);
-  const V = GAME_VIEW;
+  const V = cineView();
   const cam = sc.cameras.main;
   const objs: Phaser.GameObjects.GameObject[] = [];
   const keep = <T extends Phaser.GameObjects.GameObject>(g: T): T => (objs.push(g), o.hud(g));
