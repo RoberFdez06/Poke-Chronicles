@@ -12,7 +12,7 @@ import { pixFlash, pixRing } from './pixelFx';
 import { stageGraphics } from './pixelStage';
 import { pixTexture } from './pixTexture';
 import { skillIcon } from './skillPaint';
-import { drawRays } from './strokes';
+import { drawRays, drawSun } from './strokes';
 import { mixColor } from './tint';
 
 type G = Phaser.GameObjects.Graphics;
@@ -63,7 +63,7 @@ function altarLight(scene: Phaser.Scene, base: Phaser.GameObjects.Image, x: numb
     // Solo si se ve su sala: puede haber uno en cada una del piso
     if (base.cameraFilter & scene.cameras.main.id) return;
     const k = 1 + 0.08 * Math.sin(t * 0.004);
-    if (strong) drawRays(g, x, y - 4, 54 * k, color, t);
+    if (strong) drawRays(g, x, y - 4, 72 * k, color, t);
     // Haz en dos escalones, más ancho arriba
     for (const [w, a] of [[1, 0.18], [0.62, 0.36]] as const) strip(p, [[x, y + 26, 13 * w], [x, y - 6, 19 * w * k], [x, y - 40, 24 * w * k]], R[4], a);
     for (let i = 0; i < (strong ? 8 : 5); i++) {
@@ -112,7 +112,8 @@ export function liftUp(scene: Phaser.Scene, who: { x: number; y: number; active:
     box.setPosition(who.x, who.y - lift.v);
     const p = new GPen(light.clear());
     if (lift.r < 2) return;
-    drawRays(light, box.x, box.y, lift.r, color, scene.time.now * 3);
+    drawRays(light, box.x, box.y, lift.r * 1.35, color, scene.time.now * -2);
+    drawSun(light, box.x, box.y, lift.r * 0.78, color, scene.time.now * 3);
     for (let i = 0; i < 4; i++) { const a = scene.time.now * 0.004 + (i / 4) * TAU; glint(p, box.x + Math.cos(a) * lift.r * 0.62, box.y + Math.sin(a) * lift.r * 0.42, 9 * (lift.r / 74), i % 2 ? WHITE : R[5], 0, 0.28); }
   };
   scene.events.on(Phaser.Scenes.Events.UPDATE, follow);

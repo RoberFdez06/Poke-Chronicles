@@ -230,19 +230,45 @@ export function addMachineIdle(scene: Phaser.Scene, machine: Phaser.GameObjects.
   return g;
 }
 
-/** Rayos de luz que giran detrás de (x, y), del color de la rareza. Devuelve el objeto para destruirlo. */
-export function addRays(scene: Phaser.Scene, x: number, y: number, color: number, radius: number, count = 12) {
-  const g = scene.add.graphics({ x, y });
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2;
-    const b = a + Math.PI / count / 1.6;
-    g.fillStyle(color, i % 2 ? 0.35 : 0.55);
-    g.fillTriangle(0, 0, Math.cos(a) * radius, Math.sin(a) * radius, Math.cos(b) * radius, Math.sin(b) * radius);
+/** Rayos: píxeles de juego por casilla y pasos de su giro (de un rayo fuerte al siguiente fuerte; luego se repite). */
+const RAY_PX = 4;
+const RAY_STEPS = 12;
+/** Trama 4×4 para pasar de un escalón de luz al siguiente. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+/** Los rayos en blanco (luego se tiñen), pintados casilla a casilla en cada paso del giro: uno fuerte y largo, uno suave y corto. */
+function raysTexture(scene: Phaser.Scene, radius: number, count: number): string {
+  const n = Math.round(radius / RAY_PX);
+  const side = n * 2;
+  const key = `rays-${count}-${n}`;
+  if (scene.textures.exists(key)) return key;
+  const t = scene.textures.createCanvas(key, side * RAY_STEPS, side);
+  if (!t) return key;
+  const img = t.context.createImageData(side * RAY_STEPS, side);
+  for (let f = 0; f < RAY_STEPS; f++) for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
+    const [dx, dy] = [x - n + 0.5, y - n + 0.5];
+    const turn = (Math.atan2(dy, dx) / (Math.PI * 2)) * count - (f / RAY_STEPS) * 2 + count * 2;
+    const strong = Math.floor(turn) % 2 === 0;
+    const d = Math.hypot(dx, dy) / n / (strong ? 1 : 0.8);
+    if (d > 1 || Math.abs((turn % 1) - 0.5) > 0.26) continue;
+    const far = d + (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 0.12;
+    img.data.set([255, 255, 255, 255 * (strong ? 0.62 : 0.4) * (far < 0.55 ? 1 : far < 0.8 ? 0.6 : 0.3)], (y * side * RAY_STEPS + f * side + x) * 4);
   }
-  scene.tweens.add({ targets: g, angle: 360, duration: 9000, repeat: -1 });
-  g.setScale(0);
-  scene.tweens.add({ targets: g, scale: 1, duration: 380, ease: 'Back.easeOut' });
-  return g;
+  t.context.putImageData(img, 0, 0);
+  t.refresh();
+  t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  for (let f = 0; f < RAY_STEPS; f++) t.add(f, 0, f * side, 0, side, side);
+  return key;
+}
+
+/** Rayos de luz de píxel que giran detrás de algo importante (salen creciendo de casilla en casilla). `count`, par. */
+export function addRays(scene: Phaser.Scene, x: number, y: number, color: number, radius: number, count = 12): Phaser.GameObjects.Image {
+  const rays = scene.add.image(x, y, raysTexture(scene, radius, count), 0).setTint(color).setScale(RAY_PX);
+  if (lowFx()) return rays;
+  let step = 0;
+  const ev = scene.time.addEvent({ delay: 18000 / count / RAY_STEPS, loop: true, callback: () => rays.setScale(Math.min(RAY_PX, 2 + step)).setFrame(++step % RAY_STEPS, false, false) });
+  rays.setScale(1).once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  return rays;
 }
 
 /** Ráfaga de píxeles de colores que salen desde (x, y). */
@@ -252,7 +278,7 @@ export function addBurst(scene: Phaser.Scene, x: number, y: number, colors: numb
     const d = dist * (0.5 + Math.random() * 0.5);
     const r = scene.add.rectangle(x, y, size, size, colors[i % colors.length]).setDepth(40);
     scene.tweens.add({
-      targets: r, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 40, alpha: 0, angle: 180,
+      targets: r, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d + 40, alpha: 0,
       duration: 700 + Math.random() * 500, ease: 'Cubic.easeOut', onComplete: () => r.destroy(),
     });
   }

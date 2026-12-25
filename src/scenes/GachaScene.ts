@@ -679,6 +679,8 @@ export class GachaScene extends Phaser.Scene {
         if (!this.alive || !layer.active) return;
         ball.destroy();
         if (RANK(r.res.rarity) >= 2) addBurst(this, x, y, [RARITY_COLORS[r.res.rarity], 0xffffff], 12, 5, 90);
+        // Lo mejor de la tirada, con sus rayos detrás de todas las tarjetas
+        if (RANK(r.res.rarity) >= 3) layer.addAt(addRays(this, x, y, RARITY_COLORS[r.res.rarity], 236, 14), 1);
         const card = this.buildCard(r, cw, ch, 0.5).setPosition(x, y).setScale(0.3);
         layer.add(card);
         this.tweens.add({ targets: card, scale: 1, duration: 220, ease: 'Back.easeOut' });

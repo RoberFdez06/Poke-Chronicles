@@ -11,7 +11,7 @@ import { mobileUi } from '../ui/uiScale';
 import { rampFor } from '../ui/art/pixelPalette';
 import { stageCell, stageGraphics } from '../ui/art/pixelStage';
 import { chip, metalPanel, moveIcon, statBar } from '../ui/art/skillArt';
-import { drawRays } from '../ui/art/strokes';
+import { drawRays, drawSun } from '../ui/art/strokes';
 import { sfx } from '../ui/audio';
 import { typeColor, typeNameEs } from '../data/types';
 import type { MovePower } from '../data/items';
@@ -109,12 +109,16 @@ export class SlotSwapScene extends Phaser.Scene {
     const cx = x + w / 2;
     metalPanel(this.add.graphics(), x, y, w, h, color, false, 4);
     const add = (dy: number, str: string, size: number, c = '#ffffff') =>
-      fitTextLine(this.add.text(cx, y + dy, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: c }).setOrigin(0.5), w - 40, 13);
+      fitTextLine(this.add.text(cx, y + dy, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: c }).setOrigin(0.5).setDepth(3), w - 40, 13);
     add(34, 'PODER NUEVO', 18, '#ffe07a');
     // Rayos de luz con el mismo tamaño de píxel que el icono
     stageCell(this, 4);
     const rays = stageGraphics(this, 1.6);
-    const spin = () => drawRays(rays.clear(), cx, y + 156, 116, color, lowFx() ? 0 : this.time.now);
+    const spin = () => {
+      const t = lowFx() ? 0 : this.time.now;
+      drawRays(rays.clear(), cx, y + 156, 138, color, -t);
+      drawSun(rays, cx, y + 156, 114, color, t);
+    };
     spin();
     const icon = this.add.image(cx, y + 156, moveIcon(this, m)).setDisplaySize(128, 128).setDepth(2);
     if (!lowFx()) {

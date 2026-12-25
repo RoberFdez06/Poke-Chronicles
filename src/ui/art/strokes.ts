@@ -69,16 +69,36 @@ export function beacon(g: G, x: number, y: number, h: number, w: number, color: 
   }
 }
 
-/** Abanico de rayos de luz que gira detrás de algo importante. `g` va en el escenario de píxel. */
+/** Abanico de ocho rayos de luz que gira detrás de algo importante: anchos y en dos escalones que se apagan hacia fuera. */
 export function drawRays(g: G, x: number, y: number, r: number, color: number, t: number) {
   const R = rampFor(color);
   const p = new GPen(g);
-  p.ball(x, y, r * 0.62, r * 0.62, R[4], 0.34);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU + t * 0.0005;
-    const l = r * (i % 2 ? 0.8 : 1);
-    const w = i % 2 ? 0.075 : 0.12;
-    p.tri(x, y, x + Math.cos(a - w) * l, y + Math.sin(a - w) * l, x + Math.cos(a + w) * l, y + Math.sin(a + w) * l, i % 2 ? R[4] : R[5], i % 2 ? 0.2 : 0.4);
+  // Lejos, cerca y el centro del rayo: medio ancho (radianes), largo, tono y fuerza
+  for (const [w, len, c, a] of [[0.2, 1, R[4], 0.16], [0.2, 0.77, R[4], 0.16], [0.11, 0.72, R[5], 0.1]] as const) {
+    for (let i = 0; i < 8; i++) {
+      const at = (k: number) => [x + Math.cos(k) * r * len, y + Math.sin(k) * r * len] as const;
+      const mid = (i / 8) * TAU + t * 0.0005;
+      // En cuatro trozos: la punta sale curva y no cortada recta
+      for (let k = 0; k < 4; k++) p.tri(x, y, ...at(mid - w + (w * k) / 2), ...at(mid - w + (w * (k + 1)) / 2), c, a);
+    }
+  }
+}
+
+/** Sol de píxel: corona de puntas macizas en dos tonos, con su contorno, que gira detrás de un icono (el centro va hueco). */
+export function drawSun(g: G, x: number, y: number, r: number, color: number, t: number) {
+  if (r < 6) return;
+  const R = rampFor(color);
+  const p = new GPen(g);
+  const inner = r * 0.28;
+  // Primero todas las puntas anchas y luego todos los filos de luz, para que ninguna tape a la de al lado
+  for (const lit of [false, true]) for (let i = 0; i < 16; i++) {
+    const long = i % 2 === 0;
+    const a = (i / 16) * TAU + t * 0.0005;
+    const [cx, cy] = [Math.cos(a), Math.sin(a)];
+    const tip = r * (long ? 1 : 0.76) * (lit ? 0.87 : 1);
+    const w = r * (long ? (lit ? 0.085 : 0.15) : lit ? 0.066 : 0.122);
+    const [bx, by] = [x + cx * inner, y + cy * inner];
+    p.tri(bx - cy * w, by + cx * w, bx + cy * w, by - cx * w, x + cx * tip, y + cy * tip, lit ? (long ? R[5] : R[4]) : R[3]);
   }
 }
 

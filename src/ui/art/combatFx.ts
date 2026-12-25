@@ -12,7 +12,7 @@ import { rampFor, type Ramp, RAMPS } from './pixelPalette';
 import { animate, pixMuzzle } from './pixelFx';
 import { stageGraphics } from './pixelStage';
 import { addShadow } from './shadow';
-import { drawRays } from './strokes';
+import { drawRays, drawSun } from './strokes';
 
 const STAR = 'cfx-star';
 /** Cerco de los disparos enemigos: 26 px, 1 más por cada lado que el disparo (24), para ponerlo con su misma escala. */
@@ -328,9 +328,12 @@ export function bossAura(scene: Phaser.Scene, boss: Phaser.GameObjects.Sprite, c
  * se infla más rápido cada vez. Dura `ms`; al acabar, el que llama hace el cambio de forma y `evolveBurst`.
  */
 export function evolveGlow(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite, ms = 1320, depth = 12) {
-  // Detrás, rayos de luz que giran y laten cada vez más deprisa
+  // Detrás, un sol de luz que crece y late cada vez más deprisa, con sus rayos girando al revés
   animate(scene, Math.min(s.depth - 0.1, 9), ms + 80, (g, k, t) => {
-    if (s.active) drawRays(g, s.x, s.y, Math.max(60, s.displayWidth * 1.15) * (0.6 + 0.4 * k + 0.09 * Math.sin(k * k * 42)) * Math.min(1, k * 6), 0xffe85a, t * 4);
+    if (!s.active) return;
+    const r = Math.max(84, s.displayWidth * 1.6) * (0.6 + 0.4 * k + 0.09 * Math.sin(k * k * 42)) * Math.min(1, k * 6);
+    drawRays(g, s.x, s.y, r, 0xffe85a, t * -4);
+    drawSun(g, s.x, s.y, r * (0.3 + 0.36 * k), 0xffe85a, t * 4);
   });
   // Motas de luz que caen en espiral hacia el centro
   animate(scene, depth + 1, ms, (g, k) => {
