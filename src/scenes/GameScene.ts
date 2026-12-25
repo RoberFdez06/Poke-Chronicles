@@ -222,7 +222,7 @@ import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAu
 import { bakeIcons, iconKey } from '../ui/art/icons';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
 import { bakeBiomeTiles, bushKeyAt, TILE as ART_TILE } from '../ui/art/tiles';
-import { addOutside, decorateRoom } from '../ui/art/roomDecor';
+import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
 import { buildCenterArt, type CenterArt } from '../ui/art/centerArt';
 import { evolveMagikarp, GYARADOS, MAGIKARP, MAGIKARP_PRICE, MEW_CHANCE, OAK_LINE, secretVariant, sellsMagikarp } from '../data/easterEggs';
@@ -298,7 +298,7 @@ import { comboBonus, comboHit, comboHurt, comboLevelIndex, newCombo, tickCombo, 
 import { DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashing, newDash, startDash, type DashState } from '../data/dash';
 import { dashBurst, dashPuff, dashSparks, dashTrail, parryBurst, parryShield, threatMark } from '../ui/art/parryFx';
 import { ComboHud } from '../ui/art/comboHud';
-import { addHpBar, COLORS, drawBox, fadeIn, FONT, goTo, HEX, hpColor, lowFx, shorten, pixOval, pixRound, strokePixelOval } from '../ui/theme';
+import { addHpBar, COLORS, drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, shorten, pixOval, pixRound, strokePixelOval } from '../ui/theme';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
 import {
   applyStatus,
@@ -3081,8 +3081,8 @@ export class GameScene extends Phaser.Scene {
     this.loot = this.physics.add.group();
     this.roomObjs.clear();
     openStages(this);
-    // Los destellos de pantalla, a media fuerza: en plena pelea tapaban la sala (y cansan la vista)
-    this.cameras.main.flashEffect.alpha = 0.45;
+    // Los destellos de pantalla, a un tercio de fuerza: en plena pelea tapaban la sala (y cansan la vista)
+    this.cameras.main.flashEffect.alpha = 0.3;
     this.floor.rooms.forEach((r) => {
       const before = this.children.list.length;
       this.buildRoom(r);
@@ -3346,7 +3346,8 @@ export class GameScene extends Phaser.Scene {
     }
     // Contador de FPS (Ajustes > Mostrar FPS), abajo a la derecha
     if (loadFx().showFps) this.fpsText = hud(this.add.text(W - 8, H - 6, '', { fontFamily: FONT, fontSize: '16px', color: '#9fe39a' }).setOrigin(1, 1));
-    this.hurtFlash = hud(this.add.rectangle(GAME_VIEW.x + GAME_VIEW.w / 2, GAME_VIEW.y + GAME_VIEW.h / 2, this.big ? LW : GAME_VIEW.w, GAME_VIEW.h, 0xff2a2a, 0));
+    // Apagado con `alpha` y no con el relleno transparente: así Phaser no lo pinta (a pantalla completa) mientras no se ve
+    this.hurtFlash = hud(this.add.rectangle(GAME_VIEW.x + GAME_VIEW.w / 2, GAME_VIEW.y + GAME_VIEW.h / 2, this.big ? LW : GAME_VIEW.w, GAME_VIEW.h, 0xff2a2a).setAlpha(0));
     // Avisos (T37): tarjetas en la franja derecha, bajo el minimapa
     this.toasts?.clear();
     this.offlineOff?.();
@@ -4744,7 +4745,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
     // Baldosas de 32 px escaladas a las casillas de 40 de la sala, así cuadran con los obstáculos
     const ts = TILE / ART_TILE;
-    this.add.tileSprite(i.x0 - WALL, i.y0 - WALL, ROOM.w + WALL * 2, ROOM.h + WALL * 2, this.tiles.wall).setOrigin(0).setTileScale(ts).setDepth(0);
+    // La pared, solo por donde se ve (debajo del suelo se pintaría para nada)
+    const outer = { x: i.x0 - WALL, y: i.y0 - WALL, w: ROOM.w + WALL * 2, h: ROOM.h + WALL * 2 };
+    for (const r of ringRects(outer, WALL)) this.add.tileSprite(r.x, r.y, r.w, r.h, this.tiles.wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
     this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
     // Paisaje alrededor, manchas, detalles y sombras del bioma (supervisor)
     decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room));
@@ -9213,7 +9216,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.time.delayedCall(FALL_SHAKE_MS, () => cam.fadeOut(FALL_FADE_MS, 0, 0, 0));
     this.time.delayedCall(FALL_SHAKE_MS + FALL_FADE_MS, () => this.swapArena(room, fall, b));
     this.time.delayedCall(FALL_SHAKE_MS + FALL_FADE_MS + FALL_HOLD_MS, () => {
-      cam.fadeIn(FALL_FADE_MS, 0, 0, 0);
+      fadeCameraIn(cam, FALL_FADE_MS);
       cam.shake(320, 0.018);
       sfx('boom');
       arenaLanding(this, this.player.x, this.player.y + 10, FALL_GLOW[fall.theme]);
@@ -14091,8 +14094,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.cameras.main.shake(150, 0.006);
     if (this.hurtFlash) {
       this.tweens.killTweensOf(this.hurtFlash);
-      this.hurtFlash.setFillStyle(0xff2a2a, 0.22);
-      this.tweens.add({ targets: this.hurtFlash, fillAlpha: 0, duration: 320, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: this.hurtFlash.setAlpha(0.22), alpha: 0, duration: 320, ease: 'Quad.easeOut' });
     }
     if (this.hp > 0) {
       p.setVelocity(away.x * 360, away.y * 360);

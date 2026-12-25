@@ -116,6 +116,9 @@ function startGame() {
     width: initialWideWidth(),
     height: H,
     backgroundColor: hex(COLORS.bg),
+    // Sin suavizar los bordes de las formas (cuatro muestras por píxel): en pixel art no aporta nada y en una gráfica
+    // integrada es lo que más pesa. Las texturas y las letras no cambian
+    render: { antialiasGL: false, powerPreference: 'high-performance' },
     physics: { default: 'arcade', arcade: { debug: false } },
     input: { gamepad: true },
     // Una imagen que tarda más de 8 s cuenta como fallida (y se usa la genérica)

@@ -113,6 +113,10 @@ export const advance = (page: Page, sec: number, until = '') =>
         if (i % 5 === 4) ok = done();
       }
       keys.forEach((k) => delete r[k]);
+      // Un fotograma de verdad para acabar: Phaser decide qué botón queda encima por el orden en que se pintó lo último, y
+      // sin nada pintado el ratón le daba al fondo del menú
+      t += 1000 / 60;
+      loop.step(t);
       // El reloj sigue desde donde se ha quedado: si volviera a la hora real iría hacia atrás, y los menús esperan un
       // momento (según ese reloj) antes de hacer caso a una pulsación
       const off = t - performance.now();

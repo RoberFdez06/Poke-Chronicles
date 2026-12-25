@@ -230,7 +230,13 @@ export const lowFx = (): boolean => {
 export function fadeIn(scene: Phaser.Scene, ms = FADE_MS) {
   // Los datos de la escena sobreviven a scene.restart: se permite volver a salir
   scene.data?.set('leaving', false);
-  if (!lowFx()) scene.cameras.main.fadeIn(ms, 0, 0, 0);
+  if (!lowFx()) fadeCameraIn(scene.cameras.main, ms);
+}
+
+/** Aclara la cámara desde negro. Al acabar se apaga: Phaser seguiría pintando un rectángulo transparente a pantalla completa en cada fotograma. */
+export function fadeCameraIn(cam: Phaser.Cameras.Scene2D.Camera, ms: number) {
+  cam.once('camerafadeincomplete', () => cam.fadeEffect.reset());
+  cam.fadeIn(ms, 0, 0, 0);
 }
 
 /**

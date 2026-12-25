@@ -3086,8 +3086,15 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
   entre los enemigos y tú, por encima de todos…), así que se puede dibujar con formas normales y el resultado siempre es
   píxel limpio. Lo que tiene alfa menor de 0,5 se queda en luz o sombra sobre el suelo, en dos tonos.
 - **Que no pese**: la capa se pinta a baja resolución (unos dos píxeles por casilla), el filtro trabaja una vez por casilla y
-  no por píxel de pantalla, los lienzos son compartidos y las capas vacías se apagan solas. Sin ataques en pantalla no cuesta
-  nada, y con ellos el procesador trabaja lo mismo o menos que antes.
+  no por píxel de pantalla, los lienzos son compartidos y las capas vacías se apagan solas. Además solo se trabaja en los
+  bloques de pantalla donde hay algo dibujado (`stageBlocks.ts` lee las órdenes de cada Graphics). Comprobado: los 115
+  ataques salen idénticos, píxel a píxel, a pintarlos por toda la pantalla.
+- **Rendimiento** (con 30 enemigos y sin tarjeta gráfica, un fotograma pasa de unos 400 ms a unos 90):
+  - Sin `antialiasGL`: cuatro muestras por píxel para suavizar bordes que en pixel art no hay que suavizar.
+  - Un fundido de entrada ya acabado seguía pintando un rectángulo transparente a pantalla completa en cada fotograma
+    (cosa de Phaser): `fadeCameraIn` lo apaga. Lo mismo hacía el destello rojo de daño con el relleno a 0.
+  - Pared y paisaje de fuera se pintan solo por donde se ven, la viñeta va en franjas que no se pisan y el camino, que eran
+    unos 2.000 rectángulos encimados, en un tramo por fila (`stepBlobs`).
 - **Paleta** (`pixelPalette.ts`): 19 rampas de seis tonos hechas a mano. Un color de tipo (`typeColor`) lleva a su rampa y a
   su materia: por eso `pixBlast`, `drawPixBeam` y compañía conservan sus firmas y aun así dibujan fuego, agua o roca.
 - **Pincel** (`cel.ts`): formas por capas de color plano. El mismo dibujo vale para el escenario (`GPen`) y para texturas
@@ -3123,6 +3130,6 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - **Nada de curvas lisas**: esquinas, círculos, óvalos y anillos van a escalones (`pixRound`, `pixOval`, `strokePixelOval`).
   Las sombras de los Pokémon son una textura pequeña de dos tonos (`shadow.ts`) y, en la Pokédex, la ficha y el resumen, cada
   uno pisa el suelo con sus pies de verdad (`standOnFeet`): antes unos flotaban.
-- Los destellos de pantalla completa van a media fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
+- Los destellos de pantalla completa van a un tercio de fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
 - Fuera lo que ya no usaba nadie: `hdFx.ts`, `elementArt.ts`, las texturas de círculos y las importaciones sueltas.
 - El daño, el alcance, las recargas y los cuerpos de colisión no cambian.

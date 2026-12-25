@@ -4,9 +4,10 @@
 //   · opaco (alfa ≥ 0,5): color de la paleta; si es un cuerpo grueso lleva contorno, los hilos y chispas no
 //   · tenue (alfa < 0,5): luz sobre el suelo, en dos escalones
 // Para que cueste poco, la capa se pinta a baja resolución, el shader trabaja una sola vez por casilla (no por píxel de
-// pantalla) y el resultado se estira.
+// pantalla) y el resultado se estira, y todo eso solo donde hay algo dibujado (stageBlocks.ts).
 import Phaser from 'phaser';
 import { paletteTexture } from './pixelPalette';
+import { Blocks, markObject, type Run } from './stageBlocks';
 
 type Renderer = Phaser.Renderer.WebGL.WebGLRenderer;
 type Target = Phaser.Renderer.WebGL.RenderTarget;
@@ -99,6 +100,9 @@ function buffers(renderer: Renderer) {
   return shared;
 }
 
+/** Los objetos de WebGL que Phaser guarda envueltos y no declara en sus tipos. */
+const raw = (t: Target) => t as unknown as { framebuffer: { webGLFramebuffer: WebGLFramebuffer }; texture: { webGLTexture: WebGLTexture } };
+
 class PixelStagePipeline extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline {
   constructor(game: Phaser.Game) {
     // Sin comentarios: hay controladores que se atragantan con las tildes
@@ -132,29 +136,66 @@ class PixelStagePipeline extends Phaser.Renderer.WebGL.Pipelines.PostFXPipeline 
   }
 
   onDraw() {
-    const { renderer, gl } = this;
-    const { art, grid } = buffers(renderer);
+    const { gl } = this;
+    const renderer = this.renderer;
+    const { grid } = buffers(renderer);
     const { sc, side, m, ox, oy, cols, rows } = this.seen();
+    const c0 = Math.floor(ox / side);
+    const r0 = Math.floor(oy / side);
+    const blocks = new Blocks({ c0, r0, cols, rows, side });
+    for (const o of (this.gameObject as unknown as Phaser.GameObjects.Layer).list) markObject(blocks, o);
+    const runs = blocks.runs();
     // Antes de nada: crearla cambia la unidad de textura activa
     const lut = (paletteTexture(sc) as unknown as { webGLTexture: WebGLTexture }).webGLTexture;
+    // Lo último pintado pudo dejar puesto «sumar»: el escenario se pega normal
+    renderer.setBlendMode(Phaser.BlendModes.NORMAL);
+    this.bind();
+    this.set1i('uMainSampler', 0);
+    this.set1i('uLut', 1);
     this.set2f('uRes', renderer.width, renderer.height);
     this.set4f('uInv', 1 / m.a, 1 / m.d, ox, oy);
-    this.set4f('uGrid', Math.floor(ox / side), Math.floor(oy / side), grid.width, grid.height);
+    this.set4f('uGrid', c0, r0, grid.width, grid.height);
     this.set1f('uCell', side);
-    this.set1i('uLut', 1);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, lut);
     gl.activeTexture(gl.TEXTURE0);
-    // Lo último pintado pudo dejar puesto «sumar»: el escenario se pega normal
-    renderer.setBlendMode(Phaser.BlendModes.NORMAL);
+
+    // 1) De la capa pequeña a casillas: un píxel del lienzo por casilla
+    const { art } = buffers(renderer);
     this.set1f('uPaste', 0);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(0, 0, cols, rows);
-    this.bindAndDraw(art, grid);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, raw(grid).framebuffer.webGLFramebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, raw(grid).texture.webGLTexture, 0);
+    gl.viewport(0, 0, grid.width, grid.height);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindTexture(gl.TEXTURE_2D, raw(art).texture.webGLTexture);
+    this.quads(runs, (x, y) => [x / grid.width, y / grid.height]);
+
+    // 2) De casillas a la pantalla (o a donde estuviera pintando la cámara)
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, raw(art).framebuffer.webGLFramebuffer);
+    renderer.popFramebuffer(false, true);
+    renderer.restoreStencilMask();
     renderer.resetScissor();
-    gl.viewport(0, 0, renderer.width, renderer.height);
     this.set1f('uPaste', 1);
-    this.bindAndDraw(grid);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, raw(grid).texture.webGLTexture);
+    this.quads(runs, (x, y) => [(((x + c0) * side - ox) * m.a) / renderer.width, 1 - (((y + r0) * side - oy) * m.d) / renderer.height]);
+  }
+
+  /** Pinta los rectángulos de casillas en una sola orden. `to`: de casilla a su sitio en el lienzo, de 0 a 1 y con el cero abajo. */
+  private quads(runs: readonly Run[], to: (x: number, y: number) => [number, number]) {
+    if (!runs.length) return;
+    const { gl } = this;
+    const v = new Float32Array(runs.length * 24);
+    runs.forEach((r, i) => {
+      const [u0, v0] = to(r.x0, r.y0);
+      const [u1, v1] = to(r.x1, r.y1);
+      [[u0, v0], [u0, v1], [u1, v1], [u0, v0], [u1, v1], [u1, v0]].forEach(([a, b], k) => v.set([a * 2 - 1, b * 2 - 1, a, b], i * 24 + k * 4));
+    });
+    gl.bufferData(gl.ARRAY_BUFFER, v, gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, runs.length * 6);
   }
 }
 

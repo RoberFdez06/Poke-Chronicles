@@ -82,6 +82,14 @@ const OUTSIDE_TILES = [3, 2] as const;
 /** Lo de fuera va algo apagado, para que mande la sala. */
 const OUTSIDE_DIM = 0.16;
 
+/** Los cuatro lados de un marco de grosor `tx` (izquierda y derecha) y `ty` (arriba y abajo), sin pisarse. */
+export const ringRects = (o: { x: number; y: number; w: number; h: number }, tx: number, ty = tx) => [
+  { x: o.x, y: o.y, w: o.w, h: ty },
+  { x: o.x, y: o.y + o.h - ty, w: o.w, h: ty },
+  { x: o.x, y: o.y + ty, w: tx, h: o.h - ty * 2 },
+  { x: o.x + o.w - tx, y: o.y + ty, w: tx, h: o.h - ty * 2 },
+];
+
 /** Textura del paisaje de fuera del bioma (se hace una vez). */
 function outsideKey(scene: Phaser.Scene, b: BiomeLook): string {
   const paint = () => outsidePixels(OUTSIDE[b.id] ?? 'trees', b.colors).map((c) => mixC(c, 0x0c1024, OUTSIDE_DIM));
@@ -113,25 +121,46 @@ export function addOutside(
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Pt = [number, number];
 
-/** Mancha en escalones de píxel gordo `q` (no un óvalo liso), recortada a `clip` si se da. */
-function stepBlob(g: G, c: number, a: number, cx: number, cy: number, rx: number, ry: number, q: number, clip?: Rect) {
-  g.fillStyle(c, a);
-  for (let yy = -ry; yy < ry; yy += q) {
-    const half = Math.round((rx * Math.sqrt(Math.max(0, 1 - ((yy + q / 2) / ry) ** 2))) / q) * q;
-    let x0 = Math.round((cx - half) / q) * q;
-    let x1 = x0 + half * 2;
-    const y = Math.round((cy + yy) / q) * q;
-    if (clip) {
-      if (y < clip.y0 || y + q > clip.y1) continue;
-      x0 = Math.max(x0, clip.x0);
-      x1 = Math.min(x1, clip.x1);
+/** Óvalo en escalones de píxel gordo: centro y radios. */
+type Oval = readonly [cx: number, cy: number, rx: number, ry: number];
+
+/**
+ * Pinta de una vez la unión de varias manchas en escalones de `q` (no óvalos lisos), recortada a `clip` si se da. Los
+ * tramos que se pisan van juntos: un camino son cientos de manchas y una a una se pintaba lo mismo diez veces.
+ */
+function stepBlobs(g: G, c: number, a: number, ovals: readonly Oval[], q: number, clip?: Rect) {
+  const rows = new Map<number, Pt[]>();
+  for (const [cx, cy, rx, ry] of ovals) {
+    for (let yy = -ry; yy < ry; yy += q) {
+      const half = Math.round((rx * Math.sqrt(Math.max(0, 1 - ((yy + q / 2) / ry) ** 2))) / q) * q;
+      const y = Math.round((cy + yy) / q) * q;
+      if (half <= 0) continue;
+      const left = Math.round((cx - half) / q) * q;
+      const x0 = clip ? Math.max(left, clip.x0) : left;
+      const x1 = clip ? Math.min(left + half * 2, clip.x1) : left + half * 2;
+      if (x1 > x0) rows.set(y, [...(rows.get(y) ?? []), [x0, x1]]);
     }
-    if (x1 > x0) g.fillRect(x0, y, x1 - x0, q);
+  }
+  g.fillStyle(c, a);
+  for (const [row, spans] of rows) {
+    const y = clip ? Math.max(row, clip.y0) : row;
+    const h = (clip ? Math.min(row + q, clip.y1) : row + q) - y;
+    if (h <= 0) continue;
+    let [x0, x1] = [Infinity, -Infinity];
+    for (const [n0, n1] of [...spans.sort((p, n) => p[0] - n[0]), [Infinity, Infinity]]) {
+      if (n0 > x1) {
+        if (x1 > x0) g.fillRect(x0, y, x1 - x0, h);
+        [x0, x1] = [n0, n1];
+      } else x1 = Math.max(x1, n1);
+    }
   }
 }
 
+/** Una mancha sola (ver stepBlobs). */
+const stepBlob = (g: G, c: number, a: number, cx: number, cy: number, rx: number, ry: number, q: number, clip?: Rect) => stepBlobs(g, c, a, [[cx, cy, rx, ry]], q, clip);
+
 /** Camino serpenteante de puerta a puerta (horizontal o vertical), con borde más oscuro. */
-function drawPath(g: G, room: Rect, r: () => number, q: number, fillC: number, edgeC: number, width: number, clip: Rect, alpha = 1) {
+function drawPath(g: G, room: Rect, r: () => number, q: number, fillC: number, edgeC: number, width: number, clip: Rect) {
   const horiz = r() < 0.5;
   const len = horiz ? room.x1 - room.x0 : room.y1 - room.y0;
   const ph = r() * Math.PI * 2;
@@ -141,8 +170,8 @@ function drawPath(g: G, room: Rect, r: () => number, q: number, fillC: number, e
     const off = Math.sin(t / 110 + ph) * amp * Math.sin((Math.PI * Math.max(0, Math.min(len, t))) / len);
     pts.push(horiz ? [room.x0 + t, (room.y0 + room.y1) / 2 + off] : [(room.x0 + room.x1) / 2 + off, room.y0 + t]);
   }
-  for (const [x, y] of pts) stepBlob(g, edgeC, alpha, x, y, width / 2 + q * 2, width / 2.6 + q, q, clip);
-  for (const [x, y] of pts) stepBlob(g, fillC, alpha, x, y, width / 2, width / 2.6, q, clip);
+  stepBlobs(g, edgeC, 1, pts.map(([x, y]) => [x, y, width / 2 + q * 2, width / 2.6 + q] as const), q, clip);
+  stepBlobs(g, fillC, 1, pts.map(([x, y]) => [x, y, width / 2, width / 2.6] as const), q, clip);
   return pts;
 }
 
@@ -209,7 +238,7 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
       break;
     }
     case 'pantano': {
-      drawPath(g, room, r, q, 0x8a7a50, 0x6a5a3a, 48, clip, 0.8);
+      drawPath(g, room, r, q, 0x8a7a50, 0x6a5a3a, 48, clip);
       // Charcas de lodo con orilla húmeda: burbujean
       for (let i = 0; i < 3; i++) {
         const cx = rx();
@@ -656,8 +685,8 @@ export function decorateRoom(
 ) {
   bakeRoomDecor(scene, b);
   const r = rng(seed * 7919 + 13);
-  // Paisaje de fuera, detrás de todo
-  addOutside(scene, b, cell.x, cell.y, cell.w, cell.h, -1);
+  // Paisaje de fuera, detrás de todo (solo por donde asoma: el resto lo tapan la pared y el suelo)
+  for (const f of ringRects(cell, room.x0 - wall - cell.x, room.y0 - wall - cell.y)) addOutside(scene, b, f.x, f.y, f.w, f.h, -1, cell);
 
   const w = room.x1 - room.x0;
   const h = room.y1 - room.y0;
@@ -803,13 +832,14 @@ export function decorateRoom(
   // Sobre nieve el negro se ve como franjas grises sucias: ahí la sombra es azulada y más suave
   const snowy = lum(b.colors.floor) > 0.8;
   const vigC = snowy ? shade(b.colors.wall, 0.1) : 0x000000;
+  // Seis franjas por lado, cada una con la sombra que le toca (y no seis velos uno encima de otro, que pintaban de más)
   for (let s = 0; s < 6; s++) {
-    const d = 14 + s * 14;
-    const a = snowy ? 0.035 : 0.05;
-    if (!open.up) vig.fillStyle(vigC, a).fillRect(room.x0 - tl, room.y0, W2 + tl, d);
-    if (!open.down) vig.fillStyle(vigC, a).fillRect(room.x0 - bl, room.y1 - d, W2 + bl, d);
-    if (!open.left) vig.fillStyle(vigC, a).fillRect(room.x0, room.y0 - lu, d, H2 + lu);
-    if (!open.right) vig.fillStyle(vigC, a).fillRect(room.x1 - d, room.y0 - ru, d, H2 + ru);
+    const d = s * 14;
+    vig.fillStyle(vigC, 1 - (1 - (snowy ? 0.035 : 0.05)) ** (6 - s));
+    if (!open.up) vig.fillRect(room.x0 - tl, room.y0 + d, W2 + tl, 14);
+    if (!open.down) vig.fillRect(room.x0 - bl, room.y1 - d - 14, W2 + bl, 14);
+    if (!open.left) vig.fillRect(room.x0 + d, room.y0 - lu, 14, H2 + lu);
+    if (!open.right) vig.fillRect(room.x1 - d - 14, room.y0 - ru, 14, H2 + ru);
   }
   // Cara de la pared de arriba (en sombra), contorno entre pared y suelo y canto claro de las paredes de los lados
   // y de abajo: así la sala tiene relieve en vez de ser una franja plana (las puertas lo tapan con su suelo)
