@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
-import { DCX, fitDesign } from '../ui/layout';
+import { DCX, fitDesign, fromLeft } from '../ui/layout';
 import { GlyphText } from '../ui/art/keyGlyphs';
-import { currentInput, LEGEND_SCENES, legendFor } from '../ui/inputMode';
+import { currentInput, LEGEND_LEFT, LEGEND_SCENES, legendFor } from '../ui/inputMode';
 
 /**
  * Barra de ayuda con los botones del mando, siempre encima de los menús (no en la partida). Solo se ve cuando lo
@@ -42,6 +42,9 @@ export class PadLegendScene extends Phaser.Scene {
       this.shown = msg;
       this.text.setText(msg);
       this.bg.setSize(Math.min(940, this.text.displayW + 36), 32);
+      const x = LEGEND_LEFT.has(key) ? fromLeft(12) + this.bg.width / 2 : DCX;
+      this.bg.setX(x);
+      this.text.setX(x);
     }
     this.scene.bringToTop();
   }

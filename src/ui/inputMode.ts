@@ -92,7 +92,7 @@ export const PAD_LEGENDS: Record<string, string> = {
   RunDex: 'B: volver',
   // T81: escribir el código con el selector de letras
   SeedCode: 'Arriba/Abajo: letra · Izq/Der: mover · A: jugar · X: borrar · Y: pegar · B: volver',
-  Menu: DEFAULT_LEGEND,
+  Menu: 'Cruceta: elegir · A: entrar',
 };
 
 /** Escenas de menú que llevan la barra (en la partida no: ahí hay HUD). */
@@ -101,5 +101,8 @@ export const LEGEND_SCENES = new Set([
   'Keys', 'Gacha', 'Pause', 'Controls', 'Account', 'SlotSwap', 'FinalPrompt', 'SecondChance', 'SeedCode', 'Garden',
   'TowerDefenseMenu', 'ItemChoice', 'Confirm', 'Route',
 ]);
+
+/** Pantallas donde la barra va en la esquina de abajo a la izquierda, porque en el centro tapa algo. */
+export const LEGEND_LEFT: ReadonlySet<string> = new Set(['Menu']);
 
 export const legendFor = (scene: string): string => PAD_LEGENDS[scene] ?? DEFAULT_LEGEND;

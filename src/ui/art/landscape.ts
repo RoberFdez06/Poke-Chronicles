@@ -26,13 +26,15 @@ export interface Landscape {
   art: VistaLook;
   /** Llamar en update(): mueve las capas. `dt` en milisegundos. */
   update(dt: number): void;
-  /** Velocidad del suelo en unidades por segundo (para que lo que camina vaya a juego). */
-  groundSpeed: number;
 }
 
-/** Monta el paisaje a pantalla completa por debajo de todo (profundidades de -10 a -5). */
-export function addLandscape(scene: Phaser.Scene, art: VistaLook): Landscape {
-  const strips = STRIPS.map(([layer, speed, depth]) => {
+/**
+ * Monta el paisaje a pantalla completa por debajo de todo (profundidades de -10 a -5). `rooted`: el suelo no se mueve,
+ * solo las nubes (el menú principal tiene un pueblo encima).
+ */
+export function addLandscape(scene: Phaser.Scene, art: VistaLook, rooted = false): Landscape {
+  const strips = STRIPS.map(([layer, pace, depth]) => {
+    const speed = rooted && layer !== 'clouds' ? 0 : pace;
     const [row, h] = vistaRows(art, layer);
     const key = boardTexture(scene, `vista-${art.id}-${layer}`, () => ({ w: VISTA_W, h, px: vistaPixels(art, layer) }));
     return { speed, at: 0, imgs: [0, 1, 2].map(() => scene.add.image(0, row * PX, key).setOrigin(0).setScale(PX).setDepth(depth)) };
@@ -111,7 +113,6 @@ export function addLandscape(scene: Phaser.Scene, art: VistaLook): Landscape {
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.game.events.off(WIDE_RESIZED, place));
   return {
     art,
-    groundSpeed: STRIPS[4][1],
     update(dt) {
       for (const s of strips) s.at = (s.at + (s.speed * dt) / 1000) % SPAN;
       place();

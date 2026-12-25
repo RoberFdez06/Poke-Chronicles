@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { touchOnlyDevice } from '../data/controls';
 import { addMenuBackdrop } from '../ui/art/landscape';
-import { addLogo, addSparkles } from '../ui/art/logo';
+import { addLogo, addSparkles, type Logo } from '../ui/art/logo';
 import { addIcon } from '../ui/art/icons';
 import { addShadow, standOnFeet } from '../ui/art/shadow';
 import { FONT, fadeIn, goTo } from '../ui/theme';
@@ -13,6 +13,9 @@ import { loadUnlocked } from '../data/save';
 import { armKonami, KONAMI, konamiStep } from '../data/easterEggs';
 import { dayNumber } from '../data/gacha';
 
+/** En el título, el logo va algo más grande que en el menú. */
+const LOGO_SCALE = 2.5;
+
 /** Pokémon que pueden cruzar la pantalla de título (además de los tuyos). */
 const PARADE = [1, 4, 7, 25, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393, 495, 498, 501, 650, 653, 656, 722, 725, 728];
 
@@ -23,6 +26,7 @@ const PARADE = [1, 4, 7, 25, 133, 152, 155, 158, 252, 255, 258, 387, 390, 393, 4
 export class TitleScene extends Phaser.Scene {
   private leaving = false;
   private readyAt = 0;
+  private logo?: Logo;
 
   constructor() {
     super('Title');
@@ -40,7 +44,8 @@ export class TitleScene extends Phaser.Scene {
 
     // Poké Ball que cae, bota y tiembla
     const ball = addIcon(this, W / 2, -60 * u, 'pokeball', Math.round(7 * u)).setDepth(5);
-    const logo = addLogo(this, W / 2, H * 0.36, Math.round(3.4 * u)).setDepth(6).setScale(0);
+    this.logo = addLogo(this, W / 2, H * 0.36);
+    const logo = this.logo.img.setScale(0);
     const sub = this.add
       .text(W / 2, H * 0.36 + 84 * u, 'Un roguelike de Pokémon', {
         fontFamily: FONT, fontSize: `${Math.round(22 * u)}px`, color: '#ffffff',
@@ -85,7 +90,7 @@ export class TitleScene extends Phaser.Scene {
     this.input.gamepad?.once('down', start);
   }
 
-  private startIntro(ball: Phaser.GameObjects.Image, logo: Phaser.GameObjects.Text, sub: Phaser.GameObjects.Text, press: Phaser.GameObjects.Text) {
+  private startIntro(ball: Phaser.GameObjects.Image, logo: Phaser.GameObjects.Image, sub: Phaser.GameObjects.Text, press: Phaser.GameObjects.Text) {
     const u = DH / 640;
     const H = DH;
     playMenuMusic();
@@ -100,7 +105,7 @@ export class TitleScene extends Phaser.Scene {
           targets: ball, scale: ball.scale * 1.25, alpha: 0, duration: 160, angle: 0,
           onStart: () => { this.cameras.main.flash(260, 255, 255, 255); sfx('ballOpen'); },
         },
-        { targets: logo, scale: Math.round(5 * u), duration: 420, ease: 'Back.easeOut', onStart: () => sfx('logo') },
+        { targets: logo, scale: LOGO_SCALE, duration: 420, ease: 'Back.easeOut', onStart: () => sfx('logo') },
         { targets: sub, alpha: 1, duration: 300 },
       ],
       onComplete: () => this.showReady(logo, press),
@@ -127,14 +132,13 @@ export class TitleScene extends Phaser.Scene {
     this.input.gamepad?.on('down', (_pad: unknown, button: { index: number }) => input(PAD[button.index]));
   }
 
-  private showReady(logo: Phaser.GameObjects.Text, press: Phaser.GameObjects.Text) {
+  private showReady(logo: Phaser.GameObjects.Image, press: Phaser.GameObjects.Text) {
     // Rayos dorados que giran detrás del logo
     const rays = addRays(this, logo.x, logo.y, 0xffe066, 420, 16).setDepth(5).setAlpha(0.22);
     this.tweens.add({ targets: rays, alpha: 0.32, duration: 1500, yoyo: true, repeat: -1 });
     // Un Pokémon al azar cruza la pantalla de vez en cuando
     this.time.addEvent({ delay: 4200, loop: true, callback: () => void this.parade() });
     this.time.delayedCall(600, () => void this.parade());
-    this.tweens.add({ targets: logo, y: logo.y + 8, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     this.tweens.add({ targets: press, alpha: { from: 1, to: 0.15 }, duration: 650, yoyo: true, repeat: -1 });
     addSparkles(this, logo.getBounds(), 6, Math.max(3, 4)).forEach((s) => s.setDepth(7));
   }
@@ -194,6 +198,10 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(30).setStroke('#2b3a67', 6);
     this.tweens.add({ targets: t, scale: { from: 0.6, to: 1 }, duration: 260, ease: 'Back.easeOut' });
     this.time.delayedCall(1800, () => this.next());
+  }
+
+  update(_time: number, delta: number) {
+    this.logo?.update(delta);
   }
 
   private next() {

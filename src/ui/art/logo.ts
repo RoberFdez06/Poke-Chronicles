@@ -1,24 +1,36 @@
-// Logo pixel de Poké Chronicles: letras gordas con degradado amarillo-naranja, borde azul marino y sombra,
-// como los títulos de los juegos de GBA. Medidas relativas a la escala que se le pase.
+// Logo de Poké Chronicles (dibujado en logoArt.ts): flota a saltos de píxel y cada pocos segundos lo cruza un reflejo.
 import Phaser from 'phaser';
-import { FONT } from '../theme';
+import { lowFx } from '../theme';
+import { logoPixels, SHINE_STEPS, shinePixels } from './logoArt';
+import { boardTexture } from './pixTexture';
 
-/** Crea el logo centrado en (x, y). `scale` multiplica los píxeles (4 = como el menú a 960×640). */
-export function addLogo(scene: Phaser.Scene, x: number, y: number, scale = 4) {
-  const t = scene.add
-    .text(x, y, 'Poké Chronicles', { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#f8d030', resolution: 1 })
-    .setOrigin(0.5)
-    .setScale(scale)
-    .setStroke('#283068', 3)
-    .setShadow(1, 2, '#101828', 0, true, true);
-  // Degradado vertical: amarillo claro arriba, naranja abajo
-  const grd = t.context.createLinearGradient(0, 0, 0, t.height);
-  grd.addColorStop(0.15, '#fff3a0');
-  grd.addColorStop(0.5, '#f8d030');
-  grd.addColorStop(0.9, '#f08820');
-  t.setFill(grd);
-  t.texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
-  return t;
+/** Unidades de diseño por píxel del dibujo. */
+const PX = 2;
+/** Cada cuánto cruza el reflejo y lo que dura cada paso (ms). */
+const EVERY = 5200;
+const STEP = 46;
+
+export interface Logo {
+  img: Phaser.GameObjects.Image;
+  /** Llamar en update(), con el tiempo en milisegundos. */
+  update(dt: number): void;
+}
+
+export function addLogo(scene: Phaser.Scene, x: number, y: number, depth = 6): Logo {
+  const img = scene.add.image(x, y, boardTexture(scene, 'logo', logoPixels)).setScale(PX).setDepth(depth);
+  const shine = scene.add.image(x, y, img.texture.key).setDepth(depth + 0.1).setVisible(false);
+  let time = 0;
+  return {
+    img,
+    update(dt) {
+      if (lowFx()) return;
+      time += dt;
+      img.setY(y + Math.round(Math.sin(time / 640) * 1.6) * PX);
+      const k = Math.floor((time % EVERY) / STEP) - 20;
+      shine.setVisible(k >= 0 && k < SHINE_STEPS);
+      if (shine.visible) shine.setTexture(boardTexture(scene, `logo-brillo${k}`, () => shinePixels(k))).setPosition(img.x, img.y).setScale(img.scaleX, img.scaleY);
+    },
+  };
 }
 
 /** Destellos de 4 puntas que parpadean alrededor de un rectángulo (el logo). */
