@@ -1,13 +1,33 @@
 // Piezas de paisaje que comparten el cartel de piso (panoArt.ts) y los cuadros de los modos (modeArt.ts): cielo en bandas,
 // estrellas, sol o luna y siluetas de montes. Sin Phaser.
 import { mulberry32 } from '../../level/floorGen.ts';
-import type { Board } from './board.ts';
+import { Board, type Painted } from './board.ts';
+import { mixColor } from './tint.ts';
 
 type Ramp = readonly number[];
 
 export const wave = (base: number, parts: readonly (readonly [number, number, number])[]) => (x: number) => base + parts.reduce((s, [amp, len, ph]) => s + amp * Math.sin(x / len + ph), 0);
 /** Cielo en bandas, de arriba abajo. */
 export const sky = (b: Board, t: Ramp, low = b.h) => b.each((x, y) => t[b.step(Math.min(1, y / low) * (t.length - 0.01), x, y, t.length - 1, 0.6)]);
+/** Baldosa de muro de sillares (64 × 48, casa por los cuatro lados) del tono dado. */
+export function wallPixels(base: number): Painted {
+  const [W, H, bw, bh] = [64, 48, 16, 8];
+  const b = new Board(W, H);
+  const t = [mixColor(base, 0x05060f, 0.72), mixColor(base, 0x05060f, 0.45), mixColor(base, 0x05060f, 0.2), base, mixColor(base, 0xffffff, 0.14)];
+  b.each((x, y) => {
+    const j = Math.floor(y / bh);
+    const u = (x + (j % 2) * (bw / 2)) % W;
+    const [i, dx, dy] = [Math.floor(u / bw), u % bw, y % bh];
+    if (dx === 0 || dy === 0) return t[0];
+    const q = b.speck(i, j, 4);
+    let v = q < 0.24 ? 1 : q > 0.86 ? 3 : 2;
+    if (dy === 1 || dx === 1) v += 1;
+    else if (dy === bh - 1 || dx === bw - 1) v -= 1;
+    else if (b.speck(x, y, 9) > 0.95) v += b.speck(x, y, 2) > 0.5 ? 1 : -1;
+    return t[Math.max(0, Math.min(4, v))];
+  });
+  return { w: W, h: H, px: b.px };
+}
 /** Silueta con el filo iluminado. */
 export function ridge(b: Board, top: (x: number) => number, c: number, rim: number, seed = 1) {
   for (let x = 0; x < b.s; x++) {

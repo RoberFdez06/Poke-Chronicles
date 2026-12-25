@@ -212,7 +212,7 @@ import { chargedShotFx, chargeGlow } from '../ui/art/shotFx';
 import { mixColor } from '../ui/art/tint';
 import { setFitLine } from '../ui/fitText';
 import { heavyCastFx } from '../ui/art/flowFx';
-import { addPedestal, liftUp, type LiftLook, moveIcon } from '../ui/art/skillArt';
+import { addPedestal, gauge, liftUp, type LiftLook, moveIcon, socket } from '../ui/art/skillArt';
 import { megaBlastFx, reactionChain, reactionFx } from '../ui/art/reactionFx';
 import { shinyChainBadge } from '../ui/art/shinyChainArt';
 import { buildClue, buildNpc, drawBallIcon } from '../ui/art/worldArt';
@@ -380,10 +380,9 @@ import { behaviorFor, behaviorForSpecies, enemyStats, pickFloorEnemies, EnemyBeh
 } from '../data/enemies';
 import { drawMinimap, minimapBounds, minimapRoomAt, ROOM_LABEL } from './minimap';
 import { hudThemeFor } from '../ui/art/hudTheme';
-import { addHudAmbient, drawHudBackdrop, strips } from '../ui/art/hudBackdrop';
+import { wallShade, addHudAmbient, drawHudBackdrop, strips } from '../ui/art/hudBackdrop';
 import { addBakeTarget, onGpuRestored, paintBake } from '../ui/bakedGraphics';
 import { setHitRect } from '../ui/hitArea';
-import { setHudPalette } from '../ui/art/hud';
 import { byDevice, drawKeyGlyph, GlyphText } from '../ui/art/keyGlyphs';
 import { bossCallout, floatPopup, PromptPanel } from '../ui/floatText';
 import { cancelCharge, chargedShapeFor, chargeProgress, CHARGE_DAMAGE_MUL, CHARGE_MOVE_MUL, CHARGE_SOURCES, isCharging, newCharge, stepCharge, type ChargeSource, type ChargeState } from '../data/charge.ts';
@@ -5081,7 +5080,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const bottom = drawMinimap(this.minimap, this.floor, this.current.id, this.visited, at.right, at.top, hidden, at.scale, at.maxW, marks, (o) => (big ? big.adoptIn('topRight', o) : this.toHud(o)), {
       maxH: at.maxH,
       crisp: mob,
-      theme: hudThemeFor(this.biome.id),
       trail: this.trail,
       cleared: this.cleared,
       revealed: this.revealedDoors,
@@ -6448,9 +6446,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (h.shown === key) return;
     h.shown = key;
     h.g.clear();
-    pixRound(h.g.fillStyle(0x101828, 1), h.x, h.y, h.w, h.h, 8);
-    pixRound(h.g.fillStyle(open ? 0xfff2a8 : counter ? 0xff6b3d : left > 0 ? 0x3a4560 : COLORS.gold, 1), h.x + 3, h.y + 3, h.w - 6, h.h - 6, 6);
-    if (left > 0 && !open) h.g.fillStyle(0x6a7898, 1).fillRect(h.x + 3, h.y + h.h - 7, (h.w - 6) * left, 4);
+    drawHudFrame(h.g, h.x, h.y, h.w, h.h, open ? 0xffffff : counter ? 0xff6b3d : left > 0 ? 0x4a5474 : COLORS.gold);
+    if (left > 0 && !open) h.g.fillStyle(0x8fa4e0, 1).fillRect(h.x + 9, h.y + h.h - 12, (h.w - 18) * left, 3);
   }
 
   /**
@@ -6539,15 +6536,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const g = h.g.clear();
     const ready = left <= 0;
     if (this.touch) return void this.touch.setDashReady(ready);
-    pixRound(g.fillStyle(0x101828, 1), h.x, h.y, h.w, h.h, 8);
-    pixRound(g.fillStyle(ready ? 0x3f8fd0 : 0x3a4560, 1), h.x + 3, h.y + 3, h.w - 6, h.h - 6, 6);
+    drawHudFrame(g, h.x, h.y, h.w, h.h, ready ? 0x3f9fe0 : 0x4a5474);
     // Icono pixel: tres rayas de velocidad y una flecha
     const ix = h.x + h.w - 44;
     const iy = h.y + h.h / 2;
-    g.fillStyle(0x1d2848, 1).fillRect(ix - 2, iy - 9, 34, 18);
     g.fillStyle(ready ? 0xffffff : 0x8c98b6, 1).fillRect(ix, iy - 6, 10, 3).fillRect(ix + 3, iy - 1, 12, 3).fillRect(ix, iy + 4, 10, 3);
     g.fillRect(ix + 18, iy - 7, 3, 15).fillRect(ix + 21, iy - 5, 3, 11).fillRect(ix + 24, iy - 3, 3, 7).fillRect(ix + 27, iy - 1, 2, 3);
-    if (!ready) g.fillStyle(0x9fd3ff, 1).fillRect(h.x + 3, h.y + h.h - 7, (h.w - 6) * left, 4);
+    if (!ready) g.fillStyle(0x9fd3ff, 1).fillRect(h.x + 9, h.y + h.h - 12, (h.w - 18) * left, 3);
     h.glyph?.destroy();
     h.glyph = undefined;
     if (device !== 'touch') {
@@ -6672,9 +6667,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (h.shown === key) return;
     h.shown = key;
     h.g.clear();
-    drawBox(h.g, h.x, h.y, h.w, h.h, { fill: 0x1d2440 });
-    const inner = { x: h.x + 10, y: h.y + 10, w: h.w - 20, h: h.h - 20 };
-    if (fill > 0) h.g.fillStyle(on ? 0xff3d3d : 0xff9a3d, 1).fillRect(inner.x, inner.y, Math.max(2, inner.w * fill), inner.h);
+    gauge(h.g, h.x + 6, h.y + 6, h.w - 12, h.h - 12, fill, on ? 0xff3d3d : 0xff8a2a, { ticks: 4, edge: on ? 0xff8a3d : undefined });
     h.text.setText(on ? '¡Adrenalina!' : 'Adrenalina').setColor(on ? '#fff3b0' : '#f8f8f8');
   }
 
@@ -6721,7 +6714,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       return void h.text.setText('Sin objeto activo');
     }
     const ready = isCharged(this.active!.charge, a.charge);
-    pixOval(g.fillStyle(0x000000, 0.35), x + 36, y + 40, 44);
+    socket(g, x + 36, y + 40, 24, ready ? COLORS.gold : undefined);
     if (!this.activeIcon || !this.activeIcon.active) {
       this.activeIcon = this.add.image(x + 36, y + 40, itemIconKey(a.id)).setScale(2.4);
       this.hudLayer.add(this.activeIcon);
@@ -6758,7 +6751,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const img = this.add.image(x, y, key);
       // El icono cabe en su círculo sea cual sea el tamaño de su textura
       img.setScale(Math.min(2.2, (HUD_ITEM_R * 2 - 6) / Math.max(1, img.width, img.height)));
-      const objs: Phaser.GameObjects.GameObject[] = [pixOval(this.add.graphics({ x, y }).fillStyle(0x000000, 0.35), 0, 0, HUD_ITEM_R * 2), img];
+      const hole = this.add.graphics();
+      socket(hole, x, y, HUD_ITEM_R);
+      const objs: Phaser.GameObjects.GameObject[] = [hole, img];
       // T73: nivel de mejora de la forja («+2») arriba a la izquierda del icono
       const lv = levelOf(this.itemLevels, id);
       if (lv > 0) objs.push(this.add.text(x - 18, y - 16, `+${lv}`, { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: '#ffcc80' }).setOrigin(0, 0).setStroke('#101828', 4));
@@ -11372,7 +11367,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Paleta del bioma para los paneles y, en la interfaz clásica, el fondo de las franjas de alrededor de la sala. */
   private themeHud(hud: <T extends Phaser.GameObjects.GameObject>(o: T) => T) {
     const th = hudThemeFor(this.biome.id);
-    setHudPalette(th);
     if (!this.big) {
       // El fondo tiene unas 60 000 órdenes de dibujo: se pinta una vez en una imagen por franja (ver bakedGraphics.ts)
       const backRects = strips();
@@ -11388,15 +11382,15 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       addHudAmbient(this, th, (o) => hud(o), lowFx());
     }
     const prevBg = document.body.style.background;
-    document.body.style.background = `#${th.bg.toString(16).padStart(6, '0')}`;
+    const around = this.big ? th.bg : wallShade(th);
+    document.body.style.background = `#${around.toString(16).padStart(6, '0')}`;
     // Entre las cámaras del HUD (pantalla ancha) se veía el azul de fondo del juego en franjas: en partida, el color del bioma
     const clear = (this.renderer as unknown as { config: { backgroundColor: Phaser.Display.Color } }).config;
     const prevClear = clear.backgroundColor;
-    clear.backgroundColor = Phaser.Display.Color.ValueToColor(th.bg);
+    clear.backgroundColor = Phaser.Display.Color.ValueToColor(around);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       document.body.style.background = prevBg;
       clear.backgroundColor = prevClear;
-      setHudPalette(null);
     });
   }
 
@@ -11761,6 +11755,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (this.tiredRooms > 0) status.push('Cansado');
     return {
       name: this.starterName.charAt(0).toUpperCase() + this.starterName.slice(1),
+      face: `${this.playerKey}-front`,
+      type: this.playerTypes[0] ?? 'normal',
       progress: progressText(this.mode, this.floorNum),
       status,
       foes,
@@ -12233,16 +12229,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const { x, y, w, h } = GameScene.AUTO_BTN;
     const on = m !== 'off';
     const g = b.g.clear();
-    const u = 4;
-    g.fillStyle(0x101828, 0.92).fillRect(x + u, y, w - 2 * u, h).fillRect(x, y + u, w, h - 2 * u);
-    g.fillStyle(on ? 0x3fbf6a : 0x5a6478, 1).fillRect(x + u, y + u, w - 2 * u, u).fillRect(x + u, y + h - 2 * u, w - 2 * u, u);
-    g.fillRect(x + u, y + u, u, h - 2 * u).fillRect(x + w - 2 * u, y + u, u, h - 2 * u);
-    // Luz: 4×4 píxeles de arte con brillo
-    const lx = x + 16;
-    const ly = y + h / 2 - 8;
-    g.fillStyle(0x0a0f1a, 1).fillRect(lx - u, ly - u, 16 + 2 * u, 16 + 2 * u);
-    g.fillStyle(on ? 0x5cff8a : 0x3a4252, 1).fillRect(lx, ly, 16, 16);
-    g.fillStyle(on ? 0xd8ffe4 : 0x5a6478, 1).fillRect(lx, ly, u, u);
+    drawHudFrame(g, x, y, w, h, on ? 0x3fbf6a : undefined);
+    // Luz redonda con brillo
+    const [lx, ly] = [x + 26, y + h / 2];
+    socket(g, lx, ly, 12, on ? 0x3fbf6a : undefined);
+    g.fillStyle(on ? 0x5cff8a : 0x3a4672, 1).fillRect(lx - 6, ly - 3, 12, 6).fillRect(lx - 3, ly - 6, 6, 12);
+    g.fillStyle(on ? 0xeaffee : 0x6a78a8, 1).fillRect(lx - 3, ly - 3, 3, 3);
     b.t.setText(AUTO_MODE_SHORT[m]).setColor(on ? '#f8f8f8' : '#9aa3b5');
   }
 

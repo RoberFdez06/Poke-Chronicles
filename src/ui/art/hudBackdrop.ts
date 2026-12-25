@@ -1,5 +1,5 @@
 // Fondo temático de los laterales de la partida (lo que queda fuera de la sala): color y textura del bioma, motivos
-// en pixel art (hojas, cristales, olas, lava, ladrillos, nieve…) y un marco de columna alrededor de la sala.
+// en pixel art (hojas, cristales, olas, lava, ladrillos, nieve…) y un marco de metal alrededor de la sala.
 // Se dibuja una vez por piso; la única animación son unas pocas motas (copos, ascuas, hojas…) y se quita con lowFx.
 import Phaser from 'phaser';
 import { GAME_VIEW, H, W } from '../layout';
@@ -38,54 +38,62 @@ export function strips() {
   ];
 }
 
+/** Azul noche teñido con el color del bioma. */
+const wallBase = (t: HudTheme) => mix(mix(t.bg, t.accent, 0.12), 0x1a2246, 0.62);
+/** Lo que queda fuera de las columnas en pantallas muy anchas: el tono de fondo del muro. */
+export const wallShade = (t: HudTheme) => mix(wallBase(t), 0x05060f, 0.72);
+
+/** Muro de sillares en azul noche, teñido con el color del bioma, y un marco de metal alrededor de la sala. */
 export function drawHudBackdrop(g: Phaser.GameObjects.Graphics, t: HudTheme, seed = 1) {
   g.clear();
   const r = rng(seed ^ 0x51ed);
-  const dark = mix(t.bg, 0x000000, 0.35);
+  const base = wallBase(t);
+  const [ink, low, mid, lit, top] = [mix(base, 0x05060f, 0.72), mix(base, 0x05060f, 0.42), mix(base, 0x05060f, 0.18), base, mix(base, 0xffffff, 0.16)];
+  const [bw, bh, u] = [48, 24, 3];
   for (const s of strips()) {
-    g.fillStyle(t.bg, 1).fillRect(s.x, s.y, s.w, s.h);
-    // Textura: baldosas de 16 px con un borde de luz y otro de sombra, desplazadas por filas
-    for (let y = s.y; y < s.y + s.h; y += 16) {
-      const off = ((y / 16) & 1) * 8;
-      for (let x = s.x - off; x < s.x + s.w; x += 16) {
-        const x0 = Math.max(s.x, x);
-        const w0 = Math.min(x + 16, s.x + s.w) - x0;
-        if (w0 <= 0) continue;
-        g.fillStyle(t.bg2, 1).fillRect(x0, y, w0, 4);
-        g.fillStyle(dark, 0.5).fillRect(x0, y + 12, w0, 4);
-      }
+    g.fillStyle(ink, 1).fillRect(s.x, s.y, s.w, s.h);
+    // Los sillares casan entre franjas: se cuentan desde la esquina de la pantalla
+    for (let j = Math.floor(s.y / bh); j * bh < s.y + s.h; j++) for (let i = Math.floor(s.x / bw) - 1; i * bw < s.x + s.w; i++) {
+      const v = Math.imul((i + 40) * 73856093 ^ (j + 9) * 19349663, 83492791) >>> 0;
+      const q = (v >>> 8) % 100;
+      const box = (dx: number, dy: number, w: number, h: number, c: number) => {
+        const x0 = Math.max(s.x, i * bw + (j % 2) * (bw / 2) + dx);
+        const x1 = Math.min(s.x + s.w, i * bw + (j % 2) * (bw / 2) + dx + w);
+        const y0 = Math.max(s.y, j * bh + dy);
+        const y1 = Math.min(s.y + s.h, j * bh + dy + h);
+        if (x1 > x0 && y1 > y0) g.fillStyle(c, 1).fillRect(x0, y0, x1 - x0, y1 - y0);
+      };
+      const face = q < 22 ? low : q > 88 ? lit : mid;
+      box(u, u, bw - u, bh - u, face);
+      box(u, u, bw - u, u, q > 60 ? top : lit);
+      box(u, u * 2, u, bh - u * 3, lit);
+      box(u, bh - u, bw - u, u, ink);
+      box(bw - u, u * 2, u, bh - u * 3, low);
+      // Muescas y grietas sueltas
+      for (let k = 0; k < 3; k++) if ((v >>> (k * 5)) % 7 < 2) box(u * (2 + ((v >>> (k * 4)) % 12)), u * (3 + ((v >>> (k * 3 + 2)) % 3)), u * (1 + (k % 2)), u, k ? low : top);
     }
   }
-  // Motivos repartidos por los laterales (tenues: encima van los paneles)
-  for (const s of strips().slice(0, 2)) {
-    for (let y = s.y + 8; y < s.y + s.h - 24; y += 72) {
-      for (let x = s.x + 8; x < s.x + s.w - 24; x += 64) {
-        if (r() < 0.35) continue;
-        const jx = Math.floor(r() * 24);
-        const jy = Math.floor(r() * 24);
-        drawMotif(g, t, x + jx, y + jy, 3, 0.45, r() < 0.5);
-      }
-    }
-  }
-  // Columna alrededor de la sala: sombra, acento oscuro y filete de brillo
+  // El motivo del bioma, tallado aquí y allá
+  for (const s of strips().slice(0, 2)) for (let y = s.y + 20; y < s.y + s.h - 40; y += 96) for (let x = s.x + 12; x < s.x + s.w - 32; x += 84) if (r() < 0.5) drawMotif(g, t, x + Math.floor(r() * 16) * 3, y + Math.floor(r() * 16) * 3, 3, 0.4, r() < 0.5);
+  // Marco de la sala
   const gv = GAME_VIEW;
-  const ring = (i: number, c: number, a: number) => {
-    g.fillStyle(c, a);
-    g.fillRect(gv.x - i, gv.y - i, gv.w + 2 * i, 4).fillRect(gv.x - i, gv.y + gv.h + i - 4, gv.w + 2 * i, 4);
-    g.fillRect(gv.x - i, gv.y - i, 4, gv.h + 2 * i).fillRect(gv.x + gv.w + i - 4, gv.y - i, 4, gv.h + 2 * i);
+  const E = [0x2c3668, 0x4c5c98, 0x7c92cc, 0xb4c6f4, 0xf0f6ff];
+  const ring = (i: number, w: number, hi: number, lo: number) => {
+    g.fillStyle(hi, 1).fillRect(gv.x - i, gv.y - i, gv.w + 2 * i, w).fillRect(gv.x - i, gv.y - i, w, gv.h + 2 * i);
+    g.fillStyle(lo, 1).fillRect(gv.x - i, gv.y + gv.h + i - w, gv.w + 2 * i, w).fillRect(gv.x + gv.w + i - w, gv.y - i, w, gv.h + 2 * i);
   };
-  ring(12, 0x000000, 0.35);
-  ring(8, mix(t.accent, 0x000000, 0.5), 1);
-  ring(4, t.accent, 1);
-  // Remaches del bioma en las cuatro esquinas de la sala y a mitad de cada lado
-  const studs: [number, number][] = [
-    [gv.x - 12, gv.y - 12], [gv.x + gv.w + 4, gv.y - 12], [gv.x - 12, gv.y + gv.h + 4], [gv.x + gv.w + 4, gv.y + gv.h + 4],
-    [gv.x - 12, gv.y + gv.h / 2 - 4], [gv.x + gv.w + 4, gv.y + gv.h / 2 - 4],
-  ];
-  for (const [x, y] of studs) {
-    g.fillStyle(0x000000, 0.5).fillRect(x, y, 8, 8);
-    g.fillStyle(t.accentHi, 1).fillRect(x, y, 6, 6);
-    g.fillStyle(0xffffff, 0.6).fillRect(x, y, 2, 2);
+  ring(18, 3, 0x05060f, 0x05060f);
+  ring(15, 3, E[3], E[1]);
+  ring(12, 6, E[2], E[2]);
+  ring(6, 3, E[1], E[3]);
+  ring(3, 3, 0x05060f, 0x05060f);
+  // Remaches: gemas del color del bioma en las esquinas y a mitad de los lados
+  for (const [x, y] of [[gv.x - 9, gv.y - 9], [gv.x + gv.w + 9, gv.y - 9], [gv.x - 9, gv.y + gv.h + 9], [gv.x + gv.w + 9, gv.y + gv.h + 9], [gv.x - 9, gv.y + gv.h / 2], [gv.x + gv.w + 9, gv.y + gv.h / 2], [gv.x + gv.w / 2, gv.y - 9], [gv.x + gv.w / 2, gv.y + gv.h + 9]]) {
+    g.fillStyle(0x05060f, 1).fillRect(x - 12, y - 9, 24, 18).fillRect(x - 9, y - 12, 18, 24);
+    g.fillStyle(E[3], 1).fillRect(x - 9, y - 6, 18, 12).fillRect(x - 6, y - 9, 12, 18);
+    g.fillStyle(mix(t.accent, 0x05060f, 0.35), 1).fillRect(x - 6, y - 6, 12, 12);
+    g.fillStyle(t.accent, 1).fillRect(x - 6, y - 6, 9, 9);
+    g.fillStyle(0xffffff, 1).fillRect(x - 6, y - 6, 3, 3);
   }
   return g;
 }

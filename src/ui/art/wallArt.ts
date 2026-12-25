@@ -180,3 +180,27 @@ export function poolPixels(c: number, w: number, h: number, power: number): Pain
   }
   return { w, h: b.h, px: b.px };
 }
+
+/** Pilar de esquina visto desde arriba: losa biselada con molduras, desconchones y un rombo tallado. */
+export const CORNER = 32;
+export function cornerPixels(wall: number): Painted {
+  const b = new Board(CORNER, CORNER, true);
+  const t = [mixColor(wall, 0x05060f, 0.62), mixColor(wall, 0x05060f, 0.34), wall, mixColor(wall, 0xffffff, 0.16), mixColor(wall, 0xffffff, 0.32), mixColor(wall, 0xffffff, 0.5)];
+  const n = CORNER;
+  b.each((x, y) => {
+    const d = Math.min(x, y, n - 1 - x, n - 1 - y);
+    if (d === 0) return 0x101828;
+    // A qué cara mira el bisel: arriba y a la izquierda, con luz; abajo y a la derecha, en sombra
+    const lit = x + y < n - 1 ? 1 : -1;
+    const grain = b.speck(x, y, 5) > 0.9 ? -1 : b.speck(x >> 1, y >> 1, 8) > 0.88 ? 1 : 0;
+    if (d <= 2) return t[lit > 0 ? 5 - d : d - 1];
+    if (d <= 5) return t[clamp((lit > 0 ? 3 : 2) + (d === 5 ? 1 : 0) + grain, 0, 5)];
+    if (d === 6) return t[lit > 0 ? 0 : 1];
+    if (d === 7) return t[lit > 0 ? 1 : 4];
+    const [dx, dy] = [x - 15.5, y - 15.5];
+    const r = Math.abs(dx) + Math.abs(dy);
+    if (r < 7) return r > 5.4 ? t[0] : r > 3.6 ? t[dx + dy < 0 ? 5 : 1] : t[dx + dy < 0 ? 4 : 3];
+    return t[clamp(2 + grain - (dx + dy > 9 ? 1 : 0), 0, 5)];
+  });
+  return { w: n, h: n, px: b.px };
+}

@@ -2,10 +2,9 @@ import Phaser from 'phaser';
 import type { Floor, Room } from '../level/floorGen';
 import { doorKey, type Dir } from '../level/floorGen';
 import { lowFx } from '../ui/theme';
-import { DEFAULT_HUD_THEME, mix, type HudTheme } from '../ui/art/hudTheme';
-import { drawMotif } from '../ui/art/hudBackdrop';
+import { mix } from '../ui/art/hudTheme';
 
-// Minimapa en pixel art: marco del bioma (hudTheme.ts) con motivos en las esquinas, niebla de guerra con lo explorado
+// Minimapa en pixel art: marco de metal como el resto de la interfaz, niebla de guerra con lo explorado
 // aclarado, salas como baldosas con relieve y textura, pasillos con detalle según la puerta (normal, cerrada mientras
 // hay pelea, del jefe, oculta abierta con bomba), el camino recorrido, iconos animados (el jefe respira, el tesoro
 // brilla, tu Poké Ball bota) y la sala actual con un marco que late. La capa animada es aparte y pequeña: el mapa
@@ -16,7 +15,10 @@ const CELL_H = 18;
 const GAP = 6;
 const PAD = 8;
 
-const INK = 0x101828;
+const INK = 0x07060f;
+/** Niebla de lo que no se ha explorado. */
+const FOG = 0x0c1024;
+const FOG_HI = 0x141a38;
 
 /** Iconos de 7×7 (cada letra es un color de la paleta del icono; '.' vacío). */
 const ICONS: Record<string, { rows: string[]; pal: Record<string, number> }> = {
@@ -89,9 +91,8 @@ function drawLootMark(g: Phaser.GameObjects.Graphics, kind: string, x: number, y
   }
 }
 
-/** Extras del minimapa (todo opcional; sin ellos sale como antes con el tema azul). */
+/** Extras del minimapa (todo opcional). */
 export interface MinimapExtras {
-  theme?: HudTheme;
   /** Salas por las que has pasado, en orden (trazo del camino). */
   trail?: readonly number[];
   /** Salas limpias (sus puertas están abiertas). */
@@ -284,7 +285,6 @@ export function drawMinimap(
   extras: MinimapExtras = {},
 ): number {
   g.clear();
-  const th = extras.theme ?? DEFAULT_HUD_THEME;
   const exists = (id: number | undefined): id is number => id !== undefined && id >= 0 && id < floor.rooms.length;
 
   // Solo ids de este piso: un `visited` de otro piso no puede pintar salas fantasma
@@ -320,24 +320,26 @@ export function drawMinimap(
   const h = (maxY - minY + 1) * (CH + G) - G + P * 2;
   const left = snap(right - w);
 
-  // Marco del bioma: borde oscuro, acento, filete claro y remaches; dentro, la niebla con una trama suave
-  g.fillStyle(INK, 0.95).fillRect(left + u, top, w - 2 * u, h).fillRect(left, top + u, w, h - 2 * u);
-  g.fillStyle(th.accent, 1).fillRect(left + u, top + u, w - 2 * u, u).fillRect(left + u, top + h - 2 * u, w - 2 * u, u);
-  g.fillRect(left + u, top + u, u, h - 2 * u).fillRect(left + w - 2 * u, top + u, u, h - 2 * u);
-  g.fillStyle(th.accentHi, 1).fillRect(left + 2 * u, top + u, w - 4 * u, u);
-  g.fillStyle(mix(th.accent, 0x000000, 0.45), 1).fillRect(left + 2 * u, top + h - 2 * u, w - 4 * u, u);
-  g.fillStyle(th.fog, 0.95).fillRect(left + 2 * u, top + 2 * u, w - 4 * u, h - 4 * u);
-  g.fillStyle(th.panel, 0.9);
-  for (let yy = top + 2 * u; yy < top + h - 2 * u; yy += 2 * u) {
-    for (let xx = left + 2 * u + ((yy / u) % 4 === 0 ? 0 : u); xx < left + w - 2 * u; xx += 2 * u) g.fillRect(xx, yy, u, u);
+  // Marco de metal como el resto de la interfaz, con cantoneras; dentro, la niebla en azul noche con una trama suave
+  const E = [0x2c3668, 0x4c5c98, 0x7c92cc, 0xb4c6f4, 0xf0f6ff];
+  g.fillStyle(INK, 1).fillRect(left + u, top, w - 2 * u, h).fillRect(left, top + u, w, h - 2 * u);
+  g.fillStyle(E[2], 1).fillRect(left + 2 * u, top + u, w - 4 * u, h - 2 * u).fillRect(left + u, top + 2 * u, w - 2 * u, h - 4 * u);
+  g.fillStyle(E[3], 1).fillRect(left + 2 * u, top + u, w - 4 * u, u).fillRect(left + u, top + 2 * u, u, h - 4 * u);
+  g.fillStyle(E[0], 1).fillRect(left + 2 * u, top + h - 2 * u, w - 4 * u, u).fillRect(left + w - 2 * u, top + 2 * u, u, h - 4 * u);
+  g.fillStyle(INK, 1).fillRect(left + 2 * u, top + 2 * u, w - 4 * u, h - 4 * u);
+  g.fillStyle(FOG, 1).fillRect(left + 3 * u, top + 3 * u, w - 6 * u, h - 6 * u);
+  g.fillStyle(FOG_HI, 1);
+  for (let yy = top + 3 * u; yy < top + h - 3 * u; yy += 2 * u) {
+    for (let xx = left + 3 * u + ((yy / u) % 4 === 0 ? 0 : u); xx < left + w - 3 * u; xx += 2 * u) g.fillRect(xx, yy, u, u);
   }
-  // Motivos del bioma en las esquinas de arriba (pequeños, encima del borde)
-  const mp = Math.max(1, Math.round(u));
-  if (w > 24 * mp) {
-    drawMotif(g, th, left - 2 * mp, top - 3 * mp, mp, 1);
-    drawMotif(g, th, left + w - 6 * mp, top - 3 * mp, mp, 1, true);
+  for (const [sx, sy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const put = (i: number, j: number, n: number, m: number, c: number) => g.fillStyle(c, 1).fillRect(sx ? left + w - (i + n) * u : left + i * u, sy ? top + h - (j + m) * u : top + j * u, n * u, m * u);
+    put(1, 1, 5, 2, E[2]);
+    put(1, 1, 2, 5, E[2]);
+    put(1, 1, 5, 1, sy ? E[0] : E[4]);
+    put(1, 1, 1, 5, sx ? E[0] : E[4]);
+    put(2, 2, 1, 1, 0xffd34d);
   }
-  for (const [cx, cy] of [[left + 2 * u, top + h - 3 * u], [left + w - 3 * u, top + h - 3 * u]]) g.fillStyle(th.accentHi, 1).fillRect(cx, cy, u, u);
 
   const pos = (r: Room) => ({ x: left + P + (r.gx - minX) * (CW + G), y: top + P + (r.gy - minY) * (CH + G) });
   g.setData('layout', { left, top, w, h, CW, CH, G, P, minX, minY, rooms, visited: seenSet } satisfies MapLayout);
@@ -347,8 +349,8 @@ export function drawMinimap(
     const { x, y } = pos(r);
     const seen = seenSet.has(r.id);
     const e = snap(G / 2);
-    g.fillStyle(th.bg2, seen ? 0.55 : 0.25).fillRect(x - e, y - e, CW + 2 * e, CH + 2 * e);
-    if (seen) g.fillStyle(th.bg2, 0.3).fillRect(x - e - u, y - e + u, CW + 2 * e + 2 * u, CH + 2 * e - 2 * u);
+    g.fillStyle(0x28346c, seen ? 0.8 : 0.35).fillRect(x - e, y - e, CW + 2 * e, CH + 2 * e);
+    if (seen) g.fillStyle(0x28346c, 0.45).fillRect(x - e - u, y - e + u, CW + 2 * e + 2 * u, CH + 2 * e - 2 * u);
   }
 
   // Pasillos (debajo de las salas): normal, cerrado mientras hay pelea, del jefe y oculto ya abierto
@@ -407,7 +409,7 @@ export function drawMinimap(
     const bx2 = b.x + CW / 2;
     const by2 = b.y + CH / 2;
     const steps = Math.max(1, Math.round(Math.hypot(bx2 - ax, by2 - ay) / (3 * u)));
-    g.fillStyle(th.accentHi, fade);
+    g.fillStyle(0xffd34d, fade);
     for (let s2 = 1; s2 < steps; s2++) g.fillRect(snap(ax + ((bx2 - ax) * s2) / steps) - u / 2, snap(ay + ((by2 - ay) * s2) / steps) - u / 2, u, u);
   }
 
@@ -421,8 +423,8 @@ export function drawMinimap(
     if (isCurrent) cur = { x, y };
     if (seen) {
       // Baldosa con relieve: borde, lado oscuro abajo, cara clara con textura, bisel y brillo arriba
-      const face = isCurrent ? 0xffffff : mix(0xc8d2ea, th.accentHi, 0.18);
-      const side = isCurrent ? 0xb8c4e6 : mix(0x6a7898, th.edge, 0.4);
+      const face = isCurrent ? 0xffffff : 0xc4d0f0;
+      const side = isCurrent ? 0xb8c4e6 : 0x5c6ca4;
       g.fillStyle(INK, 1).fillRect(x, y, CW, CH);
       g.fillStyle(side, 1).fillRect(x + u, y + u, CW - 2 * u, CH - 2 * u);
       g.fillStyle(face, 1).fillRect(x + u, y + u, CW - 2 * u, CH - 3 * u);
@@ -433,8 +435,8 @@ export function drawMinimap(
       if (cleared && !cleared.has(r.id) && !isCurrent && r.kind !== 'start') g.fillStyle(0xd83a2e, 1).fillRect(x + CW - 3 * u, y + u, 2 * u, 2 * u);
     } else {
       // Sin explorar: silueta en la niebla con borde punteado
-      g.fillStyle(mix(th.fog, 0xffffff, 0.08), 1).fillRect(x, y, CW, CH);
-      g.fillStyle(mix(th.edge, th.fog, 0.3), 1);
+      g.fillStyle(0x1a2246, 1).fillRect(x, y, CW, CH);
+      g.fillStyle(0x46548c, 1);
       for (let i = 0; i < CW; i += 2 * u) g.fillRect(x + i, y, u, u).fillRect(x + i, y + CH - u, u, u);
       for (let i = 0; i < CH; i += 2 * u) g.fillRect(x, y + i, u, u).fillRect(x + CW - u, y + i, u, u);
     }

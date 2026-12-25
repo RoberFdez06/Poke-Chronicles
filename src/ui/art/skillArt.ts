@@ -171,6 +171,55 @@ export function metalPanel(g: G, x: number, y: number, w: number, h: number, edg
   for (const [cx, cy] of [[bx + u * 2, by + u * 2], [bx + bw - u * 3, by + u * 2], [bx + u * 2, by + bh - u * 3], [bx + bw - u * 3, by + bh - u * 3]]) g.fillStyle(R[4], 1).fillRect(cx, cy, u, u);
 }
 
+/** Metal de un hueco del HUD sin color propio. */
+export const STEEL_EDGE = 0x6c82bc;
+
+/**
+ * Barra de la partida: hueco hundido en una moldura de metal y relleno con luz arriba y sombra abajo. `f` de 0 a 1;
+ * `ghost`: hasta dónde llega el rastro claro de lo que se acaba de perder; `ticks`: en cuántas partes se marca.
+ */
+export function gauge(g: G, x: number, y: number, w: number, h: number, f: number, color: number, o: { ghost?: number; ticks?: number; edge?: number } = {}) {
+  const u = 3;
+  const E = rampFor(o.edge ?? STEEL_EDGE);
+  stepped(g, x - u * 2, y - u * 2, w + u * 4, h + u * 4, INK, 1, u);
+  stepped(g, x - u, y - u, w + u * 2, h + u * 2, E[2], 1, u);
+  g.fillStyle(E[4], 1).fillRect(x, y + h, w, u);
+  g.fillStyle(E[1], 1).fillRect(x, y - u, w, u);
+  g.fillStyle(0x0c1024, 1).fillRect(x, y, w, h);
+  g.fillStyle(0x1c2446, 1).fillRect(x, y + u, w, h - u);
+  const [on, trail] = [f, o.ghost ?? 0].map((v) => (v > 0 ? Math.max(u, Math.round((w * Math.min(1, v)) / u) * u) : 0));
+  if (trail > on) g.fillStyle(0xfff0c8, 1).fillRect(x + on, y, trail - on, h).fillStyle(0xd8a878, 1).fillRect(x + on, y + h - u, trail - on, u);
+  if (on > 0) {
+    const C = rampFor(color);
+    g.fillStyle(C[3], 1).fillRect(x, y, on, h);
+    g.fillStyle(C[5], 1).fillRect(x, y, on, u);
+    g.fillStyle(C[4], 1).fillRect(x, y + u, on, u);
+    g.fillStyle(C[2], 1).fillRect(x, y + h - u * 2, on, u);
+    g.fillStyle(C[1], 1).fillRect(x, y + h - u, on, u);
+    // Punta encendida
+    if (on < w) g.fillStyle(0xffffff, 0.75).fillRect(x + on - u, y + u, u, h - u * 2);
+  }
+  const n = o.ticks ?? 0;
+  for (let i = 1; i < n; i++) g.fillStyle(0x05060f, 0.5).fillRect(x + Math.round((w * i) / n / u) * u, y + h - u * 2, u, u * 2);
+}
+
+/** Hueco redondo hundido donde va un icono del HUD (cx, cy = centro). */
+export function socket(g: G, cx: number, cy: number, r: number, edge = STEEL_EDGE, u = 3) {
+  const E = rampFor(edge);
+  const ring = (rr: number, c: number) => {
+    g.fillStyle(c, 1);
+    for (let y = -rr; y < rr; y += u) {
+      const half = Math.round(Math.sqrt(Math.max(0, rr * rr - (y + u / 2) ** 2)) / u) * u;
+      if (half > 0) g.fillRect(cx - half, cy + y, half * 2, u);
+    }
+  };
+  ring(r, INK);
+  ring(r - u, E[2]);
+  g.fillStyle(E[4], 1).fillRect(cx - u * 2, cy - r + u, u * 4, u);
+  ring(r - u * 2, 0x0c1024);
+  g.fillStyle(0x1c2446, 1).fillRect(cx - r + u * 4, cy + u, (r - u * 4) * 2, Math.max(u, r - u * 4));
+}
+
 /** Barra de un dato (0-1) por tramos, con luz arriba y sombra abajo. */
 export function statBar(g: G, x: number, y: number, w: number, h: number, f: number, R: Ramp, u = 2) {
   stepped(g, x - u, y - u, w + u * 2, h + u * 2, INK, 1, u);

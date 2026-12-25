@@ -297,10 +297,7 @@ export function addHpBar(scene: Phaser.Scene, x: number, y: number, w: number, h
   const g = scene.add.graphics();
   const set = (ratio: number) => {
     const r = Math.max(0, Math.min(1, ratio));
-    g.clear();
-    pixRound(g.fillStyle(COLORS.navy, 1), bx - 3, y - 3, bw + 6, h + 6, (h + 6) / 2);
-    pixRound(g.fillStyle(COLORS.hpTrack, 1), bx, y, bw, h, h / 2);
-    if (r > 0) pixRound(g.fillStyle(hpColor(r), 1), bx, y, Math.max(h, bw * r), h, h / 2);
+    drawMeter(g.clear(), bx - 3, y - 3, bw + 6, h + 6, r, hpColor(r));
   };
   set(1);
   return { label, g, set, objects: [g, label] as Phaser.GameObjects.GameObject[] };

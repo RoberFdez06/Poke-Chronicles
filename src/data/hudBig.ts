@@ -51,14 +51,15 @@ const TILE_W = 148;
 const TILE_GAP = 8;
 
 export const BIG_HUD = {
-  // --- Arriba a la izquierda: pausa, nombre y vida; al lado, adrenalina y medidor de poder; debajo, contadores ---
-  pause: { x: 12, y: TOP.y + 5, w: 60, h: 60 },
-  hp: { x: 82, y: TOP.y, w: 438, h: TOP.h },
-  hpBar: { x: 92, y: TOP.y + 30, w: 418, h: 32 },
-  name: { x: 94, y: TOP.y + 16, maxW: 210 },
-  progress: { x: 508, y: TOP.y + 16, maxW: 200 },
-  adrenaline: { x: 530, y: TOP.y, w: 288, h: 32 },
-  meter: { x: 530, y: TOP.y + 38, w: 288, h: 32 },
+  // --- Arriba a la izquierda: retrato, nombre y vida, pausa; al lado, adrenalina y medidor de poder; debajo, contadores ---
+  portrait: { x: 12, y: TOP.y, w: 82, h: TOP.h + 4 },
+  hp: { x: 98, y: TOP.y, w: 424, h: TOP.h },
+  hpBar: { x: 112, y: TOP.y + 33, w: 396, h: 24 },
+  name: { x: 114, y: TOP.y + 19, maxW: 210 },
+  progress: { x: 506, y: TOP.y + 19, maxW: 176 },
+  pause: { x: 526, y: TOP.y, w: 52, h: TOP.h },
+  adrenaline: { x: 582, y: TOP.y, w: 240, h: 33 },
+  meter: { x: 582, y: TOP.y + 37, w: 240, h: 33 },
   counters: [...row(COL.left, 92, 85, 70, 2, 8), ...row(COL.left, 170, 85, 70, 2, 8)],
   /** Clima, huevo y cansancio: solo si hay. */
   status: { x: COL.left, y: 250, w: COL.w, h: 140 },
@@ -81,7 +82,7 @@ export const BIG_HUD = {
 /** Barra del jefe y nombre de su ataque: debajo de la franja de arriba y de un aviso de dos líneas (las arenas son grandes y la cámara deja sitio). */
 export const BIG_BOSS = { bar: { x: 480, y: 104, w: 960, h: 60 }, callout: { x: 480, y: 188 } } as const;
 /** Cartel del tutorial: toda la franja de arriba entre la vida y el minimapa (sus salas no tienen puerta arriba). */
-export const BIG_TUTORIAL: HudRect = { x: 530, y: TOP.y, w: 1188, h: TOP.h };
+export const BIG_TUTORIAL: HudRect = { x: 584, y: TOP.y, w: 1134, h: TOP.h };
 /** Panel «Enter: comprar…»: centrado abajo. */
 export const BIG_PROMPT = { x: 960, y: 966, maxW: 900 } as const;
 /** Letra más pequeña de la interfaz grande (px de diseño; en un portátil de 1366 se ve a 14). */
@@ -160,7 +161,7 @@ export function zoneAlpha(zone: BigZone, x: number, y: number, margin = 46): num
 export function bigRects(): Record<string, HudRect> {
   const b = BIG_HUD;
   const out: Record<string, HudRect> = {
-    pause: b.pause, hp: b.hp, adrenaline: b.adrenaline, meter: b.meter, status: b.status, notice: b.notice, map: b.map, foes: b.foes, chain: b.chain,
+    portrait: b.portrait, pause: b.pause, hp: b.hp, adrenaline: b.adrenaline, meter: b.meter, status: b.status, notice: b.notice, map: b.map, foes: b.foes, chain: b.chain,
     itemsTitle: b.itemsTitle, items: b.items, active: b.active, combo: b.combo,
   };
   b.counters.forEach((r, i) => (out[`counter${i}`] = r));

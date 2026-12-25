@@ -4,12 +4,14 @@ import type { HudRect } from '../data/hudLayout';
 import { iconKey, drawPixelGrid, type IconName } from '../ui/art/icons';
 import { itemIconKey } from '../ui/art/itemIcons';
 import { drawMegaStoneHud, drawPowerMeterFill, drawPowerSelHud } from '../ui/art/megaFx';
-import { metalPanel } from '../ui/art/skillArt';
+import { addHabitat } from '../ui/art/habitat';
+import { gauge, metalPanel, socket, STEEL_EDGE } from '../ui/art/skillArt';
+import { standOnFeet, visibleHeight } from '../ui/art/shadow';
 import { lightOf } from '../ui/art/tint';
 import { TOUCH_ICONS } from '../ui/art/touchIcons';
 import { drawBallIcon } from '../ui/art/worldArt';
 import { fitTextBox, fitTextLine, setFitLine } from '../ui/fitText';
-import { drawBox, FONT, HEX, hpColor, lowFx, pixOval } from '../ui/theme';
+import { drawBox, FONT, HEX, hpColor, lowFx } from '../ui/theme';
 import { TOAST_STYLE, type ToastOptions } from '../ui/toast';
 
 /**
@@ -46,6 +48,9 @@ export interface BigForm {
 
 export interface BigHudState {
   name: string;
+  /** Textura de frente y tipo principal, para el retrato. */
+  face: string;
+  type: string;
   progress: string;
   /** Clima, huevo, cansancio (una línea cada uno). */
   status: string[];
@@ -94,17 +99,13 @@ export interface BigHudHost {
 }
 
 const INK = 0x0b1120;
-const PANEL = 0x18213a;
-const EDGE = 0x4a5a86;
-const DIM = 0x3a4560;
+const EDGE = STEEL_EDGE;
+const DIM = 0x4a5474;
 const GOLD = 0xffd34d;
 
-/** Placa del HUD: fondo oscuro casi opaco, para que se lea sobre cualquier pared, y un filo de color. */
-function plate(g: Phaser.GameObjects.Graphics, r: HudRect, edge = EDGE, fill = PANEL) {
-  const { x, y, w, h } = r;
-  g.fillStyle(INK, 0.95).fillRect(x + 4, y, w - 8, h).fillRect(x, y + 4, w, h - 8);
-  g.fillStyle(edge, 1).fillRect(x + 5, y + 3, w - 10, h - 6).fillRect(x + 3, y + 5, w - 6, h - 10);
-  g.fillStyle(fill, 1).fillRect(x + 7, y + 6, w - 14, h - 12).fillRect(x + 6, y + 7, w - 12, h - 14);
+/** Placa del HUD: el mismo metal que los poderes, del color que se le diga (acero si no). */
+function plate(g: Phaser.GameObjects.Graphics, r: HudRect, edge = EDGE, on = false) {
+  metalPanel(g, r.x + 3, r.y + 3, r.w - 6, r.h - 6, edge, on);
 }
 
 type Txt = Phaser.GameObjects.Text;
@@ -117,6 +118,8 @@ export class BigHud {
   private shown: Record<string, string> = {};
   private name: Txt;
   private progress: Txt;
+  private face: Phaser.GameObjects.Container;
+  private faceG: Phaser.GameObjects.Graphics;
   private hpG: Phaser.GameObjects.Graphics;
   private hpText: Txt;
   private hpShown = 1;
@@ -157,13 +160,18 @@ export class BigHud {
     // --- Arriba a la izquierda ---
     const pauseG = this.add(TL, s.add.graphics());
     plate(pauseG, B.pause);
-    pauseG.fillStyle(0xffffff, 1).fillRect(B.pause.x + 19, B.pause.y + 17, 8, 26).fillRect(B.pause.x + 33, B.pause.y + 17, 8, 26);
+    const [px, py] = [B.pause.x + B.pause.w / 2, B.pause.y + B.pause.h / 2];
+    pauseG.fillStyle(INK, 1).fillRect(px - 13, py - 13, 12, 30).fillRect(px + 2, py - 13, 12, 30);
+    pauseG.fillStyle(0xffffff, 1).fillRect(px - 12, py - 15, 9, 27).fillRect(px + 3, py - 15, 9, 27);
+    pauseG.fillStyle(0xa8b8e8, 1).fillRect(px - 12, py + 9, 9, 3).fillRect(px + 3, py + 9, 9, 3);
     this.button(TL, B.pause, 'pause');
     plate(this.add(TL, s.add.graphics()), B.hp);
-    this.name = this.text(TL, B.name.x, B.name.y, 22, '#ffffff', 0);
-    this.progress = this.text(TL, B.progress.x, B.progress.y, BIG_MIN_FONT, '#b8c4e0', 1);
+    this.faceG = this.add(TL, s.add.graphics());
+    this.face = this.add(TL, s.add.container(B.portrait.x + B.portrait.w / 2, B.portrait.y + B.portrait.h / 2));
+    this.name = this.text(TL, B.name.x, B.name.y, 22, '#ffffff', 0).setStroke('#0b1120', 4);
+    this.progress = this.text(TL, B.progress.x, B.progress.y, BIG_MIN_FONT, '#c8d4f8', 1).setStroke('#0b1120', 4);
     this.hpG = this.add(TL, s.add.graphics());
-    this.hpText = this.text(TL, B.hpBar.x + B.hpBar.w / 2, B.hpBar.y + B.hpBar.h / 2, 27, '#ffffff', 0.5).setStroke('#0b1120', 6);
+    this.hpText = this.text(TL, B.hpBar.x + B.hpBar.w / 2, B.hpBar.y + B.hpBar.h / 2, 25, '#ffffff', 0.5).setStroke('#0b1120', 6);
     this.adrG = this.add(TL, s.add.graphics());
     this.adrText = this.text(TL, B.adrenaline.x + B.adrenaline.w / 2, B.adrenaline.y + B.adrenaline.h / 2, BIG_MIN_FONT, '#ffffff', 0.5).setStroke('#0b1120', 5);
     this.meterG = this.add(TL, s.add.graphics());
@@ -173,7 +181,7 @@ export class BigHud {
       const r = B.counters[i];
       const keyed = i >= 2;
       plate(countG, r);
-      const y = r.y + (keyed ? 24 : r.h / 2);
+      const y = r.y + (keyed ? 25 : r.h / 2);
       const icon = this.add(TL, s.add.image(r.x + 24, y, iconKey(id)));
       icon.setScale(Math.min(2.2, 34 / Math.max(icon.width, icon.height)));
       this.counts.push({ icon, text: this.text(TL, r.x + 44, y, 26, '#ffffff', 0) });
@@ -247,6 +255,7 @@ export class BigHud {
     this.paintGlyphs(st);
     if (this.changed('name', st.name)) setFitLine(this.name, st.name, B.name.maxW, 16);
     if (this.changed('progress', st.progress)) setFitLine(this.progress, st.progress, B.progress.maxW, 16);
+    this.paintFace(st);
     this.paintHp(st, now);
     this.paintBars(st);
     [st.coins, st.keys, st.bombs, st.potions].forEach((n, i) => {
@@ -256,7 +265,7 @@ export class BigHud {
     if (this.changed('foes', String(st.foes))) {
       const on = st.foes > 0;
       this.foesG.clear();
-      if (on) plate(this.foesG, B.foes, 0xc8483a);
+      if (on) plate(this.foesG, B.foes, 0xe0483a);
       this.foesIcon.setVisible(on);
       setFitLine(this.foesText.setVisible(on), st.foes === 1 ? 'Queda 1' : `Quedan ${st.foes}`, B.foes.w - 60, 16);
     }
@@ -299,9 +308,35 @@ export class BigHud {
     }
   }
 
+  /** Retrato: tu Pokémon en el paisaje de su tipo. Se rehace al evolucionar o cambiar de forma. */
+  private paintFace(st: BigHudState) {
+    const s = this.scene;
+    if (!s.textures.exists(st.face) || !this.changed('face', `${st.face}:${st.type}`)) return;
+    this.face.removeAll(true);
+    const { w, h } = B.portrait;
+    const [iw, ih] = [w - 18, h - 18];
+    const mon = standOnFeet(s.add.image(0, ih / 2 - 3, st.face));
+    // A tamaño entero o medio: nunca más alto que la ventana, salvo las orejas o los cuernos, que asoman un poco
+    const tall = visibleHeight(mon.setScale(1));
+    mon.setScale(Math.max(1, Math.min(2, Math.floor((ih + 4) / Math.max(1, tall)))) * (tall > ih + 6 ? (ih + 6) / tall : 1));
+    for (const o of [...addHabitat(s, 0, 0, iw, ih, st.type, { ground: 0.6, shadow: 44 }), mon]) this.host.adopt(o, this.face);
+  }
+
+  /** Golpe: el retrato da un respingo y se enciende en blanco. */
+  private hitFace() {
+    const mon = this.face.list[this.face.list.length - 1] as Phaser.GameObjects.Image | undefined;
+    if (!mon || lowFx()) return;
+    mon.setTintFill(0xffffff);
+    this.scene.time.delayedCall(90, () => mon.active && mon.clearTint());
+    this.scene.tweens.killTweensOf(this.face);
+    this.face.x = B.portrait.x + B.portrait.w / 2;
+    this.scene.tweens.add({ targets: this.face, x: this.face.x + 5, duration: 45, yoyo: true, repeat: 2 });
+  }
+
   private paintHp(st: BigHudState, now: number) {
     const max = Math.max(1, st.maxHp);
     const r = Math.max(0, Math.min(1, st.hp / max));
+    if (r < this.hpShown - 0.004) this.hitFace();
     if (r < this.hpShown) {
       if (this.hpTrail < this.hpShown) this.hpTrail = this.hpShown;
       this.hpTrailAt = now + 380;
@@ -313,25 +348,16 @@ export class BigHud {
     const pulse = low && !lowFx() ? Math.floor(now / 130) % 6 : 0;
     if (!this.changed('hp', `${r.toFixed(3)}:${this.hpTrail.toFixed(3)}:${low}:${pulse}`)) return;
     const { x, y, w, h } = B.hpBar;
-    const g = this.hpG.clear();
-    g.fillStyle(low && pulse < 3 ? 0xff4a3a : INK, 1).fillRect(x - 3, y, w + 6, h).fillRect(x, y - 3, w, h + 6);
-    g.fillStyle(0x2a3348, 1).fillRect(x, y, w, h);
-    if (this.hpTrail > r) g.fillStyle(0xfff4d6, 0.9).fillRect(x + w * r, y, w * (this.hpTrail - r), h);
-    if (r > 0) {
-      const bw = Math.max(4, w * r);
-      g.fillStyle(hpColor(r), 1).fillRect(x, y, bw, h);
-      g.fillStyle(0xffffff, 0.28).fillRect(x, y, bw, Math.round(h * 0.28));
-      g.fillStyle(0x000000, 0.2).fillRect(x, y + h - 5, bw, 5);
-    }
+    const hurt = low && pulse < 3;
+    gauge(this.hpG.clear(), x, y, w, h, r, hpColor(r), { ghost: this.hpTrail, ticks: 10, edge: hurt ? 0xff4a3a : undefined });
+    if (this.changed('hurt', String(hurt))) plate(this.faceG.clear(), B.portrait, hurt ? 0xff4a3a : GOLD);
     this.hpText.setText(`${Math.max(0, Math.ceil(st.hp))}/${st.maxHp}`).setColor(low ? '#ffd0c8' : '#ffffff');
   }
 
   private paintBars(st: BigHudState) {
     if (this.changed('adr', `${Math.round(st.adrenaline * 60)}:${st.adrenalineOn}`)) {
       const r = B.adrenaline;
-      const g = this.adrG.clear();
-      plate(g, r, st.adrenalineOn ? 0xff6a3d : EDGE, 0x101828);
-      if (st.adrenaline > 0) g.fillStyle(st.adrenalineOn ? 0xff3d3d : 0xe07a2a, 1).fillRect(r.x + 7, r.y + 7, Math.max(2, (r.w - 14) * st.adrenaline), r.h - 14);
+      gauge(this.adrG.clear(), r.x + 9, r.y + 8, r.w - 18, r.h - 17, st.adrenaline, st.adrenalineOn ? 0xff3d3d : 0xff8a2a, { ticks: 4, edge: st.adrenalineOn ? 0xff8a3d : undefined });
       this.adrText.setText(st.adrenalineOn ? '¡Adrenalina!' : 'Adrenalina');
     }
     const full = st.meter !== null && st.meter >= 1 && !lowFx();
@@ -340,8 +366,8 @@ export class BigHud {
       const g = this.meterG.clear();
       this.meterText.setVisible(st.meter !== null);
       if (st.meter !== null) {
-        plate(g, r, st.meter >= 1 ? GOLD : EDGE, 0x101828);
-        drawPowerMeterFill(g, r.x + 5, r.y + 5, r.w - 10, r.h - 10, st.meter, this.scene.game.loop.time);
+        gauge(g, r.x + 9, r.y + 8, r.w - 18, r.h - 17, 0, GOLD, { edge: st.meter >= 1 ? GOLD : undefined });
+        drawPowerMeterFill(g, r.x + 7, r.y + 6, r.w - 14, r.h - 13, st.meter, this.scene.game.loop.time);
       }
     }
   }
@@ -350,9 +376,9 @@ export class BigHud {
   private tile(g: Phaser.GameObjects.Graphics, r: HudRect, edge: number, left: number) {
     plate(g.clear(), r, left > 0 ? DIM : edge);
     if (left <= 0) return;
-    const h = (r.h - 12) * Math.min(1, left);
-    g.fillStyle(0x000000, 0.45).fillRect(r.x + 6, r.y + 6, r.w - 12, h);
-    g.fillStyle(0xffffff, 0.35).fillRect(r.x + 6, r.y + 6 + h, r.w - 12, 2);
+    const h = Math.round(((r.h - 18) * Math.min(1, left)) / 3) * 3;
+    g.fillStyle(0x05060f, 0.5).fillRect(r.x + 9, r.y + 9, r.w - 18, h);
+    g.fillStyle(lightOf(edge), 0.8).fillRect(r.x + 9, r.y + 9 + Math.max(0, h - 3), r.w - 18, 3);
   }
 
   private paintActions(st: BigHudState) {
@@ -404,19 +430,25 @@ export class BigHud {
     if (!this.changed('active', a ? `${a.id}:${a.charge}/${a.max}:${beat}` : 'no')) return;
     const r = B.active;
     const g = this.activeG.clear();
-    plate(g, r, ready ? (beat ? 0xffe680 : GOLD) : EDGE);
+    plate(g, r, ready ? GOLD : EDGE, ready && !!beat);
     this.activeIcon.setVisible(!!a);
     if (!a) {
       this.activeText.setPosition(r.x + r.w / 2, r.y + r.h / 2).setText('Sin objeto\nactivo').setAlign('center').setAlpha(0.6);
       return;
     }
-    pixOval(g.fillStyle(0x000000, 0.3), r.x + 60, r.y + 62, 84, 84, 3);
+    socket(g, r.x + 60, r.y + 62, 42, ready ? GOLD : EDGE);
     const key = this.scene.textures.exists(itemIconKey(a.id)) ? itemIconKey(a.id) : iconKey('pokeball');
     this.activeIcon.setTexture(key).setAlpha(ready ? 1 : 0.5);
     this.activeIcon.setScale(Math.min(4, 60 / Math.max(1, this.activeIcon.width, this.activeIcon.height)));
     setFitLine(this.activeText.setPosition(r.x + r.w / 2, r.y + 122).setAlpha(1), a.name, r.w - 24, 15).setColor(ready ? '#ffe680' : '#ffffff');
     const sw = (r.w - 28) / a.max;
-    for (let k = 0; k < a.max; k++) g.fillStyle(k < a.charge ? 0x3fc35a : 0x404a5c, 1).fillRect(r.x + 14 + k * sw, r.y + 142, sw - 4, 14);
+    for (let k = 0; k < a.max; k++) {
+      const [cx, cw] = [r.x + 14 + k * sw, sw - 4];
+      const on = k < a.charge;
+      g.fillStyle(INK, 1).fillRect(cx, r.y + 141, cw, 15);
+      g.fillStyle(on ? 0x3fc35a : 0x26305a, 1).fillRect(cx + 3, r.y + 144, cw - 6, 9);
+      if (on) g.fillStyle(0xc8ffb8, 1).fillRect(cx + 3, r.y + 144, cw - 6, 3);
+    }
   }
 
   private paintPower(i: number, p: BigPower | null) {
@@ -507,8 +539,10 @@ export class BigHud {
       const { x, y } = cells[k];
       const key = s.textures.exists(itemIconKey(it.id)) ? itemIconKey(it.id) : iconKey('bag');
       const img = s.add.image(x, y, key);
-      img.setScale(Math.min(2.2, 34 / Math.max(1, img.width, img.height)));
-      const objs: Phaser.GameObjects.GameObject[] = [pixOval(s.add.graphics({ x, y }).fillStyle(INK, 0.6), 0, 0, 40), img];
+      img.setScale(Math.min(2, 28 / Math.max(1, img.width, img.height)));
+      const hole = s.add.graphics();
+      socket(hole, x, y, 21);
+      const objs: Phaser.GameObjects.GameObject[] = [hole, img];
       const small = (tx: number, ty: number, text: string, color: string, o: number) =>
         objs.push(s.add.text(tx, ty, text, { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color }).setOrigin(o, 0.5).setStroke('#0b1120', 5));
       if (it.level > 0) small(x - 20, y - 13, `+${it.level}`, '#ffcc80', 0);

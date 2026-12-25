@@ -8,13 +8,13 @@ export type ToastKind = 'info' | 'reward' | 'item' | 'heal' | 'warning' | 'dange
 
 /** Color de la franja y del título, e icono por defecto, de cada tipo de aviso. */
 export const TOAST_STYLE: Readonly<Record<ToastKind, { color: number; icon: IconName }>> = {
-  info: { color: 0x4a7ae8, icon: 'pokeball' },
-  reward: { color: 0xe0a800, icon: 'ticket' },
-  item: { color: 0x2e9a4a, icon: 'bag' },
-  heal: { color: 0xe0608a, icon: 'potion' },
-  warning: { color: 0xe08a2a, icon: 'key' },
-  danger: { color: 0xd63031, icon: 'pokeball' },
-  mission: { color: 0xb8860b, icon: 'ticket' },
+  info: { color: 0x7cb4ff, icon: 'pokeball' },
+  reward: { color: 0xffd34d, icon: 'ticket' },
+  item: { color: 0x7ce08a, icon: 'bag' },
+  heal: { color: 0xff94b8, icon: 'potion' },
+  warning: { color: 0xffb04a, icon: 'key' },
+  danger: { color: 0xff7468, icon: 'pokeball' },
+  mission: { color: 0xffd977, icon: 'ticket' },
 };
 
 export interface ToastOptions {

@@ -1,6 +1,6 @@
-// Botones táctiles de la partida en pixel art: marco de 24×24 con bisel (luz arriba a la izquierda, sombra abajo a
-// la derecha, esquinas recortadas) y su icono propio (touchIcons.ts) en el centro. Tres estados por botón: normal,
-// pulsado (bisel invertido y el icono un píxel más abajo) y apagado (gris, para la recarga o sin cargas).
+// Botones táctiles de la partida en pixel art: marco de metal de 24×24 con esquinas en escalera, cuerpo abombado del
+// color de cada botón y su icono propio (touchIcons.ts) en el centro. Tres estados por botón: normal, pulsado (marco de
+// oro, la luz al revés y el icono un píxel más abajo) y apagado (azul gris, para la recarga o sin cargas).
 // Se hornean una vez como texturas de 1 px por celda y se escalan con NEAREST.
 import Phaser from 'phaser';
 import type { PadButton } from '../../data/touchPad';
@@ -16,22 +16,32 @@ function bake(scene: Phaser.Scene, id: PadButton, state: TouchBtnState) {
   const key = touchBtnKey(id, state);
   if (scene.textures.exists(key)) return;
   const N = TOUCH_FRAME;
-  const base = state === 'off' ? 0x3a4560 : state === 'down' ? shade(TOUCH_BTN_COLOR[id], -0.2) : TOUCH_BTN_COLOR[id];
-  const light = state === 'down' ? shade(base, -0.35) : shade(base, 0.35);
-  const dark = state === 'down' ? shade(base, 0.25) : shade(base, -0.4);
+  const hue = TOUCH_BTN_COLOR[id];
+  const base = state === 'off' ? 0x2c3558 : state === 'down' ? shade(hue, -0.25) : hue;
+  // Marco de metal como el resto de la interfaz; pulsado, de oro
+  const [hi, mid, lo] = state === 'down' ? [0xfffbd0, 0xf6b93c, 0xa8641c] : state === 'off' ? [0x8f9cc8, 0x59678f, 0x343e64] : [0xe4ecff, 0x8ea2d8, 0x4a5890];
   const g = scene.make.graphics({}, false);
   const px = (x: number, y: number, c: number) => g.fillStyle(c, 1).fillRect(x, y, 1, 1);
+  /** Cuánto de metido está un píxel (0: contorno), con las esquinas en escalera. */
+  const depth = (x: number, y: number) => {
+    const [cx, cy] = [Math.min(x, N - 1 - x), Math.min(y, N - 1 - y)];
+    return Math.min(cx, cy, cx + cy - 3);
+  };
   for (let y = 0; y < N; y++)
     for (let x = 0; x < N; x++) {
-      // Esquinas recortadas (2 celdas) para que parezca redondeado en pixel art
-      const cx = Math.min(x, N - 1 - x);
-      const cy = Math.min(y, N - 1 - y);
-      if (cx + cy < 2) continue;
-      const edge = x === 0 || y === 0 || x === N - 1 || y === N - 1 || cx + cy === 2;
-      if (edge) px(x, y, 0x101828);
-      else if (x === 1 || y === 1 || (cx + cy === 3 && (x < N / 2 && y < N / 2))) px(x, y, light);
-      else if (x === N - 2 || y === N - 2 || cx + cy === 3) px(x, y, dark);
-      else px(x, y, base);
+      const d = depth(x, y);
+      if (d < 0) continue;
+      const lit = x + y < N;
+      if (d === 0) px(x, y, 0x07060f);
+      else if (d === 1) px(x, y, lit ? hi : lo);
+      else if (d === 2) px(x, y, mid);
+      else if (d === 3) px(x, y, 0x07060f);
+      else {
+        // Cuerpo abombado: luz arriba, sombra abajo, con la frontera tramada
+        const v = (y - 4) / (N - 9) + ((x + y) % 2 ? 0.05 : -0.05);
+        const t = state === 'down' ? 1 - v : v;
+        px(x, y, d === 4 && (state === 'down' ? !lit : lit) ? shade(base, 0.45) : t < 0.32 ? shade(base, 0.18) : t < 0.7 ? base : shade(base, -0.22));
+      }
     }
   const icon = TOUCH_ICONS[id];
   const iw = icon.rows[0].length;

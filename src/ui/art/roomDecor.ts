@@ -7,7 +7,7 @@ import { corridor, DECAL_FOOT, DECALS, decalPixels, type Exits, exitsKey, type P
 import { OUT_TILE, type Outside, outsidePixels } from './outsideArt';
 import { boardTexture, tileTexture } from './pixTexture';
 import { shade, type BiomeLook } from './tiles';
-import { FLAME, flamePixels, poolPixels, type WallProp, wallPropPixels } from './wallArt';
+import { cornerPixels, FLAME, flamePixels, poolPixels, type WallProp, wallPropPixels } from './wallArt';
 import { lowFx } from '../theme';
 
 function rng(seed: number) {
@@ -465,12 +465,10 @@ export function decorateRoom(
     [room.x0 - wall, room.y1 + extD, !open.down && !open.left],
     [room.x1 + extR, room.y1 + extD, !open.down && !open.right],
   ];
+  const pillar = boardTexture(scene, `pilar-${b.id}`, () => cornerPixels(shade(b.colors.wall, 0.12)));
   for (const [cx, cy, on] of corners) {
     if (!on) continue;
-    edge.fillStyle(K, 1).fillRect(cx, cy, wall, wall);
-    edge.fillStyle(shade(b.colors.wall, -0.1), 1).fillRect(cx + 3, cy + 3, wall - 6, wall - 6);
-    edge.fillStyle(shade(b.colors.wall, 0.3), 1).fillRect(cx + 3, cy + 3, wall - 6, 3);
-    edge.fillStyle(shade(b.colors.wall, -0.4), 1).fillRect(cx + 3, cy + wall - 6, wall - 6, 3);
+    scene.add.image(cx + wall / 2, cy + wall / 2, pillar).setDisplaySize(wall, wall).setDepth(0.33);
   }
   // Adornos y luces de la pared, y la vida de la sala (llamas, partículas del bioma, destellos)
   const { lights, pool } = addWallDecor(scene, b, room, wall, r, open);
