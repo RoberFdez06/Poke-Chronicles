@@ -151,7 +151,7 @@ export function sunPixels(L: VistaLook, beat = 0): Uint32Array {
 // --- Nubes ---
 
 /** Nube de panza plana: hileras de bolas que se tapan unas a otras, con la luz arriba a la izquierda. (x, y) = centro de la panza. */
-function cloud(b: Board, x: number, y: number, w: number, h: number, t: Ramp, seed: number) {
+export function cloud(b: Board, x: number, y: number, w: number, h: number, t: Ramp, seed: number) {
   const r = mulberry32(seed);
   const puffs: { x: number; y: number; r: number }[] = [];
   const rows = Math.max(2, Math.round(h / 11));
@@ -193,7 +193,7 @@ function clouds(b: Board, L: VistaLook) {
 // --- Montañas ---
 
 /** Pico con su cara al sol, su cara en sombra y crestas que bajan de la cumbre abriéndose. `fade`: cuánto se lo come el aire. */
-function peak(b: Board, [px, py, l, r]: Peaks[number], base: number, f: VistaLook['far'], fade: number, seed: number) {
+export function peak(b: Board, [px, py, l, r]: Peaks[number], base: number, f: VistaLook['far'], fade: number, seed: number) {
   const rnd = mulberry32(seed);
   const n = Math.ceil((base - py) / 9) + 2;
   // Líneas quebradas: arista, perfiles y pliegues
@@ -243,7 +243,7 @@ function far(b: Board, L: VistaLook) {
 // --- Segundo plano ---
 
 /** Loma: canto con luz, tonos según mire o no al sol y manchas de hierba. */
-function hill(b: Board, top: (x: number) => number, t: Ramp, seed: number, soft = 30) {
+export function hill(b: Board, top: (x: number) => number, t: Ramp, seed: number, soft = 30) {
   const n = b.noise(seed, 11, 26);
   const m = b.noise(seed + 1, 34, 70);
   const max = t.length - 1;
@@ -261,7 +261,7 @@ function hill(b: Board, top: (x: number) => number, t: Ramp, seed: number, soft 
 }
 
 /** Árbol de lado: tronco con raíces y copa de racimos. (x, y) = pie. */
-function tree(b: Board, x: number, y: number, r: number, leaf: Leaf, seed: number, bark: Ramp, shade: number) {
+export function tree(b: Board, x: number, y: number, r: number, leaf: Leaf, seed: number, bark: Ramp, shade: number) {
   const len = Math.round(r * 0.95);
   b.oval(x + r * 0.3, y, r * 1.05, 2.6, shade, 0.42);
   for (let j = -1; j < len + 4; j++) {
@@ -471,7 +471,7 @@ function shore(b: Board, top: (x: number) => number, t: Ramp, L: VistaLook) {
 }
 
 /** Palmera: tronco curvo a anillos y siete hojas que caen. */
-function palm(b: Board, x: number, y: number, h: number, lean: number, seed: number) {
+export function palm(b: Board, x: number, y: number, h: number, lean: number, seed: number) {
   const r = mulberry32(seed);
   const [k, d, l] = [0x3a1e3a, 0x7a4650, 0xb87a60];
   b.oval(x + 8, y, 15, 2.4, 0x5a3048, 0.45);

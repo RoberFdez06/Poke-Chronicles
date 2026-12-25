@@ -1,9 +1,12 @@
-// Ejecutar con `npm test`. Pueblo del menú principal y logo: cada dibujo entero, igual siempre y apoyado en el suelo.
+// Ejecutar con `npm test`. Pueblo del menú principal, logo, cartel de piso y pantalla VS: cada dibujo entero e igual siempre.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Painted } from '../src/ui/art/board.ts';
 import { lampPixels, type Place, PLACE_FOOT, PLACE_SIZE, placeGlow, placePixels, platePixels, type PlateTone, signIcon, TOWN_FRAMES } from '../src/ui/art/townArt.ts';
 import { logoPixels, SHINE_STEPS, shinePixels } from '../src/ui/art/logoArt.ts';
+import { BIOMES } from '../src/level/biomes.ts';
+import { namePlate, PANO_H, PANO_W, panoPixels } from '../src/ui/art/panoArt.ts';
+import { CRACK_FRAMES, crackBoltPixels, halfPixels, ribbonPixels, seamAt, SPOTS, standPixels, tagPixels, VS_W, vsPixels } from '../src/ui/art/vsArt.ts';
 
 const seen = (p: Painted, x: number, y: number) => x >= 0 && y >= 0 && x < p.w && y < p.h && p.px[y * p.w + x] >>> 24 < 40;
 const PLACES = Object.keys(PLACE_SIZE) as Place[];
@@ -71,4 +74,39 @@ test('logo: trece letras más la tilde, con contorno, y un reflejo que solo pasa
   const shine = Array.from({ length: SHINE_STEPS }, (_, k) => shinePixels(k));
   assert.ok(shine.slice(1, -1).every((s) => s.px.some((c) => c >>> 24 < 255)));
   for (const s of shine) s.px.forEach((c, i) => c >>> 24 < 255 && assert.ok(p.px[i] >>> 24 === 0, 'el reflejo se sale'));
+});
+
+test('panorámicas del cartel de piso: fondo entero y primer plano con hueco para verlo', () => {
+  const looks = new Set<string>();
+  for (const { id } of BIOMES) {
+    const [back, front] = [panoPixels(id, false), panoPixels(id, true)];
+    for (const p of [back, front]) assert.deepEqual([p.w, p.h, p.px.length], [PANO_W, PANO_H, PANO_W * PANO_H], id);
+    assert.ok(back.px.every((c) => c >>> 24 === 0), `${id}: el fondo tiene huecos`);
+    const cover = front.px.filter((c) => c >>> 24 < 40).length / front.px.length;
+    assert.ok(cover > 0.05 && cover < 0.75, `${id}: el primer plano tapa ${Math.round(cover * 100)} %`);
+    assert.deepEqual(panoPixels(id, true).px, front.px, `${id}: cambia de una vez a otra`);
+    looks.add(back.px.subarray(0, PANO_W * 40).join());
+  }
+  assert.equal(looks.size, BIOMES.length, 'dos biomas con el mismo cielo');
+  assert.ok(seen(namePlate(120, 49), 60, 24) && !seen(namePlate(120, 49), 0, 0));
+});
+
+test('pantalla VS: las dos mitades casan en la diagonal y cada luchador tiene su sitio', () => {
+  const t = [0x101010, 0x303030, 0x606060, 0x909090, 0xc0c0c0, 0xf0f0f0];
+  const [up, low] = [halfPixels(true, t), halfPixels(false, t)];
+  for (let i = 0; i < up.px.length; i++) assert.ok(up.px[i] >>> 24 === 0 || low.px[i] >>> 24 === 0, `hueco en ${i % VS_W},${Math.floor(i / VS_W)}`);
+  // Los pies del jefe caen en la mitad de arriba y los del jugador en la de abajo, dentro de la pantalla más estrecha
+  const [[bx, by], [px, py]] = [SPOTS.boss, SPOTS.player];
+  assert.ok(by < seamAt(bx) && py > seamAt(px));
+  for (const x of [bx, px]) assert.ok(x > (VS_W - 480) / 2 + 40 && x < (VS_W + 480) / 2 - 40);
+  const bolts = Array.from({ length: CRACK_FRAMES }, (_, f) => crackBoltPixels(f, t, t).px.join());
+  assert.equal(new Set(bolts).size, CRACK_FRAMES, 'la grieta no se mueve');
+  const vs = vsPixels();
+  assert.ok(vs.w > 140 && vs.px.filter((c) => c >>> 24 === 0).length > 8000);
+  for (const left of [true, false]) {
+    const r = ribbonPixels(200, 40, t, left);
+    // Pegada a su borde y en punta por el otro lado
+    assert.ok(seen(r, left ? 0 : 199, 20) && !seen(r, left ? 199 : 0, 20));
+  }
+  assert.ok(seen(standPixels(t), 58, 13) && seen(tagPixels(100, 'gold'), 50, 14));
 });

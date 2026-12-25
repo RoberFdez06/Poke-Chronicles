@@ -7878,8 +7878,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       label: progressText(this.mode, this.floorNum),
       biomeId: this.biome.id,
       biomeName: this.biome.name,
-      floor: this.biome.colors.floor,
-      wall: this.biome.colors.wall,
       onDone: () => {
         this.scene.stop('FloorIntro');
         this.scene.resume();

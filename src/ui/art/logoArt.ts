@@ -4,7 +4,7 @@ import { Board, type Painted, veil } from './board.ts';
 import { mixColor } from './tint.ts';
 
 /** Letras en cuadrícula; luego se agrandan por tres suavizando las esquinas (Scale3x). */
-const GLYPHS: Record<string, readonly string[]> = {
+export const GLYPHS: Record<string, readonly string[]> = {
   P: ['#######.', '########', '###..###', '###..###', '########', '#######.', '###.....', '###.....', '###.....'],
   O: ['.######.', '########', '###..###', '###..###', '###..###', '###..###', '###..###', '########', '.######.'],
   K: ['###..###', '###..###', '###.###.', '######..', '#####...', '######..', '###.###.', '###..###', '###..###'],
@@ -15,6 +15,7 @@ const GLYPHS: Record<string, readonly string[]> = {
   N: ['###...###', '####..###', '#####.###', '#########', '#########', '###.#####', '###..####', '###...###', '###...###'],
   I: ['###', '###', '###', '###', '###', '###', '###', '###', '###'],
   L: ['###....', '###....', '###....', '###....', '###....', '###....', '###....', '#######', '#######'],
+  V: ['###..###', '###..###', '###..###', '###..###', '########', '.######.', '.######.', '..####..', '...##...'],
   S: ['.######.', '########', '###..###', '####....', '.######.', '....####', '###..###', '########', '.######.'],
 };
 const WORD = 'POKE CHRONICLES';
@@ -29,7 +30,7 @@ const DEPTH = 4;
 const TOP = 14;
 
 /** Agranda por tres un dibujo de dos colores suavizando las diagonales. */
-function scale3(src: readonly string[]): boolean[][] {
+export function scale3(src: readonly string[]): boolean[][] {
   const at = (x: number, y: number) => src[y]?.[x] === '#';
   return Array.from({ length: src.length * 3 }, (_, Y) => Array.from({ length: src[0].length * 3 }, (_, X) => {
     const [x, y, i, j] = [Math.floor(X / 3), Math.floor(Y / 3), X % 3, Y % 3];
