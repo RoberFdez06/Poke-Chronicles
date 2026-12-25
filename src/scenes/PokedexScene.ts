@@ -15,7 +15,7 @@ import { FilterBar } from '../ui/collection';
 import { NavInput, PadButtons } from '../ui/nav';
 import { addTitle, COLORS, drawBox, fadeIn, FONT, goTo, hex, HEX, RARITY_COLORS, shorten, strokePixelFrame } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
-import { addTwinkles, DexCard, dexGround, drawDexTile } from '../ui/art/dexCard';
+import { addDexTile, addTwinkles, DexCard, dexGround } from '../ui/art/dexCard';
 import { standOnFeet, visibleHeight } from '../ui/art/shadow';
 import { fetchPokemonCard } from '../data/pokeapi';
 import { sfx } from '../ui/audio';
@@ -264,24 +264,24 @@ export class PokedexScene extends Phaser.Scene {
 
   private buildTile(e: DexEntry, x: number, y: number) {
     const { w, h } = TILE;
-    const bg = drawDexTile(this.add.graphics(), w, h, { owned: e.owned, rarity: e.rarity, type: e.types?.[0] ?? 'normal' });
+    const bg = addDexTile(this, w, h, { owned: e.owned, rarity: e.rarity, type: e.types?.[0] ?? 'normal' });
     const glow = this.add.graphics();
     strokePixelFrame(glow, -w / 2 - 6, -h / 2 - 6, w + 12, h + 12, COLORS.gold, 4).setVisible(false);
     const key = dexKey(e);
     const sprite = this.textures.exists(key)
       ? standOnFeet(this.add.image(0, dexGround(h), key)).setDisplaySize(84, 84)
-      : this.add.text(0, -8, '?', { fontFamily: FONT, fontSize: '40px', color: e.owned ? HEX.text : '#5a6488' }).setOrigin(0.5);
+      : this.add.text(0, -8, '?', { fontFamily: FONT, fontSize: '40px', color: e.owned ? HEX.text : HEX.muted }).setOrigin(0.5);
     // De pie en el suelo de su ventana, sin salirse por arriba los más altos
     if (sprite instanceof Phaser.GameObjects.Image) sprite.setScale(sprite.scale * Math.min(1, 58 / visibleHeight(sprite)));
     // Los que no tienes, en silueta oscura
-    if (!e.owned && sprite instanceof Phaser.GameObjects.Image) sprite.setTintFill(0x161d33).setAlpha(0.9);
-    const num = this.add.text(-w / 2 + 8, -h / 2 + 5, `#${String(e.id).padStart(4, '0')}`, { fontFamily: FONT, fontSize: '11px', color: e.owned ? HEX.textSoft : '#8a94b8' });
+    if (!e.owned && sprite instanceof Phaser.GameObjects.Image) sprite.setTintFill(0x070a18);
+    const num = this.add.text(-w / 2 + 8, -h / 2 + 5, `#${String(e.id).padStart(4, '0')}`, { fontFamily: FONT, fontSize: '11px', color: e.owned ? HEX.textSoft : HEX.muted });
     const name = this.add
-      .text(0, h / 2 - 15, shorten(e.name, 12), { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: e.owned ? HEX.text : '#aab4d0' })
+      .text(0, h / 2 - 15, shorten(e.name, 12), { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: e.owned ? HEX.text : HEX.muted })
       .setOrigin(0.5);
     // En móvil la letra crece: el nombre no se sale de su casilla (se encoge lo justo)
     fitTextLine(name, w - 10, 10);
-    const parts: Phaser.GameObjects.GameObject[] = [bg, glow, sprite, num, name];
+    const parts: Phaser.GameObjects.GameObject[] = [...bg, glow, sprite, num, name];
     if (e.shiny) {
       parts.push(addIcon(this, w / 2 - 16, h / 2 - 40, 'star', 1.25));
     }

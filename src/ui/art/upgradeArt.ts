@@ -2,7 +2,7 @@
 // candado, finales con corona) y ramas de píxel con codo por las que corre un flujo de luz cuando el padre está
 // comprado. Los disponibles laten. Solo dibujo: costes y compras en UpgradeScene / data/upgradeTree.
 import type Phaser from 'phaser';
-import { COLORS } from '../theme';
+import { COLORS, drawBox, strokePixelFrame } from '../theme';
 import { darkOf, lightOf, mixColor } from './pixelFx';
 import { OUT, live, stamp, twinkle } from './menuArt';
 
@@ -21,21 +21,12 @@ export function drawTreeNode(
 ) {
   const l = x - w / 2;
   const t = y - h / 2;
-  const u = 4;
   const locked = o.look === 'locked';
-  const fill = o.sel ? COLORS.gold : locked ? 0xb9bfcc : o.look === 'max' ? mixColor(o.color, 0xffffff, 0.72) : o.look === 'owned' ? mixColor(o.color, 0xffffff, 0.82) : COLORS.panel;
-  const rim = locked ? 0x5f6b7a : o.color;
-  // Sombra y borde doble con esquinas escalonadas
+  // Placa de metal del color de su rama; comprada, encendida por dentro; bloqueada, apagada
   g.fillStyle(0x000000, 0.3).fillRect(l + 4, t + 6, w, h);
-  const block = (i: number, c: number) => {
-    g.fillStyle(c, 1).fillRect(l + i + u, t + i, w - 2 * (i + u), h - 2 * i).fillRect(l + i, t + i + u, w - 2 * i, h - 2 * (i + u));
-  };
-  block(0, OUT);
-  block(u, o.sel ? 0xc99a1e : rim);
-  block(u * 2, fill);
-  // Banda superior del color de la rama
-  g.fillStyle(locked ? 0x8d95a5 : o.color, 1).fillRect(l + 8, t + 8, w - 16, 4);
-  g.fillStyle(locked ? 0xb9bfcc : lightOf(o.color), 1).fillRect(l + 8, t + 8, w - 16, 2);
+  const fill = locked ? COLORS.locked : o.look === 'max' ? mixColor(o.color, COLORS.panel, 0.45) : o.look === 'owned' ? mixColor(o.color, COLORS.panel, 0.7) : COLORS.panel;
+  drawBox(g, l, t, w, h, { border: locked ? 0x59617c : o.color, fill, selected: o.sel && !locked });
+  if (o.sel && locked) strokePixelFrame(g, l - 2, t - 2, w + 4, h + 4, COLORS.gold, 4);
   // Candado delante de «Bloqueado»; corona encima de los finales
   if (locked) stamp(g, l + 12, y + 8, LOCK, { k: OUT, G: 0xffd34d }, 2);
   if (o.final) stamp(g, x - 10, t - 12, CROWN, { k: OUT, G: locked ? 0x9aa5b1 : 0xffd34d }, 4);
@@ -45,7 +36,7 @@ export function drawTreeNode(
   for (let k = 0; k < o.max; k++) {
     const on = k < o.lv;
     g.fillStyle(OUT, 1).fillRect(left + k * (cw + 3) - 1, y - 3, cw + 2, 10);
-    g.fillStyle(on ? COLORS.hpGreen : COLORS.hpTrack, 1).fillRect(left + k * (cw + 3), y - 2, cw, 8);
+    g.fillStyle(on ? COLORS.hpGreen : COLORS.well, 1).fillRect(left + k * (cw + 3), y - 2, cw, 8);
     if (on) g.fillStyle(0xb8f0c8, 1).fillRect(left + k * (cw + 3), y - 2, cw, 2);
   }
 }
@@ -94,7 +85,7 @@ export function addTreeLinks(scene: Phaser.Scene, g: Phaser.GameObjects.Graphics
     for (const a of links) {
       const parts = path(a);
       for (const p of parts) seg(p[0], p[1], p[2], p[3], 10, OUT);
-      for (const p of parts) seg(p[0], p[1], p[2], p[3], 4, a.on ? darkOf(a.color) : COLORS.hpTrack);
+      for (const p of parts) seg(p[0], p[1], p[2], p[3], 4, a.on ? darkOf(a.color) : 0x4a5474);
       if (!a.on) continue;
       for (const p of parts) seg(p[0], p[1], p[2], p[3], 2, a.color);
       // Pulsos de luz que bajan por la rama

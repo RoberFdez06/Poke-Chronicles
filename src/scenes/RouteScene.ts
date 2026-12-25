@@ -4,7 +4,7 @@ import { MenuList, NavInput } from '../ui/nav';
 import { drawBox, FONT, HEX } from '../ui/theme';
 import { sfx } from '../ui/audio';
 import { biomeById } from '../level/biomes';
-import { addBiomeVignette, addRewardIcon, addRouteMap } from '../ui/art/routeArt';
+import { addBiomeView, addRewardIcon, addRouteMap } from '../ui/art/routeArt';
 import { ROUTE_REWARD_DESC, ROUTE_REWARD_LABEL, type RouteOption } from '../level/routes';
 
 export interface RouteSceneData {
@@ -48,19 +48,19 @@ export class RouteScene extends Phaser.Scene {
     options.forEach((o, i) => {
       const x = x0 + i * (cw + gap);
       const biome = biomeById(o.biomeId);
-      drawBox(this.add.graphics(), x, 120, cw, 300, { radius: 14, border: o.diffPct > 0 ? 0xe0402a : 0x4caf50 });
-      addBiomeVignette(this, x + 20, 136, cw - 40, 70, biome);
-      this.add.text(x + cw / 2, 226, biome.name, { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5);
-      this.add.text(x + cw / 2, 256, o.diffPct > 0 ? `Dificultad +${o.diffPct} %` : 'Ruta tranquila', { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: o.diffPct > 0 ? '#e0402a' : HEX.good }).setOrigin(0.5);
-      this.add.text(x + cw / 2, 284, ROUTE_REWARD_LABEL[o.reward], { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5);
-      this.add.text(x + cw / 2, 302, ROUTE_REWARD_DESC[o.reward], { fontFamily: FONT, fontSize: '14px', color: HEX.textSoft, align: 'center', wordWrap: { width: cw - 30 } }).setOrigin(0.5, 0);
-      addRewardIcon(this, x + cw / 2, 384, o.reward, 4);
-      const z = this.add.zone(x + cw / 2, 270, cw, 300).setInteractive({ useHandCursor: true });
+      drawBox(this.add.graphics(), x, 120, cw, 332, { border: o.diffPct > 0 ? 0xe85848 : 0x58c868 });
+      addBiomeView(this, x + 12, 132, cw - 24, 112, o.biomeId);
+      this.add.text(x + cw / 2, 262, biome.name, { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5);
+      this.add.text(x + cw / 2, 290, o.diffPct > 0 ? `Dificultad +${o.diffPct} %` : 'Ruta tranquila', { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: o.diffPct > 0 ? HEX.bad : HEX.good }).setOrigin(0.5);
+      this.add.text(x + cw / 2, 316, ROUTE_REWARD_LABEL[o.reward], { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5);
+      this.add.text(x + cw / 2, 332, ROUTE_REWARD_DESC[o.reward], { fontFamily: FONT, fontSize: '14px', color: HEX.textSoft, align: 'center', wordWrap: { width: cw - 30 } }).setOrigin(0.5, 0);
+      addRewardIcon(this, x + cw / 2, 414, o.reward, 4);
+      const z = this.add.zone(x + cw / 2, 286, cw, 332).setInteractive({ useHandCursor: true });
       z.on('pointerdown', () => this.pick(i));
     });
     const labels = options.map((o, i) => (n === 2 ? ['Izquierda', 'Derecha'] : ['Izquierda', 'Centro', 'Derecha'])[i] + (o.diffPct === 0 ? ' (tranquila)' : ''));
-    this.menu = new MenuList(this, 480, 450, labels, (i) => this.pick(i), { w: 300, h: 40, gap: 8, fontSize: 18 });
-    this.add.text(480, 610, 'Flechas, ratón o mando · Enter, clic o A para elegir', { fontFamily: FONT, fontSize: '13px', color: HEX.textSoft }).setOrigin(0.5);
+    this.menu = new MenuList(this, 480, 484, labels, (i) => this.pick(i), { w: 300, h: 40, gap: 8, fontSize: 18 });
+    this.add.text(480, 624, 'Flechas, ratón o mando · Enter, clic o A para elegir', { fontFamily: FONT, fontSize: '13px', color: HEX.textSoft }).setOrigin(0.5);
     sfx('select');
   }
 

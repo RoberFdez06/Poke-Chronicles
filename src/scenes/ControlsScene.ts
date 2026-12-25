@@ -15,7 +15,7 @@ import {
 import { loadKeys } from '../data/save';
 import { NavInput, PadButtons, UI } from '../ui/nav';
 import { addBackButton } from '../ui/cards';
-import { drawBox, pixRound } from '../ui/theme';
+import { COLORS, drawBox } from '../ui/theme';
 import { controlModesFor, currentInput } from '../ui/inputMode';
 import { GlyphText } from '../ui/art/keyGlyphs';
 import { fitTextLine } from '../ui/fitText';
@@ -152,9 +152,7 @@ export class ControlsScene extends Phaser.Scene {
       const on = i === this.tab;
       const x = t.box.getData('x') as number;
       t.box.clear();
-      const e = on ? 4 : 2;
-      pixRound(t.box.fillStyle(on ? 0xffd34d : 0x9aa6c4, 1), x - 2, TAB.y - 2, TAB.w + 4, TAB.h + 4, 10);
-      pixRound(t.box.fillStyle(on ? 0x2b3a67 : 0xe8ecf6, 1), x - 2 + e, TAB.y - 2 + e, TAB.w + 4 - e * 2, TAB.h + 4 - e * 2, 8);
+      drawBox(t.box, x, TAB.y, TAB.w, TAB.h, { selected: on, fill: COLORS.well });
       // Marca debajo de la activa, para que se vea cuál es aunque no se distingan bien los colores
       if (on) t.box.fillStyle(0xffd34d, 1).fillTriangle(x + TAB.w / 2 - 9, TAB.y + TAB.h + 2, x + TAB.w / 2 + 9, TAB.y + TAB.h + 2, x + TAB.w / 2, TAB.y + TAB.h + 11);
       t.text.setColor(on ? '#ffffff' : UI.muted).setText((on ? '● ' : '') + CONTROL_MODE_LABEL[this.modes[i]]);
@@ -238,8 +236,7 @@ export class ControlsScene extends Phaser.Scene {
     this.viewBtn.setText((this.view === 'td' ? 'Viendo: Defensa de torres  ⇄  Partida' : 'Viendo: Partida  ⇄  Defensa de torres') + hint);
     const b = this.viewBtn.getBounds();
     this.viewBox.clear();
-    pixRound(this.viewBox.fillStyle(0xffd34d, 1), b.x - 2, b.y - 2, b.width + 4, b.height + 4, 10);
-    pixRound(this.viewBox.fillStyle(0x2b3a67, 1), b.x, b.y, b.width, b.height, 8);
+    drawBox(this.viewBox, b.x - 4, b.y - 3, b.width + 8, b.height + 6, { fill: COLORS.well });
   }
 
   private toggleView() {

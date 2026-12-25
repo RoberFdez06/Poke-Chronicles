@@ -12,7 +12,7 @@ import { medalIcon } from '../ui/art/skillPaint';
 import { passiveById } from '../data/items';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { COLORS, drawBox, drawMeter, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { addIcon } from '../ui/art/icons';
 
@@ -60,12 +60,18 @@ export class MissionsScene extends Phaser.Scene {
     // Pestaña para cambiar de página: clic, ←/→ (o A/D) o cruceta/stick
     const tab = this.add
       .text(920, 44, this.page === 0 ? 'Encargos de NPC ▸' : '◂ Misiones y logros', {
-        fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#2b3a67', padding: { x: 10, y: 6 },
+        fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: HEX.text, padding: { x: 14, y: 8 },
       })
       .setOrigin(1, 0.5)
+      .setDepth(1)
       .setInteractive({ useHandCursor: true });
     // Móvil: la pestaña se ve de ~23 px reales de alto; la zona de toque crece hacia arriba y abajo
     if (mobileUi()) setHitRect(tab, -12, -16, tab.width + 24, tab.height + 32);
+    const tabBox = this.add.graphics();
+    const paintTab = (on: boolean) => drawBox(tabBox.clear(), 920 - tab.width, 44 - tab.height / 2, tab.width, tab.height, { selected: on });
+    paintTab(false);
+    tab.on('pointerover', () => paintTab(true));
+    tab.on('pointerout', () => paintTab(false));
     tab.on('pointerdown', () => this.flip());
 
     if (this.page === 1) {
@@ -82,7 +88,7 @@ export class MissionsScene extends Phaser.Scene {
       const n = Math.min(m.goal, state.daily[k] ?? 0);
       const done = n >= m.goal;
       if (done) addIcon(this, 72, y + 2, 'check', 1.5);
-      else this.add.rectangle(72, y, 6, 6, COLORS.navy);
+      else this.add.graphics().fillStyle(COLORS.frame, 1).fillRect(68, y - 4, 8, 8).fillStyle(COLORS.well, 1).fillRect(70, y - 2, 4, 4);
       this.add.text(92, y, m.text, { fontFamily: FONT, fontSize: '18px', color: done ? HEX.good : HEX.text }).setOrigin(0, 0.5);
       this.bar(560, y, 160, n / m.goal);
       this.add.text(732, y, `${n}/${m.goal}`, { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0, 0.5);
@@ -182,8 +188,7 @@ export class MissionsScene extends Phaser.Scene {
   /** Barrita de progreso (0-1). */
   private bar(x: number, y: number, w: number, f: number) {
     const g = this.add.graphics();
-    g.fillStyle(COLORS.navy, 1).fillRect(x, y - 6, w, 12);
-    g.fillStyle(f >= 1 ? COLORS.hpGreen : COLORS.gold, 1).fillRect(x + 2, y - 4, Math.round((w - 4) * Math.max(0, Math.min(1, f))), 8);
+    drawMeter(g, x, y - 6, w, 12, f, f >= 1 ? COLORS.hpGreen : COLORS.gold);
   }
 
   private back() {

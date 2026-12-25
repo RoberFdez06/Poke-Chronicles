@@ -89,7 +89,7 @@ export function drawCardTicket(g: Phaser.GameObjects.Graphics, x: number, y: num
   g.fillStyle(0x000000, 0.25).fillRect(l + 4, t + 6, w, h);
   g.fillStyle(OUT, 1).fillRect(l, t, w, h);
   g.fillStyle(0xc99a1e, 1).fillRect(l + 3, t + 3, w - 6, h - 6);
-  g.fillStyle(0xfff1b8, 1).fillRect(l + 7, t + 7, w - 14, h - 14);
+  g.fillStyle(COLORS.goldSoft, 1).fillRect(l + 7, t + 7, w - 14, h - 14);
   for (const sx of [l, l + w]) {
     g.fillStyle(OUT, 1).fillRect(sx - 6, t + h / 2 - 9, 12, 18);
     g.fillStyle(COLORS.panel, 1).fillRect(sx - 3, t + h / 2 - 6, 6, 12);

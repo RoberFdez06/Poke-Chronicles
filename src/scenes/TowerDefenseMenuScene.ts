@@ -13,7 +13,7 @@ import { fitTextIn, tdTouchView, useTdTouchWidth } from '../ui/tdTouchScene';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons, UI, type PadButton } from '../ui/nav';
-import { addTitle, drawBox, fadeIn, goTo, RARITY_COLORS, shorten } from '../ui/theme';
+import { COLORS, addTitle, drawBox, fadeIn, goTo, RARITY_COLORS, shorten } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { ToastStack } from '../ui/toast';
 import { bakeTdArt, drawMapThumb, tdIcon, tdIconKey } from '../ui/art/tdArt';
@@ -362,7 +362,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
         g.clear();
         const cx = x0 + (i % 4) * cw;
         const cy = y0 + Math.floor(i / 4) * (ch + 4);
-        drawBox(g, cx, cy, cw - 8, ch, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : 0xc8ccd4 });
+        drawBox(g, cx, cy, cw - 8, ch, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : COLORS.locked });
       }
     };
     this.redraw();
@@ -442,7 +442,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
     this.redraw = () => {
       for (const { g, i, r } of cards) {
         g.clear();
-        drawBox(g, r.x, r.y, r.w, r.h, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : 0xc8ccd4 });
+        drawBox(g, r.x, r.y, r.w, r.h, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : COLORS.locked });
       }
     };
     this.redraw();
@@ -527,7 +527,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       for (const b of boxes) {
         b.g.clear();
         const open = b.i === L ? endlessOpen : isLevelUnlocked(this.progress, this.mapSel, b.i + 1);
-        drawBox(b.g, b.x, b.y, b.w, b.h, { selected: b.i === this.levelSel, fill: open ? undefined : 0xc8ccd4 });
+        drawBox(b.g, b.x, b.y, b.w, b.h, { selected: b.i === this.levelSel, fill: open ? undefined : COLORS.locked });
       }
       const i = this.levelSel;
       info.setText(
@@ -597,7 +597,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       for (const b of boxes) {
         b.g.clear();
         const open = b.i === L ? endlessOpen : isLevelUnlocked(this.progress, this.mapSel, b.i + 1);
-        drawBox(b.g, b.r.x, b.r.y, b.r.w, b.r.h, { selected: b.i === this.levelSel, fill: open ? undefined : 0xc8ccd4 });
+        drawBox(b.g, b.r.x, b.r.y, b.r.w, b.r.h, { selected: b.i === this.levelSel, fill: open ? undefined : COLORS.locked });
       }
       const i = this.levelSel;
       info.setText(
@@ -908,7 +908,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       sel.clear();
       // Barra de filtro y orden
       barG.clear();
-      bars.forEach((b, i) => drawBox(barG, b.x, b.y, b.w, b.h, { radius: 6, selected: this.zone === 'bar' && this.barSel === i, fill: this.trial ? 0xc8ccd4 : undefined }));
+      bars.forEach((b, i) => drawBox(barG, b.x, b.y, b.w, b.h, { radius: 6, selected: this.zone === 'bar' && this.barSel === i, fill: this.trial ? COLORS.locked : undefined }));
       if (u) bars.forEach((b, i) => fitTextIn(barTexts[i], b.w - u.pad, b.h - u.pad, u.font, u.fontMin));
       const short = (t: string) => (t.length > 13 ? `${t.slice(0, 12)}.` : t);
       barTexts[BAR_CLASS].setText(`Clase: ${short(filterLabel(this.filters.cls))}`);
@@ -1018,7 +1018,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       side.bringToTop(startText);
       side.bringToTop(trialText);
       side.list.filter((o) => o instanceof Phaser.GameObjects.Zone).forEach((o) => side.bringToTop(o));
-      drawBox(sideG, startBtn.x, startBtn.y, startBtn.w, startBtn.h, { selected: this.zone === 'panel' && this.panelSel === START_FOCUS, fill: teamNow.length >= TEAM_MIN ? undefined : 0xc8ccd4 });
+      drawBox(sideG, startBtn.x, startBtn.y, startBtn.w, startBtn.h, { selected: this.zone === 'panel' && this.panelSel === START_FOCUS, fill: teamNow.length >= TEAM_MIN ? undefined : COLORS.locked });
       drawBox(sideG, trialBtn.x, trialBtn.y, trialBtn.w, trialBtn.h, { selected: this.zone === 'panel' && this.panelSel === TRIAL_FOCUS });
       trialText.setText(this.trial ? (this.owned.length ? 'Usar mi colección' : 'Sin Pokémon: equipo de prueba') : 'Usar equipo de prueba');
       if (u) fitTextIn(trialText, trialBtn.w - u.pad, trialBtn.h - u.pad, u.fontMin, Math.round(u.fontMin * 0.75));

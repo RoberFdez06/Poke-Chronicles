@@ -6,7 +6,7 @@ import { buildDexIndex, DEX_CANDIES, DEX_MILESTONES, typeProgress } from '../dat
 import { typeColor, typeNameEs } from '../data/types';
 import { addBackButton } from '../ui/cards';
 import { NavInput } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { addTitle, COLORS, drawBox, drawMeter, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { bakeTypeIcons, typeIcon } from '../ui/art/tdThemeArt';
 import { addIcon } from '../ui/art/icons';
@@ -31,8 +31,7 @@ export class RunDexScene extends Phaser.Scene {
     addMenuBackdrop(this);
     addBackButton(this, () => this.back());
 
-    this.add.text(480, 44, 'Registro de combate', { fontFamily: FONT, fontSize: '44px', fontStyle: 'bold', color: HEX.gold })
-      .setOrigin(0.5).setStroke('#2b3a67', 10);
+    addTitle(this, 44, 'Registro de combate');
     const wait = this.add.text(480, 320, 'Cargando…', { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
 
     loadCollectionIndex()
@@ -71,9 +70,8 @@ export class RunDexScene extends Phaser.Scene {
       const bx = x + 16;
       const bw = cw - 32;
       const g = this.add.graphics();
-      g.fillStyle(COLORS.navy, 1).fillRect(bx, y + 36, bw, 12);
-      g.fillStyle(full ? COLORS.hpGreen : c, 1).fillRect(bx + 2, y + 38, Math.round((bw - 4) * Math.min(1, p.percent / 100)), 8);
-      for (const m of DEX_MILESTONES.slice(0, -1)) g.fillStyle(0xffffff, 0.8).fillRect(bx + Math.round((bw * m) / 100) - 1, y + 34, 2, 16);
+      drawMeter(g, bx, y + 36, bw, 12, p.percent / 100, full ? COLORS.hpGreen : c);
+      for (const m of DEX_MILESTONES.slice(0, -1)) g.fillStyle(p.percent >= m ? COLORS.gold : COLORS.frame, 1).fillRect(bx + Math.round((bw * m) / 200) * 2 - 1, y + 34, 2, 16);
       const next = DEX_MILESTONES.find((m) => p.percent < m);
       const hint = this.add.text(x + 16, y + 58, next ? `${p.percent} % · al ${next} %: +${DEX_CANDIES[next]} caramelos` : '¡Tipo completo!', {
         fontFamily: FONT, fontSize: '12px', color: next ? HEX.prize : HEX.good,

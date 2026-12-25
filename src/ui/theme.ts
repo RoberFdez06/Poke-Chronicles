@@ -99,6 +99,20 @@ export interface BoxOptions {
 export const addTitle = (scene: Phaser.Scene, y: number, text: string, size = 44) =>
   scene.add.text(480, y, text, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: HEX.gold }).setOrigin(0.5).setStroke('#2b3a67', size > 30 ? 10 : 7);
 
+/** Barra de progreso: hueco hundido y relleno con luz arriba y sombra abajo. `f` de 0 a 1. */
+export function drawMeter(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, f: number, color: number) {
+  g.fillStyle(COLORS.ink, 1).fillRect(x, y, w, h);
+  g.fillStyle(COLORS.rule, 1).fillRect(x + 2, y + h, w - 4, 1);
+  g.fillStyle(COLORS.well, 1).fillRect(x + 2, y + 2, w - 4, h - 4);
+  const n = Math.round(((w - 4) * Math.max(0, Math.min(1, f))) / 2) * 2;
+  if (n > 0) {
+    g.fillStyle(color, 1).fillRect(x + 2, y + 2, n, h - 4);
+    g.fillStyle(mixColor(color, 0xffffff, 0.5), 1).fillRect(x + 2, y + 2, n, 2);
+    if (h >= 12) g.fillStyle(mixColor(color, COLORS.ink, 0.35), 1).fillRect(x + 2, y + h - 4, n, 2);
+  }
+  return g;
+}
+
 /** Metal de un marco: brillo, luz, medio y sombra. */
 const metal = (c: number) => [mixColor(c, 0xffffff, 0.72), mixColor(c, 0xffffff, 0.3), c, mixColor(c, 0x140c3c, 0.5)] as const;
 const STEEL = metal(COLORS.frame);
@@ -372,11 +386,11 @@ export function goTo(scene: Phaser.Scene, key: string, data?: object, ms = FADE_
 
 /** Color de cada rareza (de menos a más valiosa; el dorado queda para los legendarios). */
 export const RARITY_COLORS: Record<Rarity, number> = {
-  common: 0x5f6b7a,
-  rare: 0x2e86de,
-  epic: 0x8e44ad,
-  ultra: 0xe84393,
-  legendary: 0xd4a017,
+  common: 0xa4b0c8,
+  rare: 0x4aa4ff,
+  epic: 0xbc6cf0,
+  ultra: 0xff68ac,
+  legendary: 0xffc42e,
 };
 
 /** Recorta un texto largo con "…" para que quepa en un cuadro (nombres de poderes, por ejemplo). */

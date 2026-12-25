@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
 import { COVER_H, COVER_W, DCX, DCY, fitDesign } from '../ui/layout';
 import { MenuList, NavInput } from '../ui/nav';
-import { drawBox, FONT, HEX } from '../ui/theme';
+import { COLORS, drawBox, FONT, HEX } from '../ui/theme';
 import { addPixelText } from '../ui/art/pixel';
 import { sfx } from '../ui/audio';
 import { decimal } from '../data/decimal';
@@ -94,7 +94,7 @@ export class FusionScene extends Phaser.Scene {
     const s = this.cands;
     const title = this.step === 'first' ? 'Primer poder:' : `${pretty(s[this.first]?.name ?? '')} + ¿cuál?`;
     this.layer = this.add.container(0, 0);
-    this.layer.add(this.add.text(120, 160, title, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }));
+    this.layer.add(this.add.text(140, 162, title, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }));
     const labels = s.map((m, i) => {
       if (!m) return `${i + 1} · vacía`;
       const tag = m.fusion ? ' · fusionado' : '';
@@ -103,7 +103,7 @@ export class FusionScene extends Phaser.Scene {
       return `${i + 1} · ${nu}${pretty(m.name)} (${typesOf(m)}, pot. ${m.power})${tag}${mark}`;
     });
     labels.push(this.step === 'first' ? 'Volver' : 'Atrás');
-    this.menu = new MenuList(this, 480, 196, labels, (i) => (i >= s.length ? this.back() : this.pickSlot(i)), { w: 680, h: s.length > 4 ? 44 : 50, gap: s.length > 4 ? 6 : 10, fontSize: 17 });
+    this.menu = new MenuList(this, 480, s.length > 4 ? 214 : 218, labels, (i) => (i >= s.length ? this.back() : this.pickSlot(i)), { w: 680, h: s.length > 4 ? 44 : 50, gap: s.length > 4 ? 6 : 10, fontSize: 17 });
   }
 
   private pickSlot(i: number) {
@@ -143,7 +143,7 @@ export class FusionScene extends Phaser.Scene {
     g.fillStyle(0xf8d030, 1).fillRect(118, 158, 724, 210);
     g.fillStyle(typeColor(f.types[0]), 0.35).fillRect(122, 162, 358, 202);
     g.fillStyle(typeColor(f.types[1]), 0.35).fillRect(480, 162, 358, 202);
-    g.fillStyle(0xfff8e0, 0.85).fillRect(126, 166, 708, 194);
+    g.fillStyle(COLORS.well, 0.9).fillRect(126, 166, 708, 194);
     L.add(g);
     const t = (x: number, y: number, s: string, size = 16, color: string = HEX.text, bold = false) =>
       L.add(this.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal', wordWrap: { width: 380 } }));

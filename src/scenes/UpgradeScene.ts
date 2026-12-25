@@ -10,7 +10,7 @@ import { openConfirm } from './ConfirmScene';
 import { confirmText } from '../data/confirm';
 import { addBackButton, buildPokemonCard, loadCardTextures } from '../ui/cards';
 import { NavInput, PadButtons } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { addTitle, COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { mobileUi } from '../ui/uiScale';
 import { addMenuBackdrop } from '../ui/art/landscape';
@@ -81,7 +81,7 @@ export class UpgradeScene extends Phaser.Scene {
     this.nextKey = this.input.keyboard!.addKey('E', false);
     addBackButton(this, () => this.back());
 
-    this.add.text(480, 44, 'Mejoras', { fontFamily: FONT, fontSize: '44px', fontStyle: 'bold', color: HEX.gold }).setOrigin(0.5).setStroke('#2b3a67', 10);
+    addTitle(this, 44, 'Mejoras');
     drawBox(this.add.graphics(), 720, 18, 224, 52, { radius: 12 });
     addIcon(this, 746, 44, 'candy', 2);
     this.ticketsText = this.add.text(924, 44, '', { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: HEX.prize }).setOrigin(1, 0.5);
@@ -211,7 +211,7 @@ export class UpgradeScene extends Phaser.Scene {
       if (state === 'available' || sel) halos.push({ x: r.x, y: r.y, w: TREE.w, h: TREE.h, color: sel ? COLORS.gold : color, sel });
       const cost = nodeCost(n.kind, lv);
       const locked = state === 'locked';
-      r.cost.setText(locked ? 'Bloqueado' : cost === null ? 'MÁX' : `${cost}`).setColor(locked ? '#3f4960' : HEX.prize);
+      r.cost.setText(locked ? 'Bloqueado' : cost === null ? 'MÁX' : `${cost}`).setColor(locked ? HEX.muted : HEX.prize);
       // Todo entre las casillas y el borde de abajo (en móvil la letra crece y lo pisaba), con su caramelo o su candado al lado
       const room = 2 * (TREE.h / 2 - 7 - COST_Y);
       r.cost.setScale(1).setScale(Math.min(1, (TREE.w - 40) / Math.max(1, r.cost.width), room / Math.max(1, r.cost.height)));
