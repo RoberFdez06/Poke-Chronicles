@@ -31,7 +31,7 @@ export class Board {
   set(x: number, y: number, c: number, a = 1) {
     const yy = Math.floor(y);
     if (this.flat && (yy < 0 || yy >= this.h)) return;
-    const i = this.wrap(yy) * this.s + this.wrap(x);
+    const i = (this.flat ? yy : this.wrap(yy)) * this.s + this.wrap(x);
     this.px[i] = a >= 1 ? c : mixColor(this.px[i], c, a);
   }
   rect(x: number, y: number, w: number, h: number, c: number, a = 1) {

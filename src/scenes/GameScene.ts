@@ -150,6 +150,8 @@ import { emptyFx, hintText, nearSynergies, isTransformation, newDiscoveries, rec
 import { addSynergiesFound, loadSynergiesFound } from '../data/save';
 import { SynergyRuntime } from './synergyRuntime';
 import { badgeTexture, discoveryBurst, retaliateWave } from '../ui/art/synergyArt';
+import { addCrack, addDoor, slideLeaves } from '../ui/art/doors';
+import type { DoorKind } from '../ui/art/doorArt';
 import { chainBreak, chainHit, chainOdds, chainVisible, newShinyChain, rollShiny, SHINY_ENEMY, SHINY_ODDS, type ShinyChain } from '../data/shiny';
 import { sparkle } from '../ui/sparkle';
 import { applyUpgrades, levelsFor } from '../data/upgrades';
@@ -443,22 +445,8 @@ const SPREAD = 0.2;
 /** Probabilidad de que un enemigo salga élite: nada en el piso 1 y cada piso más (hasta la mitad). */
 const eliteChance = (level: number) => Math.min(0.5, Math.max(0, (level - 1) * 0.1));
 
-const FLOOR_COLORS: Record<Room['kind'], number> = {
-  start: 0xdff3ff,
-  combat: 0xcdeee0,
-  item: 0xfff1c9,
-  boss: 0xf6d6d6,
-  center: 0xffe3ef,
-  shop: 0xe2f4e4,
-  secret: 0xc9bca8,
-  challenge: 0xece0e0,
-};
-/** Marco de la puerta a la sala de desafío y a la sala secreta (cuando se ha abierto). */
-const CHALLENGE_SILVER = 0xbdc3c7;
-const SECRET_PURPLE = 0x8e44ad;
-/** Marco de las puertas que llevan a cada sala especial (y su icono en el minimapa). */
+/** Rosa del Centro Pokémon (textos de curarse). */
 const CENTER_PINK = 0xff6fae;
-const SHOP_GREEN = 0x2ecc71;
 /** Distancia para usar el mostrador o un artículo con Enter / A, y para usarlo al pisarlo. */
 const NEAR = 120;
 const TOUCH = 46;
@@ -4738,11 +4726,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   private buildRoom(room: Room) {
     const i = this.interior(room);
-    // Inicio, combate y jefe llevan el suelo del bioma; objeto, Centro y tienda conservan el suyo
-    const plain = room.kind === 'start' || room.kind === 'combat' || room.kind === 'boss';
-    const floorColor = plain ? this.biome.colors.floor : FLOOR_COLORS[room.kind];
-    const g = this.add.graphics().setDepth(0);
-
     // Baldosas de 32 px escaladas a las casillas de 40 de la sala, así cuadran con los obstáculos
     const ts = TILE / ART_TILE;
     // La pared, solo por donde se ve (debajo del suelo se pintaría para nada)
@@ -4753,7 +4736,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room));
     if (room.kind === 'item' || room.kind === 'secret') this.addStage(room.id, 'item', i.cx, i.cy);
     else if (room.kind === 'challenge') this.addStage(room.id, 'challenge', i.cx, i.cy);
-    g.setDepth(0.5);
 
     for (const d of DIRS) {
       const to = room.doors[d];
@@ -4765,7 +4747,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.buildSecretWall(room, d);
         continue;
       }
-      this.drawDoor(room, d, g, floorColor);
+      this.drawDoor(room, d);
     }
 
     // Paredes físicas, partidas donde hay puerta
@@ -4862,105 +4844,15 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   }
 
 
-  /** Suelo de la sala (el del bioma en las normales, el suyo en las especiales). */
-  private floorColorOf(room: Room): number {
-    const plain = room.kind === 'start' || room.kind === 'combat' || room.kind === 'boss';
-    return plain ? this.biome.colors.floor : FLOOR_COLORS[room.kind];
-  }
-
-  /** Hueco de puerta con su marco (el color dice adónde lleva) y su bloque para cerrarla en combate. */
-  private drawDoor(room: Room, d: Dir, g: Phaser.GameObjects.Graphics, floorColor: number) {
+  /** Hueco de puerta con su marco (la luz y el dibujo del umbral dicen adónde lleva) y sus hojas para cerrarla en combate. */
+  private drawDoor(room: Room, d: Dir) {
     const r = this.doorRect(room, d);
-    const plain = room.kind === 'start' || room.kind === 'combat' || room.kind === 'boss';
-    void plain;
-    void floorColor;
     this.add.tileSprite(r.x, r.y, r.w, r.h, this.tiles.floor).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((r.x * ART_TILE) / TILE, (r.y * ART_TILE) / TILE).setDepth(0.4);
-    const kind = this.floor.rooms[room.doors[d]!].kind;
-    const frame =
-      kind === 'boss' ? 0xe53935
-      : kind === 'item' ? 0xffc107
-      : kind === 'center' ? CENTER_PINK
-      : kind === 'shop' ? SHOP_GREEN
-      : kind === 'challenge' ? CHALLENGE_SILVER
-      : kind === 'secret' || room.kind === 'secret' ? SECRET_PURPLE
-      : 0x1d2848;
-    // Puerta de Gimnasio (supervisor): marco de acero con una luz del color de la sala a la que lleva y dos hojas
-    // metálicas con media Poké Ball cada una que se cierran en combate y se abren deslizándose a los lados.
-    const across = r.w >= r.h;
-    const boss = kind === 'boss';
-    const steel = boss ? 0xb84a4a : 0x8a94a8;
-    const steelDark = boss ? 0x6a1e1e : 0x4a5468;
-    const steelLight = boss ? 0xf08a7a : 0xd0d8e8;
-    // Marco: postes a los lados del hueco y la luz encima (en la pared)
-    const post = 10;
-    if (across) {
-      for (const px of [r.x - post, r.x + r.w]) {
-        g.fillStyle(0x101828, 1).fillRect(px - 2, r.y - 2, post + 4, r.h + 4);
-        g.fillStyle(steelDark, 1).fillRect(px, r.y, post, r.h);
-        g.fillStyle(steelLight, 1).fillRect(px + 2, r.y, 2, r.h);
-      }
-    } else {
-      for (const py of [r.y - post, r.y + r.h]) {
-        g.fillStyle(0x101828, 1).fillRect(r.x - 2, py - 2, r.w + 4, post + 4);
-        g.fillStyle(steelDark, 1).fillRect(r.x, py, r.w, post);
-        g.fillStyle(steelLight, 1).fillRect(r.x, py + 2, r.w, 2);
-      }
-    }
-    // Luz indicadora (en el lado de la pared que da a la sala)
-    const lx = across ? r.x + r.w / 2 : d === 'left' ? r.x + r.w - 6 : r.x + 6;
-    const ly = across ? (d === 'up' ? r.y + r.h - 6 : r.y + 6) : r.y + r.h / 2;
-    const lamp = frame === 0x1d2848 ? 0x8fa6d8 : frame;
-    pixOval(g.fillStyle(0x101828, 1), lx, ly, 20);
-    pixOval(g.fillStyle(lamp, 1), lx, ly, 14);
-    g.fillStyle(0xffffff, 0.85).fillRect(lx - 4, ly - 4, 4, 4);
-    const glow = pixOval(this.add.graphics({ x: lx, y: ly }).setDepth(0.45).fillStyle(lamp, 0.25), 0, 0, 32);
-    this.tweens.add({ targets: glow, alpha: 0.05, duration: 900, yoyo: true, repeat: -1 });
-    if (kind === 'challenge') g.lineStyle(2, 0xffffff, 1).strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
+    const to = this.floor.rooms[room.doors[d]!].kind;
+    const kind: DoorKind = to === 'secret' || room.kind === 'secret' ? 'secret' : to === 'start' || to === 'combat' ? 'normal' : to;
+    const { bars, leaves } = addDoor(this, r, d, kind);
     const block = this.add.rectangle(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, 0x000000, 0.25).setDepth(1);
-    // Dos hojas (cada una con media Poké Ball en su borde de cierre)
-    const bars = this.add.container(r.x + r.w / 2, r.y + r.h / 2).setDepth(1.6);
-    const half = (sgn: -1 | 1) => {
-      const h = this.add.graphics();
-      const w = across ? r.w / 2 : r.w;
-      const hh = across ? r.h : r.h / 2;
-      const x0 = across ? (sgn < 0 ? -w : 0) : -w / 2;
-      const y0 = across ? -hh / 2 : sgn < 0 ? -hh : 0;
-      h.fillStyle(0x101828, 1).fillRect(x0, y0, w, hh);
-      h.fillStyle(steel, 1).fillRect(x0 + 2, y0 + 2, w - 4, hh - 4);
-      h.fillStyle(steelLight, 0.7).fillRect(x0 + 2, y0 + 2, w - 4, 3);
-      h.fillStyle(steelDark, 1).fillRect(x0 + 2, y0 + hh - 5, w - 4, 3);
-      // Remaches
-      for (const [rx, ry] of [[x0 + 6, y0 + 6], [x0 + w - 8, y0 + 6], [x0 + 6, y0 + hh - 8], [x0 + w - 8, y0 + hh - 8]]) h.fillStyle(steelLight, 1).fillRect(rx, ry, 2, 2);
-      // Media Poké Ball en el borde de cierre (centro de la puerta = 0,0)
-      const R = 13;
-      const start = across ? (sgn < 0 ? Math.PI / 2 : -Math.PI / 2) : sgn < 0 ? Math.PI : 0;
-      const end = start + Math.PI;
-      h.fillStyle(0x101828, 1).slice(0, 0, R + 2, start, end, false).fillPath();
-      if (across) {
-        // Arriba roja y abajo blanca, cada hoja con su mitad
-        h.fillStyle(0xe53935, 1).slice(0, 0, R, sgn < 0 ? Math.PI : -Math.PI / 2, sgn < 0 ? Math.PI * 1.5 : 0, false).fillPath();
-        h.fillStyle(0xf8f8f8, 1).slice(0, 0, R, sgn < 0 ? Math.PI / 2 : 0, sgn < 0 ? Math.PI : Math.PI / 2, false).fillPath();
-      } else {
-        h.fillStyle(sgn < 0 ? 0xe53935 : 0xf8f8f8, 1).slice(0, 0, R, start, end, false).fillPath();
-      }
-      h.fillStyle(0x101828, 1).fillRect(across ? (sgn < 0 ? -R : 0) : -R, -1.5, R, 3);
-      h.fillStyle(0x101828, 1).slice(0, 0, 6, start, end, false).fillPath();
-      h.fillStyle(0xffffff, 1).slice(0, 0, 4, start, end, false).fillPath();
-      if (boss) {
-        // Pinchos en la del jefe
-        for (let k = 1; k < 4; k++) {
-          const t = (k / 4) * (across ? w : hh);
-          if (across) h.fillStyle(0x101828, 1).fillTriangle(x0 + t - 4, y0, x0 + t + 4, y0, x0 + t, y0 - 6).fillTriangle(x0 + t - 4, y0 + hh, x0 + t + 4, y0 + hh, x0 + t, y0 + hh + 6);
-          else h.fillStyle(0x101828, 1).fillTriangle(x0, y0 + t - 4, x0, y0 + t + 4, x0 - 6, y0 + t).fillTriangle(x0 + w, y0 + t - 4, x0 + w, y0 + t + 4, x0 + w + 6, y0 + t);
-        }
-      }
-      return h;
-    };
-    const leafA = half(-1);
-    const leafB = half(1);
-    bars.add([leafA, leafB]);
-    block.setData('leaves', [leafA, leafB]).setData('slide', across ? r.w / 2 : r.h / 2);
-    block.setData('bars', bars).setData('across', across);
+    block.setData('leaves', leaves).setData('bars', bars).setData('across', r.w >= r.h);
     this.doorBlocks.add(block);
     this.doorMap.set(doorKey(room.id, d), block);
   }
@@ -4978,21 +4870,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     return !!this.floor.hiddenDoors?.includes(k) && !this.revealedDoors.has(k);
   }
 
-  /** Trozo de pared que tapa una puerta oculta, con una grieta en la sala desde la que se puede encontrar. */
+  /** Trozo de pared que tapa una puerta oculta, roto en la sala desde la que se puede encontrar: la pista para usar ahí una bomba. */
   private buildSecretWall(room: Room, d: Dir) {
     const r = this.doorRect(room, d);
-    const wall = this.addWall(r.x, r.y, r.w, r.h);
-    const g = this.add.graphics().setDepth(1);
-    g.fillStyle(this.biome.colors.wall, 1).fillRect(r.x, r.y, r.w, r.h);
-    if (room.kind !== 'secret') {
-      // Grieta: la pista para usar una bomba aquí
-      const cx = r.x + r.w / 2;
-      const cy = r.y + r.h / 2;
-      g.lineStyle(3, 0x0d0905, 0.9);
-      g.lineBetween(cx - 18, cy - 12, cx - 4, cy + 2).lineBetween(cx - 4, cy + 2, cx + 6, cy - 6).lineBetween(cx + 6, cy - 6, cx + 18, cy + 10);
-      g.lineBetween(cx - 4, cy + 2, cx - 8, cy + 14);
-    }
-    this.secretWalls.set(doorKey(room.id, d), [wall, g]);
+    const objs: Phaser.GameObjects.GameObject[] = [this.addWall(r.x, r.y, r.w, r.h)];
+    if (room.kind !== 'secret') objs.push(addCrack(this, r, d, this.biome.colors.wall));
+    this.secretWalls.set(doorKey(room.id, d), objs);
   }
 
   /** Abre una puerta oculta por los dos lados (la bomba ha estallado cerca). */
@@ -5017,7 +4900,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Lo nuevo (suelo del hueco y marco) es de ESA sala: se apunta en roomObjs para que el filtro de cámara lo
       // oculte desde las demás. Antes quedaba suelto y se veía flotando en el vacío junto a la sala actual.
       const before = this.children.list.length;
-      this.drawDoor(rm, dir, this.add.graphics().setDepth(0), this.floorColorOf(rm));
+      this.drawDoor(rm, dir);
       const objs = this.roomObjs.get(rm.id);
       if (objs) objs.push(...this.children.list.slice(before));
       const block = this.doorMap.get(k);
@@ -5211,44 +5094,38 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const block = this.doorMap.get(`${room.id}:${d}`);
       if (!block) continue;
       (block.body as Phaser.Physics.Arcade.StaticBody).enable = locked;
-      const bars = block.getData('bars') as Phaser.GameObjects.Container | undefined;
+      const bars = block.getData('bars') as Phaser.GameObjects.Container;
+      const leaves = block.getData('leaves') as Phaser.GameObjects.Image[];
       const across = !!block.getData('across');
-      const leaves = (block.getData('leaves') as Phaser.GameObjects.Graphics[] | undefined) ?? [];
-      const slide = (block.getData('slide') as number | undefined) ?? 60;
-      if (!bars || leaves.length < 2) {
-        block.setVisible(locked);
-        continue;
-      }
-      // Posición de cada hoja: cerrada en el centro, abierta metida en la pared (y oculta)
-      const place = (open: number) =>
-        leaves.forEach((l, k) => (across ? l.setX((k === 0 ? -1 : 1) * slide * open) : l.setY((k === 0 ? -1 : 1) * slide * open)));
-      this.tweens.killTweensOf(leaves);
+      (block.getData('move') as Phaser.Tweens.Tween | undefined)?.remove();
+      // De 0 (cerradas en el centro) a 1 (metidas en la pared, y ocultas) o al revés
+      const move = (from: number, to: number, cfg: object, done: () => void) => {
+        slideLeaves(leaves, across, from);
+        block.setData('move', this.tweens.addCounter({ from, to, ...cfg, onUpdate: (t) => bars.active && slideLeaves(leaves, across, t.getValue() ?? to), onComplete: () => bars.active && done() }));
+      };
       if (!animate) {
         block.setVisible(locked);
         bars.setVisible(locked);
-        place(locked ? 0 : 1);
+        slideLeaves(leaves, across, locked ? 0 : 1);
         continue;
       }
-      const prop = across ? 'x' : 'y';
       if (locked) {
         // Se cierran deslizándose desde los lados con un golpe al encajar
         sfx('gymClose');
         block.setVisible(true);
         bars.setVisible(true);
-        place(1);
-        leaves.forEach((l, k) => this.tweens.add({ targets: l, [prop]: 0, duration: 260, ease: 'Quad.easeIn', onComplete: () => k === 0 && (this.cameras.main.shake(70, 0.002), hitSpark(this, block.x, block.y, 0xffffff, 4, 0.7)) }));
+        move(1, 0, { duration: 260, ease: 'Quad.easeIn' }, () => {
+          this.cameras.main.shake(70, 0.002);
+          hitSpark(this, block.x, block.y, 0xffffff, 4, 0.7);
+        });
       } else {
         // Se abren: la luz destella y las hojas se meten en la pared
         sfx('gymOpen');
         hitSpark(this, block.x, block.y, 0xffd34d, 6, 1);
-        leaves.forEach((l, k) => this.tweens.add({
-          targets: l, [prop]: (k === 0 ? -1 : 1) * slide, duration: 360, ease: 'Cubic.easeOut', delay: 80,
-          onComplete: () => {
-            if (k !== 0) return;
-            bars.setVisible(false);
-            block.setVisible(false);
-          },
-        }));
+        move(0, 1, { duration: 360, ease: 'Cubic.easeOut', delay: 80 }, () => {
+          bars.setVisible(false);
+          block.setVisible(false);
+        });
       }
     }
   }
