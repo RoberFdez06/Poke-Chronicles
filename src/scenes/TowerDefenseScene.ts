@@ -36,6 +36,7 @@ import { withTimeout } from '../data/offline';
 import { addCandies, addTickets, CANDY_PER_TICKET, claimFirstWin, loadUpgrades } from '../data/save';
 import { levelsFor } from '../data/upgrades';
 import { typeColor, typeNameEs } from '../data/types';
+import { addRock } from '../ui/art/obstacles';
 import { bakeBiomeTiles } from '../ui/art/tiles';
 import { bakeProjectiles, flap, projKey, projRotation, typeImpact, typeTrail } from '../ui/art/typeFx';
 import { onStage, stageGraphics } from '../ui/art/pixelStage';
@@ -421,7 +422,7 @@ export class TowerDefenseScene extends Phaser.Scene {
         drawThemeProp(this.add.graphics().setDepth(10 + b.y), themed.theme, sx(b.x) + CELL / 2, sy(b.y) + CELL - 4);
         continue;
       }
-      this.add.image(sx(b.x) + CELL / 2, sy(b.y) + CELL / 2 + 2, tiles.rock).setDisplaySize(CELL, CELL).setDepth(10 + b.y);
+      addRock(this, biome, sx(b.x), sy(b.y), CELL, (b.x * 73856093) ^ (b.y * 19349663)).setDepth(10 + b.y);
     }
     if (lm) {
       this.motes = pickMotes(this.args.mapIdx * 131 + this.args.level, GEO, W, H);

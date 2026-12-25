@@ -96,7 +96,8 @@ export function shock(p: Pen, k: number, r: number, R: Ramp, flat = 0.62, thick 
   if (k >= 1) return;
   const rr = r * out(k);
   const cut = clamp((k - 0.42) / 0.58);
-  const w = (2.4 + r * 0.085 * (1 - k)) * thick * (1 - k * 0.45) * (1 - cut * 0.5);
+  // Los aros grandes no engordan más: taparían media sala
+  const w = (2.4 + Math.min(r, 170) * 0.085 * (1 - k)) * thick * (1 - k * 0.45) * (1 - cut * 0.5);
   const seg = cut > 0 ? Math.round(Math.max(9, Math.min(28, r / 9))) : 1;
   for (let i = 0; i < seg; i++) {
     const a0 = (i / seg) * TAU + k * 0.6;

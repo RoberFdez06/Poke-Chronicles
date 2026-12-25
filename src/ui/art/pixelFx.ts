@@ -51,6 +51,39 @@ export function pixRing(sc: Phaser.Scene, x: number, y: number, radius: number, 
   animate(sc, depth, ms, (g, k) => shock(new TPen(new GPen(g), x, y), k, radius, R, flat));
 }
 
+/** Sala superada: un aro fino de luz barre el suelo desde el jugador y, por donde pasa, suben destellos dorados. */
+export function clearWave(sc: Phaser.Scene, x: number, y: number, radius = 640) {
+  const gold = rampFor(0xffd34d);
+  const seed = Math.random() * 90;
+  const low = lowFx();
+  const stars = Array.from({ length: low ? 0 : 34 }, (_, i) => {
+    const a = i * 2.4 + rnd(seed + i) * 0.6;
+    const d = (0.1 + 0.86 * Math.sqrt((i + 0.5) / 34)) * radius;
+    // Nace cuando el aro llega a su sitio
+    return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.6, at: 0.72 * (1 - Math.cbrt(1 - d / radius)), r: 6 + rnd(seed + i * 3) * 6, i };
+  });
+  animate(sc, 2.6, low ? 460 : 1050, (g, k) => {
+    const p = new TPen(new GPen(g), x, y);
+    for (const [late, w, c, edge] of [[0, 4.5, WHITE, gold[4]], [0.09, 2.6, gold[5], gold[3]]] as const) {
+      const u = (k - late) / 0.72;
+      if (u <= 0 || u >= 1) continue;
+      const r = radius * Cubic.Out(u);
+      const half = w * (1 - u * u);
+      if (half < 0.5) continue;
+      arc(p, 0, 0, r, r * 0.6, half * 1.7, edge, 0, TAU, false, u < 0.6 ? 1 : 0.5);
+      arc(p, 0, 0, r + half * 0.3, (r + half * 0.3) * 0.6, half * 0.8, c);
+    }
+    for (const s of stars) {
+      const u = (k - s.at) / 0.28;
+      if (u <= 0 || u >= 1) continue;
+      const size = s.r * Math.sin(u * Math.PI) ** 0.7;
+      const up = -34 * Quad.Out(u);
+      glint(p, s.x, s.y + up, size * 1.25, gold[3], 0, 0.26);
+      glint(p, s.x, s.y + up, size * 0.8, s.i % 3 ? gold[5] : WHITE);
+    }
+  });
+}
+
 /** Lo que salta en trozos en cada tipo; los demás sueltan chispas. */
 const CHUNK: Readonly<Record<string, Motif>> = {
   ground: 'terrones', rock: 'rocas', grass: 'hojas', ice: 'rombo', steel: 'rombo', normal: 'estrellas', fairy: 'estrellas', flying: 'plumas', poison: 'gotas', water: 'gotas', bug: 'rombo',

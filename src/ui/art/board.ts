@@ -9,8 +9,12 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 export interface Spot { x: number; y: number; v: number; w: number; i: number }
 
+/** Un dibujo acabado: medidas y píxeles. */
+export interface Painted { w: number; h: number; px: Uint32Array }
 /** Hueco. El byte de arriba de cada píxel es lo transparente que es (0: opaco), así que un color normal va tal cual. */
 export const CLEAR = 0xff000000;
+/** Color a medio transparentar, para sombras y luces sobre lo que haya debajo. */
+export const veil = (c: number, a: number) => ((Math.round((1 - a) * 255) << 24) | c) >>> 0;
 
 export class Board {
   readonly s: number;
@@ -18,10 +22,13 @@ export class Board {
   readonly px: Uint32Array;
   /** Con `flat` no da la vuelta en vertical (lienzos apaisados, o para pintar por orden de profundidad, ver `stack`). */
   private flat: boolean;
-  constructor(s: number, h = s) {
+  /** `lone`: dibujo suelto (una roca, una mata…): empieza vacío y lo que se sale por un lado no entra por el otro. */
+  private lone: boolean;
+  constructor(s: number, h = s, lone = false) {
     this.s = s;
     this.h = h;
-    this.flat = h !== s;
+    this.lone = lone;
+    this.flat = lone || h !== s;
     this.px = new Uint32Array(s * h);
     if (this.flat) this.px.fill(CLEAR);
   }
@@ -31,8 +38,16 @@ export class Board {
   set(x: number, y: number, c: number, a = 1) {
     const yy = Math.floor(y);
     if (this.flat && (yy < 0 || yy >= this.h)) return;
+    if (this.lone && (x < 0 || x >= this.s)) return;
     const i = (this.flat ? yy : this.wrap(yy)) * this.s + this.wrap(x);
-    this.px[i] = a >= 1 ? c : mixColor(this.px[i], c, a);
+    if (a >= 1) {
+      this.px[i] = c;
+      return;
+    }
+    // Encima de un hueco (o de algo a medio transparentar) queda la mezcla de los dos
+    const under = 1 - (this.px[i] >>> 24) / 255;
+    const over = a + under * (1 - a);
+    this.px[i] = under >= 1 ? mixColor(this.px[i], c, a) : veil(mixColor(this.px[i], c, a / over), over);
   }
   rect(x: number, y: number, w: number, h: number, c: number, a = 1) {
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c, a);
@@ -43,6 +58,16 @@ export class Board {
   /** Pinta cada píxel del fondo según su sitio. */
   each(f: (x: number, y: number) => number) {
     for (let y = 0; y < this.h; y++) for (let x = 0; x < this.s; x++) this.px[y * this.s + x] = f(x, y);
+  }
+  /** ¿Está pintado? (fuera del lienzo, no) */
+  has(x: number, y: number) {
+    return x >= 0 && y >= 0 && x < this.s && y < this.h && this.px[y * this.s + x] >>> 24 < 128;
+  }
+  /** Contorno de un píxel por fuera de todo lo pintado. */
+  outline(c: number) {
+    const list: number[] = [];
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.s; x++) if (!this.has(x, y) && (this.has(x - 1, y) || this.has(x + 1, y) || this.has(x, y - 1) || this.has(x, y + 1))) list.push(y * this.s + x);
+    for (const i of list) this.px[i] = c;
   }
   /** Dibujo a mano: una letra por píxel; las que no están en la paleta se quedan como estaban. */
   stamp(x: number, y: number, rows: readonly string[], pal: Record<string, number>) {

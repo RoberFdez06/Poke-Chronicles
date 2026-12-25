@@ -2,7 +2,7 @@
 // Cada capa es un lienzo apaisado que casa por los lados (se desliza sin costura). La escena mide 320 píxeles de alto y
 // se amplía al doble en landscape.ts, que la mueve. Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
-import { Board, clamp, CLEAR } from './board.ts';
+import { Board, clamp, CLEAR, veil } from './board.ts';
 import { boulder, crown, FOREST, FOREST_COLD, FOREST_WARM, house, type Leaf, pine } from './outsideArt.ts';
 import { mixColor } from './tint.ts';
 
@@ -135,7 +135,6 @@ export function sunPixels(L: VistaLook, beat = 0): Uint32Array {
   const side = sunSide(L);
   const px = new Uint32Array(side * side).fill(CLEAR);
   const b = new Board(8);
-  const veil = (c: number, a: number) => ((Math.round((1 - a) * 255) << 24) | c) >>> 0;
   for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) {
     const [dx, dy] = [x + 0.5 - side / 2, y + 0.5 - side / 2];
     const d = Math.hypot(dx, dy);

@@ -1,7 +1,7 @@
 // Puertas de las salas puestas en su sitio: el marco, las luces que laten y las dos hojas que corren hasta meterse en la
 // pared (el dibujo está en doorArt.ts).
 import Phaser from 'phaser';
-import { crackPixels, DOOR_LIGHT, DOOR_SIZE, type DoorKind, framePixels, leafPixels, type Painted, type Side } from './doorArt';
+import { crackPixels, DOOR_LIGHT, DOOR_SIZE, type DoorKind, framePixels, leafPixels, type Side } from './doorArt';
 import { boardTexture } from './pixTexture';
 import { pixOval } from '../theme';
 
@@ -12,24 +12,18 @@ const HALF = DOOR_SIZE.LONG / 2;
 export interface Gap { x: number; y: number; w: number; h: number }
 type Leaves = Phaser.GameObjects.Image[];
 
-function paint(scene: Phaser.Scene, key: string, draw: () => Painted) {
-  if (scene.textures.exists(key)) return key;
-  const { w, h, px } = draw();
-  return boardTexture(scene, key, w, h, () => px);
-}
-
 /** Pone el marco de una puerta y sus hojas (cerradas). `r`: el hueco en la pared. */
 export function addDoor(scene: Phaser.Scene, r: Gap, side: Side, kind: DoorKind): { bars: Phaser.GameObjects.Container; leaves: Leaves } {
   const across = side === 'up' || side === 'down';
   const [cx, cy] = [r.x + r.w / 2, r.y + r.h / 2];
-  scene.add.image(cx, cy, paint(scene, `puerta-${kind}-${side}`, () => framePixels(kind, side))).setScale(PX).setDepth(0.44);
+  scene.add.image(cx, cy, boardTexture(scene, `puerta-${kind}-${side}`, () => framePixels(kind, side))).setScale(PX).setDepth(0.44);
   // Resplandor de las dos lámparas
   const glow = scene.add.graphics({ x: cx, y: cy }).setDepth(0.45).fillStyle(DOOR_LIGHT[kind], 0.3);
   const out = (HALF + DOOR_SIZE.POST / 2) * PX;
   for (const s of [-out, out]) pixOval(glow, across ? s : 0, across ? 0 : s, 26);
   scene.tweens.add({ targets: glow, alpha: 0.2, duration: 900, yoyo: true, repeat: -1 });
 
-  const key = paint(scene, `hojas-${kind}-${across ? 'h' : 'v'}`, () => leafPixels(kind, across));
+  const key = boardTexture(scene, `hojas-${kind}-${across ? 'h' : 'v'}`, () => leafPixels(kind, across));
   const tex = scene.textures.get(key);
   if (!tex.has('a')) {
     const { width: w, height: h } = tex.getSourceImage();
@@ -55,5 +49,5 @@ export function addCrack(scene: Phaser.Scene, r: Gap, side: Side, wall: number):
   // El dibujo asoma por la cara de la sala: ahí caen los cascotes
   const out = (DOOR_SIZE.CRACK_OUT * PX) / 2;
   const [dx, dy] = { up: [0, out], down: [0, -out], left: [out, 0], right: [-out, 0] }[side];
-  return scene.add.image(r.x + r.w / 2 + dx, r.y + r.h / 2 + dy, paint(scene, `grieta-${side}-${wall.toString(16)}`, () => crackPixels(side, wall))).setScale(PX).setDepth(0.46);
+  return scene.add.image(r.x + r.w / 2 + dx, r.y + r.h / 2 + dy, boardTexture(scene, `grieta-${side}-${wall.toString(16)}`, () => crackPixels(side, wall))).setScale(PX).setDepth(0.46);
 }

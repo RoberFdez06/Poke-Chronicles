@@ -34,10 +34,10 @@ export interface Landscape {
 export function addLandscape(scene: Phaser.Scene, art: VistaLook): Landscape {
   const strips = STRIPS.map(([layer, speed, depth]) => {
     const [row, h] = vistaRows(art, layer);
-    const key = boardTexture(scene, `vista-${art.id}-${layer}`, VISTA_W, h, () => vistaPixels(art, layer));
+    const key = boardTexture(scene, `vista-${art.id}-${layer}`, () => ({ w: VISTA_W, h, px: vistaPixels(art, layer) }));
     return { speed, at: 0, imgs: [0, 1, 2].map(() => scene.add.image(0, row * PX, key).setOrigin(0).setScale(PX).setDepth(depth)) };
   });
-  const suns = [0, 1, 2].map((beat) => boardTexture(scene, `vista-${art.id}-sol${beat}`, sunSide(art), sunSide(art), () => sunPixels(art, beat)));
+  const suns = [0, 1, 2].map((beat) => boardTexture(scene, `vista-${art.id}-sol${beat}`, () => ({ w: sunSide(art), h: sunSide(art), px: sunPixels(art, beat) })));
   const sun = scene.add.image(0, art.sun.y * PX, suns[0]).setScale(PX).setDepth(-9.5);
   // Las capas van a píxeles enteros de pantalla: si no, los cuadraditos bailan al moverse
   const place = () => {

@@ -1,12 +1,11 @@
 // Puertas de las salas, pintadas píxel a píxel: marco con pilares, luces y umbral, dos hojas de acero con su media Poké
 // Ball y la grieta de las paredes que esconden una sala. Un píxel del dibujo son 1,25 del mundo, como en las baldosas.
 // Sin Phaser: se prueba con node --test.
-import { Board, clamp } from './board.ts';
+import { Board, clamp, type Painted, veil } from './board.ts';
 import { mixColor } from './tint.ts';
 
 export type DoorKind = 'normal' | 'boss' | 'item' | 'center' | 'shop' | 'challenge' | 'secret';
 export type Side = 'up' | 'down' | 'left' | 'right';
-export interface Painted { w: number; h: number; px: Uint32Array }
 
 /** Hueco de la puerta: a lo largo de la pared y a lo hondo. */
 const LONG = 96;
@@ -34,8 +33,6 @@ const SIGN: Partial<Record<DoorKind, readonly string[]>> = {
   challenge: ['ww.......ww', 'www.....www', '.www...www.', '..www.www..', '...wwwww...', '....www....', '...wwwww...', 'w.www.www.w', '.www...www.', '.ww.....ww.', 'w..w...w..w'],
   secret: ['..wwwwwww..', '.www...www.', '.ww.....ww.', '........ww.', '.......www.', '.....www...', '....www....', '....ww.....', '...........', '....ww.....', '....ww.....'],
 };
-
-const veil = (c: number, a: number) => ((Math.round((1 - a) * 255) << 24) | c) >>> 0;
 
 /** Poké Ball con volumen: luz arriba a la izquierda, banda y botón. */
 function ball(b: Board, cx: number, cy: number, r: number, top: readonly number[], low: readonly number[], core: number) {

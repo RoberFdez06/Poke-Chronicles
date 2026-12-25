@@ -150,6 +150,7 @@ import { emptyFx, hintText, nearSynergies, isTransformation, newDiscoveries, rec
 import { addSynergiesFound, loadSynergiesFound } from '../data/save';
 import { SynergyRuntime } from './synergyRuntime';
 import { badgeTexture, discoveryBurst, retaliateWave } from '../ui/art/synergyArt';
+import { addDarkness } from '../ui/art/darkness';
 import { addCrack, addDoor, slideLeaves } from '../ui/art/doors';
 import type { DoorKind } from '../ui/art/doorArt';
 import { chainBreak, chainHit, chainOdds, chainVisible, newShinyChain, rollShiny, SHINY_ENEMY, SHINY_ODDS, type ShinyChain } from '../data/shiny';
@@ -187,7 +188,7 @@ import { loadSpeciesIndex as loadSpeciesFacts } from '../data/speciesIndex';
 import { MODE_LABEL as ADMIN_MODE_LABEL, RUN_MODES, TOWER_FLOORS } from '../data/modes';
 import { bombExplosion, bombFuse } from '../ui/art/bombFx';
 import { fallConceptFx, sacredFlame } from '../ui/art/fallArt';
-import { pixBlast, pixDebris, pixRing } from '../ui/art/pixelFx';
+import { clearWave, pixBlast, pixDebris, pixRing } from '../ui/art/pixelFx';
 import { onStage, openStages, stageGraphics } from '../ui/art/pixelStage';
 import { armMuzzle, drawBossLaser, drawShockRing, hazardBlast, hazardWarn, laserWarn, patternMuzzle, patternWarn, ringWarn, shockLaunch, shockWarn, shotTrails, spiralEndBurst, spiralWarn, vortexCharge } from '../ui/art/bossPatternFx';
 import { arenaBackdrop, arenaChasm, arenaFallFx, fallStyleOf, arenaCrack, arenaLanding, arenaLetterbox, arenaQuake, arenaIce, arenaLava, arenaPuddle, arenaRubble, arenaWarnTile } from '../ui/art/arenaArt';
@@ -223,12 +224,13 @@ import { ballEscape, ballShake, ballSuccess, ballThrow, dayNightLayer, megaAura,
 import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAura, evolveBurst, evolveGlow, phaseShock, clawMarks, dustBurst, cheerPlayer, damageNumber, starBurst, faintBoss, faintEnemy, faintPlayer, hitSpark, muzzle, wallPop } from '../ui/art/combatFx';
 import { bakeIcons, iconKey } from '../ui/art/icons';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
-import { bakeBiomeTiles, bushKeyAt, TILE as ART_TILE } from '../ui/art/tiles';
+import { bakeBiomeTiles, TILE as ART_TILE } from '../ui/art/tiles';
+import { addGrass, addPillar, addPools, addRock } from '../ui/art/obstacles';
 import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
 import { buildCenterArt, type CenterArt } from '../ui/art/centerArt';
 import { evolveMagikarp, GYARADOS, MAGIKARP, MAGIKARP_PRICE, MEW_CHANCE, OAK_LINE, secretVariant, sellsMagikarp } from '../data/easterEggs';
-import { drawPits, drawPuddleLinks, drawShapedWalls } from '../ui/art/roomShape';
+import { drawShapedWalls } from '../ui/art/roomShape';
 import {
   SUPPLY_CHOICES, TOWER_HAZARD_LABEL, TOWER_MINIBOSS_DMG_MUL, TOWER_MINIBOSS_HP_MUL, towerFloor, towerClearCoins, towerFloorSpec, towerGrid, towerHasChest, towerLevel, towerRestCell,
   upcomingRule, type TowerFloorSpec,
@@ -741,7 +743,7 @@ export class GameScene extends Phaser.Scene {
   /** T63: registro de combate. `dexIndex` llega cuando carga la lista de especies; `dexDefeated` es lo guardado hasta ahora. */
   private dexIndex?: DexIndex;
   private dexDefeated = new Set<number>();
-  private darkness?: { hole: Phaser.GameObjects.Image; sides: Phaser.GameObjects.Rectangle[]; eyes: Phaser.GameObjects.Graphics };
+  private darkness?: { shade: Phaser.GameObjects.Image; eyes: Phaser.GameObjects.Graphics };
   /** T48: oleada del entrenador rival (0 = no hay), sala del tiempo en marcha, huevo, ayudante y cansancio. */
   private rivalWave = 0;
   /** T59: cuántos Pokémon tiene el entrenador rival y cómo se llama. */
@@ -4733,7 +4735,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     for (const r of ringRects(outer, WALL)) this.add.tileSprite(r.x, r.y, r.w, r.h, this.tiles.wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
     this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
     // Paisaje alrededor, manchas, detalles y sombras del bioma (supervisor)
-    decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room));
+    const exits = Object.fromEntries(DIRS.map((d) => [d, room.doors[d] !== undefined && !this.mergedSide(room, d) && !this.isHiddenDoor(room.id, d)]));
+    decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room), exits);
     if (room.kind === 'item' || room.kind === 'secret') this.addStage(room.id, 'item', i.cx, i.cy);
     else if (room.kind === 'challenge') this.addStage(room.id, 'challenge', i.cx, i.cy);
 
@@ -6605,37 +6608,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (this.fxBudget.take(this.time.now)) this.popup(p.x, p.y - 30, '¡Se multiplica!', 0x9ccc65);
   }
 
-  /**
-   * Sala a oscuras: una capa negra con un agujero alrededor del jugador (un círculo de textura y cuatro rectángulos
-   * que tapan el resto). Borde con degradado suave siempre (darkHoleAlpha; con efectos bajos, más estrecho).
-   */
+  /** Sala a oscuras: todo negro menos un claro alrededor del jugador (con efectos bajos, de borde más estrecho). */
   private makeDarkness() {
     this.clearDarkness();
-    const R = DARK_RADIUS;
     const edge = darkEdge(lowFx());
-    const key = `dark-hole-${edge}`;
-    if (!this.textures.exists(key)) {
-      const tex = this.textures.createCanvas(key, R * 2, R * 2);
-      if (!tex) return;
-      const ctx = tex.getContext();
-      // Degradado suave píxel a píxel (darkHoleAlpha): sin bandas ni borde duro
-      const img = ctx.createImageData(R * 2, R * 2);
-      for (let py = 0; py < R * 2; py++) for (let px = 0; px < R * 2; px++) {
-        const a = darkHoleAlpha(Math.hypot(px + 0.5 - R, py + 0.5 - R), R, edge);
-        img.data[(py * R * 2 + px) * 4 + 3] = Math.round(a * 255);
-      }
-      ctx.putImageData(img, 0, 0);
-      tex.refresh();
-    }
     // Por encima de enemigos, disparos y botín; el HUD va en su propia cámara y no se tapa
-    const depth = 40;
-    const hole = this.add.image(this.player.x, this.player.y, key).setDepth(depth);
-    const big = 4000;
-    const side = (ox: number, oy: number, w: number, h: number) =>
-      this.add.rectangle(0, 0, w, h, 0x000000, DARK_ALPHA).setOrigin(ox, oy).setDepth(depth);
+    const shade = addDarkness(this, DARK_RADIUS, DARK_ALPHA, (d) => darkHoleAlpha(d, DARK_RADIUS, edge)).setDepth(40);
     // Ojos brillantes de los enemigos que están en la sombra (por encima de la oscuridad)
-    const eyes = this.add.graphics().setDepth(depth + 1);
-    this.darkness = { hole, sides: [side(1, 0.5, big, big * 2), side(0, 0.5, big, big * 2), side(0.5, 1, R * 2, big), side(0.5, 0, R * 2, big)], eyes };
+    this.darkness = { shade, eyes: this.add.graphics().setDepth(41) };
     this.updateDarkness();
   }
 
@@ -6645,12 +6625,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (!d || !this.player) return;
     const { x, y } = this.player;
     const R = DARK_RADIUS;
-    const px = Math.round(x), py = Math.round(y), o = R - 1; // 1 px de solape: sin costura y sin la franja doble que se veía como un marco
-    d.hole.setPosition(px, py);
-    d.sides[0].setPosition(px - o, py);
-    d.sides[1].setPosition(px + o, py);
-    d.sides[2].setPosition(px, py - o);
-    d.sides[3].setPosition(px, py + o);
+    d.shade.setPosition(Math.round(x), Math.round(y));
     // Dos píxeles rojos por enemigo fuera de la luz; parpadean con un ritmo distinto para cada uno
     d.eyes.clear();
     const t = this.time.now;
@@ -6667,8 +6642,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   private clearDarkness() {
     if (!this.darkness) return;
-    this.darkness.hole.destroy();
-    this.darkness.sides.forEach((s) => s.destroy());
+    this.darkness.shade.destroy();
     this.darkness.eyes.destroy();
     this.darkness = undefined;
   }
@@ -7026,53 +7000,35 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       row.forEach((c, tx) => {
         const x = i.x0 + tx * TILE;
         const y = i.y0 + ty * TILE;
-        const cx = x + TILE / 2;
-        const cy = y + TILE / 2;
-        const sc = TILE / ART_TILE;
         switch (c) {
           case 'R': {
             // Cada roca va aparte para que una bomba pueda romperla
-            // Un poco de desorden (posición y espejo) para que un grupo de rocas no parezca una cuadrícula
-            const jit = ((tx * 73856093) ^ (ty * 19349663) ^ room.id) >>> 0;
-            const rock = this.add.image(cx + ((jit % 5) - 2), cy + (((jit >> 3) % 5) - 2), this.tiles.rock).setScale(sc).setDepth(1).setFlipX((jit & 64) !== 0);
+            const rock = addRock(this, this.biome, x, y, TILE, ((tx * 73856093) ^ (ty * 19349663) ^ room.id) >>> 0);
             this.rocks.set(`${room.id}:${tx},${ty}`, [rock, this.addWall(x, y, TILE, TILE)]);
             break;
           }
-          case 'X': {
+          case 'X':
             // Muro que da forma a la sala (en L, cruz, T…): se dibuja entero en drawShapedWalls
             this.addWall(x, y, TILE, TILE);
             break;
-          }
           case 'P':
-            // La columna es más alta que la casilla: apoyada en su base
-            this.add.image(cx, y + TILE, this.tiles.pillar).setOrigin(0.5, 1).setScale(sc).setDepth(2);
+            addPillar(this, this.biome, x, y, TILE);
             this.addWall(x, y, TILE, TILE);
             break;
-          case 'H': {
-            // El foso se dibuja entero en drawPits
-            const hole = this.add.rectangle(cx, cy, TILE - 6, TILE - 6).setVisible(false);
-            this.holes.add(hole);
+          case 'H':
+            // Solo el cuerpo: el foso se dibuja en addPools
+            this.holes.add(this.add.rectangle(x + TILE / 2, y + TILE / 2, TILE - 6, TILE - 6).setVisible(false));
             break;
-          }
-          case 'W':
-            this.add.image(cx, cy, this.tiles.puddle).setScale(sc).setDepth(0.6);
+          case 'B':
+            addGrass(this, this.bushes, this.biome, x, y, TILE, tx, ty).setData('hp', 2).setData('room', room.id).setData('tile', [tx, ty]);
             break;
-          case 'B': {
-            const bush = this.bushes.create(cx, cy, bushKeyAt(this.tiles.bush, tx, ty)) as Sprite;
-            bush.setScale(sc).refreshBody();
-            bush.setDepth(2).setData('hp', 2).setData('room', room.id).setData('tile', [tx, ty]);
-            break;
-          }
         }
       }),
     );
-    // Muros y fosos unidos (supervisor): se dibujan por zonas, no casilla a casilla
-    const sc = TILE / ART_TILE;
     if (grid.some((row) => row.includes('X'))) {
-      drawShapedWalls(this, grid, i, TILE, WALL, this.biome, this.tiles.wall, sc, { x: room.gx * VIEW.w, y: room.gy * VIEW.h });
+      drawShapedWalls(this, grid, i, TILE, WALL, this.biome, this.tiles.wall, TILE / ART_TILE, { x: room.gx * VIEW.w, y: room.gy * VIEW.h });
     }
-    if (grid.some((row) => row.includes('H'))) drawPits(this, grid, i, TILE, this.biome);
-    if (grid.some((row) => row.includes('W'))) drawPuddleLinks(this, grid, i, TILE, this.biome);
+    addPools(this, this.biome, grid, i, TILE, Object.fromEntries(DIRS.map((d) => [d, this.mergedSide(room, d)])));
     this.obstacleObjs.set(room.id, this.children.list.slice(n0));
   }
 
@@ -13741,10 +13697,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (room.kind === 'boss') this.bossBeaten();
     sfx('clear');
     this.setGroupDoorsLocked(room, false, true);
-    // Onda de "sala limpia" que sale del jugador y recorre la sala
-    for (const [delay, color] of [[0, 0xffffff], [120, 0xffd34d]] as const) {
-      this.time.delayedCall(delay, () => this.player?.active && pixRing(this, this.player.x, this.player.y, 620, color, 800, 7));
-    }
+    clearWave(this, this.player.x, this.player.y + 10);
     this.foeShots.clear(true, true);
     this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.healOnClear);
 

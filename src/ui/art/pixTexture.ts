@@ -1,5 +1,6 @@
 // Lienzo de Pix → textura del juego (una vez por clave, sin suavizar).
 import Phaser from 'phaser';
+import type { Painted } from './board';
 import { Pix } from './pix';
 
 /** (ox, oy): dónde cae el (0, 0) del dibujo dentro del lienzo. */
@@ -37,5 +38,9 @@ function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, 
 }
 /** Baldosa cuadrada pintada píxel a píxel (board.ts) → textura con la baldosa repetida `nx` × `ny` veces. */
 export const tileTexture = (scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1) => paintedTexture(scene, key, side, side, paint, nx, ny);
-/** Dibujo apaisado pintado píxel a píxel, con huecos → textura. */
-export const boardTexture = (scene: Phaser.Scene, key: string, w: number, h: number, paint: () => Uint32Array) => paintedTexture(scene, key, w, h, paint, 1, 1);
+/** Dibujo pintado píxel a píxel, con huecos → textura. Solo se pinta la primera vez que se pide la clave. */
+export function boardTexture(scene: Phaser.Scene, key: string, draw: () => Painted): string {
+  if (scene.textures.exists(key)) return key;
+  const { w, h, px } = draw();
+  return paintedTexture(scene, key, w, h, () => px, 1, 1);
+}

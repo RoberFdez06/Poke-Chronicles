@@ -179,6 +179,7 @@ export function boulder(b: Board, x: number, y: number, rw: number, rh: number, 
   const rad = (a: number) => 1 + am[0] * Math.sin(2 * a + ph[0]) + am[1] * Math.sin(3 * a + ph[1]) + am[2] * Math.sin(5 * a + ph[2]);
   // Sombras frías y luces cálidas
   const tones = [mixColor(base, 0x0c1024, 0.62), mixColor(base, 0x141832, 0.4), mixColor(base, 0x1c2040, 0.18), base, top, mixColor(top, 0xfff4d8, 0.34), mixColor(top, 0xfff8e8, 0.64)];
+  const green = moss === undefined ? [] : [mixColor(moss, 0x0c1828, 0.5), mixColor(moss, 0x0c1828, 0.26), moss, mixColor(moss, 0xe8ff9a, 0.28), mixColor(moss, 0xf4ffb8, 0.56)];
   const inside = (dx: number, dy: number) => dy < 0.62 && Math.hypot(dx, dy) < rad(Math.atan2(dy, dx));
   const lumps = Array.from({ length: 4 }, () => [(r() - 0.5) * 1.2, (r() - 0.7) * 0.9, 0.25 + r() * 0.22]);
   if (shadow) b.oval(x + 3, y + rh * 0.62, rw * 1.08, 3.6, 0x05060e, 0.42);
@@ -200,7 +201,12 @@ export function boulder(b: Board, x: number, y: number, rw: number, rh: number, 
     const l = (-0.55 * nx - 0.7 * ny + 0.5 * nz) / Math.hypot(nx, ny, nz);
     const v = (l + 0.3) * 4.1 - (dy > 0.3 ? (dy - 0.3) * 5 : 0) + 0.4;
     let c = tones[Math.max(1, b.step(v + 0.5, px, py, 6))];
-    if (moss !== undefined && ny < -0.3 + b.speck(px, 3, seed) * 0.3) c = mixColor(moss, l > 0.6 ? 0xffffff : 0x0c1024, l > 0.6 ? 0.2 : 0.22);
+    // Musgo por arriba: cojines que cuelgan en flecos, con su sombra debajo
+    if (moss !== undefined) {
+      const hem = -0.34 + (b.speck(px >> 1, 3, seed) - 0.5) * 0.42 + b.speck(px, 4, seed) * 0.12;
+      if (ny < hem) c = green[clamp(Math.round((l + 0.1) * 3.4 + (b.speck(px >> 1, py >> 1, seed + 1) - 0.5) * 2.4 + (b.speck(px, py, seed + 2) - 0.5) * 0.9 - (ny > hem - 1.6 / rh ? 1.6 : 0)), 0, 4)];
+      else if (ny < hem + 1.7 / rh) c = tones[1];
+    }
     b.set(px, py, c);
   }
   // Una fisura corta en la cara en sombra (dos en las grandes), que baja quebrándose
@@ -244,7 +250,7 @@ function rocks(b: Board, look: OutsideLook) {
 }
 
 /** Racimo de cristales: prismas inclinados con una cara clara, otra oscura y una veta de brillo. */
-function shards(b: Board, bx: number, y: number, list: readonly (readonly [number, number, number, number, number])[]) {
+export function shards(b: Board, bx: number, y: number, list: readonly (readonly [number, number, number, number, number])[]) {
   b.oval(bx + 2, y + 1, 11, 3, 0x05060e, 0.4);
   for (const [ang, sh, sw, c, off] of list) {
     const x = bx + off;
