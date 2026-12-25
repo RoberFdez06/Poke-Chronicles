@@ -3130,6 +3130,14 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - **Nada de curvas lisas**: esquinas, círculos, óvalos y anillos van a escalones (`pixRound`, `pixOval`, `strokePixelOval`).
   Las sombras de los Pokémon son una textura pequeña de dos tonos (`shadow.ts`) y, en la Pokédex, la ficha y el resumen, cada
   uno pisa el suelo con sus pies de verdad (`standOnFeet`): antes unos flotaban.
+- **Fondo del título y de los menús** (`vistaArt.ts`, movido por `landscape.ts`): rehecho entero. Cinco paisajes (pradera con
+  casas, bosque, costa y colinas al atardecer, montaña nevada) de cinco capas pintadas píxel a píxel que se deslizan a distinta
+  velocidad, con sol que late, reflejo en el mar, pájaros, luciérnagas y nieve. Antes iba a 240 × 160 ampliado por cuatro y en
+  `tileSprite`, que lo dejaba borroso; ahora son 512 × 320 al doble de tamaño, en imágenes sueltas movidas a píxeles enteros.
+  Cada uno se pinta una vez (unos 100 ms) y se sortea al abrir el juego; el menú se abre con el mismo que el título.
+- **Rayos y soles de luz** (`drawRays`, `drawSun`, `addRays`): detrás de lo legendario, de lo que se alza, de quien evoluciona
+  y de lo mejor del gacha. Eran triángulos lisos con la punta cortada.
+- Todos los títulos de pantalla van igual (`addTitle`) y la ayuda de abajo lleva una franja oscura para leerse sobre la nieve.
 - Los destellos de pantalla completa van a un tercio de fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
 - Fuera lo que ya no usaba nadie: `hdFx.ts`, `elementArt.ts`, las texturas de círculos y las importaciones sueltas.
 - El daño, el alcance, las recargas y los cuerpos de colisión no cambian.

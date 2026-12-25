@@ -80,6 +80,10 @@ export interface BoxOptions {
   border?: number;
 }
 
+/** Título de una pantalla de menú: dorado, en negrita y con contorno azul (todas iguales). */
+export const addTitle = (scene: Phaser.Scene, y: number, text: string, size = 44) =>
+  scene.add.text(480, y, text, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: HEX.gold }).setOrigin(0.5).setStroke('#2b3a67', size > 30 ? 10 : 7);
+
 /**
  * Cuadro de texto al estilo GBA: borde doble hecho de "píxeles" de 4x4 con las esquinas recortadas
  * (escalonadas), como los menús de Rojo Fuego o Esmeralda. (x, y) es la esquina superior izquierda.

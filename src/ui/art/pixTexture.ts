@@ -16,16 +16,26 @@ export function pixTexture(scene: Phaser.Scene, key: string, w: number, h: numbe
   return key;
 }
 
-/** Baldosa pintada píxel a píxel (board.ts, colores 0xRRGGBB) → textura con la baldosa repetida `nx` × `ny` veces. */
-export function tileTexture(scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1): string {
+/** Píxeles de board.ts (0xTTRRGGBB: el byte de arriba es lo transparente) en un lienzo, repetidos `nx` × `ny` veces. */
+function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, paint: () => Uint32Array, nx: number, ny: number): string {
   if (!scene.textures.exists(key)) {
-    const t = scene.textures.createCanvas(key, side * nx, side * ny);
+    const t = scene.textures.createCanvas(key, w * nx, h * ny);
     if (!t) return key;
-    const tile = t.context.createImageData(side, side);
-    paint().forEach((c, i) => tile.data.set([(c >> 16) & 255, (c >> 8) & 255, c & 255, 255], i * 4));
-    for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) t.context.putImageData(tile, x * side, y * side);
+    const tile = t.context.createImageData(w, h);
+    const to = tile.data;
+    paint().forEach((c, i) => {
+      to[i * 4] = (c >> 16) & 255;
+      to[i * 4 + 1] = (c >> 8) & 255;
+      to[i * 4 + 2] = c & 255;
+      to[i * 4 + 3] = 255 - (c >>> 24);
+    });
+    for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) t.context.putImageData(tile, x * w, y * h);
     t.refresh();
     t.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
   return key;
 }
+/** Baldosa cuadrada pintada píxel a píxel (board.ts) → textura con la baldosa repetida `nx` × `ny` veces. */
+export const tileTexture = (scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1) => paintedTexture(scene, key, side, side, paint, nx, ny);
+/** Dibujo apaisado pintado píxel a píxel, con huecos → textura. */
+export const boardTexture = (scene: Phaser.Scene, key: string, w: number, h: number, paint: () => Uint32Array) => paintedTexture(scene, key, w, h, paint, 1, 1);

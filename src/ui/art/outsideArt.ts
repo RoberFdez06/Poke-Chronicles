@@ -15,15 +15,15 @@ const S = OUT_TILE;
 const TAU = Math.PI * 2;
 
 /** Contorno y siete tonos de la hoja, de la sombra (azulada) a la luz (amarillenta). */
-interface Leaf { edge: number; t: readonly number[] }
-const FOREST: Leaf = { edge: 0x0e2a24, t: [0x174030, 0x1f5836, 0x2b743c, 0x3f9444, 0x60b44a, 0x90d25a, 0xc6ea82] };
-const FOREST_COLD: Leaf = { edge: 0x0c2830, t: [0x143c3c, 0x1b5444, 0x26704e, 0x388e58, 0x56ac60, 0x84c870, 0xbce498] };
-const FOREST_WARM: Leaf = { edge: 0x1c2e1a, t: [0x28481e, 0x3a6226, 0x527e2e, 0x729c38, 0x98b846, 0xc0d45e, 0xe6ee92] };
+export interface Leaf { edge: number; t: readonly number[] }
+export const FOREST: Leaf = { edge: 0x0e2a24, t: [0x174030, 0x1f5836, 0x2b743c, 0x3f9444, 0x60b44a, 0x90d25a, 0xc6ea82] };
+export const FOREST_COLD: Leaf = { edge: 0x0c2830, t: [0x143c3c, 0x1b5444, 0x26704e, 0x388e58, 0x56ac60, 0x84c870, 0xbce498] };
+export const FOREST_WARM: Leaf = { edge: 0x1c2e1a, t: [0x28481e, 0x3a6226, 0x527e2e, 0x729c38, 0x98b846, 0xc0d45e, 0xe6ee92] };
 const MARSH: Leaf = { edge: 0x161e16, t: [0x222e1e, 0x304026, 0x42542e, 0x586c38, 0x748444, 0x94a056, 0xbcc07a] };
 const MARSH_DRY: Leaf = { edge: 0x1e1c18, t: [0x2e2a22, 0x40392c, 0x544a36, 0x6c6044, 0x887a56, 0xa4966e, 0xc8bc92] };
 
 /** Copa de árbol vista desde arriba: racimos de hojas que se tapan unos a otros, con la luz arriba a la izquierda. */
-function crown(b: Board, cx: number, cy: number, r: number, leaf: Leaf, seed: number) {
+export function crown(b: Board, cx: number, cy: number, r: number, leaf: Leaf, seed: number) {
   const rnd = mulberry32(seed);
   const tufts: { x: number; y: number; r: number; p: number }[] = [];
   const ring = (n: number, rad: number, size: number) => {
@@ -118,13 +118,14 @@ function swamp(b: Board) {
   });
 }
 
-/** Pino nevado: cuatro faldones de ramas, cada uno con su capa de nieve. (x, y) = pie del tronco. */
-function pine(b: Board, x: number, y: number, h: number, seed: number) {
+/** Pino nevado: cuatro faldones de ramas, cada uno con su capa de nieve. (x, y) = pie del tronco. `air`: color del aire si está lejos. */
+export function pine(b: Board, x: number, y: number, h: number, seed: number, air?: number) {
   const w = h * 0.66;
-  b.oval(x + 3, y, w * 0.56, 3.4, 0x9ab4d0, 0.75);
-  b.rect(x - 2, y - 5, 5, 5, 0x1c1a28);
-  b.rect(x - 1, y - 5, 3, 4, 0x6a4632);
-  b.rect(x - 1, y - 5, 1, 4, 0x8a6242);
+  const C = (c: number) => (air === undefined ? c : mixColor(c, air, 0.4));
+  if (air === undefined) b.oval(x + 3, y, w * 0.56, 3.4, 0x9ab4d0, 0.75);
+  b.rect(x - 2, y - 5, 5, 5, C(0x1c1a28));
+  b.rect(x - 1, y - 5, 3, 4, C(0x6a4632));
+  b.rect(x - 1, y - 5, 1, 4, C(0x8a6242));
   const N = 4;
   for (let k = N - 1; k >= 0; k--) {
     const top = y - h + (k * h * 0.66) / N;
@@ -139,7 +140,7 @@ function pine(b: Board, x: number, y: number, h: number, seed: number) {
     };
     for (let py = Math.floor(top) - 1; py <= low + 2; py++) for (let px = Math.floor(x - wide) - 1; px <= x + wide + 1; px++) {
       if (!inside(px, py)) {
-        if (inside(px + 1, py) || inside(px - 1, py) || inside(px, py - 1) || inside(px, py + 1)) b.set(px, py, 0x142a38);
+        if (inside(px + 1, py) || inside(px - 1, py) || inside(px, py - 1) || inside(px, py + 1)) b.set(px, py, C(0x142a38));
         continue;
       }
       const t = (py + 0.5 - top) / (low - top);
@@ -153,7 +154,7 @@ function pine(b: Board, x: number, y: number, h: number, seed: number) {
         const v = 2.2 - s * 1.5 - (t - 0.5) * 1.6 + (b.speck(px, py, seed) - 0.5) * 1.1;
         c = [0x1a3e48, 0x26545a, 0x347066, 0x529078][clamp(Math.round(v), 0, 3)];
       }
-      b.set(px, py, c);
+      b.set(px, py, C(c));
     }
   }
 }
@@ -171,7 +172,7 @@ function pines(b: Board) {
  * Peñasco natural: silueta abultada, base aplastada contra el suelo, luz de piedra redondeada arriba a la izquierda con
  * los tonos tramados, grietas y motas.
  */
-function boulder(b: Board, x: number, y: number, rw: number, rh: number, base: number, top: number, seed: number, moss?: number, shadow = true) {
+export function boulder(b: Board, x: number, y: number, rw: number, rh: number, base: number, top: number, seed: number, moss?: number, shadow = true) {
   const r = mulberry32(seed);
   const ph = [r() * TAU, r() * TAU, r() * TAU];
   const am = [0.07 + r() * 0.05, 0.05 + r() * 0.04, 0.03 + r() * 0.02];
@@ -360,7 +361,7 @@ function water(b: Board) {
 }
 
 /** Casa con tejado de tejas a dos aguas y fachada con puerta y ventanas. (x, y) = esquina de arriba a la izquierda. */
-function house(b: Board, x: number, y: number, w: number, roofH: number, roof: readonly number[], seed: number) {
+export function house(b: Board, x: number, y: number, w: number, roofH: number, roof: readonly number[], seed: number) {
   const OUT = 0x1c2034;
   const wallH = 12;
   b.rect(x + 3, y + roofH + 4, w + 2, wallH - 1, 0x14182a, 0.35);

@@ -36,7 +36,7 @@ export class TitleScene extends Phaser.Scene {
     const W = DW;
     const H = DH;
     const u = H / 640;
-    addMenuBackdrop(this, 0.15);
+    addMenuBackdrop(this, 0.1, 608);
 
     // Poké Ball que cae, bota y tiembla
     const ball = addIcon(this, W / 2, -60 * u, 'pokeball', Math.round(7 * u)).setDepth(5);
@@ -45,12 +45,12 @@ export class TitleScene extends Phaser.Scene {
       .text(W / 2, H * 0.36 + 84 * u, 'Un roguelike de Pokémon', {
         fontFamily: FONT, fontSize: `${Math.round(22 * u)}px`, color: '#ffffff',
       })
-      .setOrigin(0.5).setShadow(2, 2, '#101828', 0).setAlpha(0).setDepth(6);
+      .setOrigin(0.5).setStroke('#1c2a50', 6).setAlpha(0).setDepth(6);
     const press = this.add
       .text(W / 2, H * 0.78, touchOnlyDevice() ? 'Toca la pantalla para empezar' : 'Pulsa Enter, haz clic o pulsa A', {
         fontFamily: FONT, fontSize: `${Math.round(24 * u)}px`, color: '#f8f8f0',
       })
-      .setOrigin(0.5).setShadow(2, 2, '#101828', 0).setAlpha(0).setDepth(6);
+      .setOrigin(0.5).setStroke('#1c2a50', 6).setAlpha(0).setDepth(6);
     this.add
       .text(W / 2, H - 18 * u, 'Fan game gratuito · Pokémon es de Nintendo, Game Freak y The Pokémon Company', {
         fontFamily: FONT, fontSize: `${Math.round(12 * u)}px`, color: '#a8b0c8',
@@ -64,12 +64,12 @@ export class TitleScene extends Phaser.Scene {
 
   /** Pantalla previa (solo la primera vez): al pulsar se desbloquea el audio y empieza la intro con sonido. */
   private gate(go: () => void) {
-    const cover = this.add.rectangle(DCX, DCY, COVER_W + 4, COVER_H + 4, 0x0d1425, 1).setDepth(20).setInteractive();
+    const cover = this.add.rectangle(DCX, DCY, COVER_W + 4, COVER_H + 4, 0x0d1425, 0.42).setDepth(20).setInteractive();
     const icon = addIcon(this, DW / 2, DH * 0.42, 'pokeball', Math.round(5 * (DH / 640))).setDepth(21);
     this.tweens.add({ targets: icon, angle: { from: -8, to: 8 }, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     const t = this.add
       .text(DW / 2, DH * 0.62, touchOnlyDevice() ? 'Toca la pantalla para empezar' : 'Pulsa una tecla, haz clic o pulsa un botón del mando', { fontFamily: FONT, fontSize: `${Math.round(22 * (DH / 640))}px`, color: '#f8f8f0' })
-      .setOrigin(0.5).setDepth(21);
+      .setOrigin(0.5).setStroke('#1c2a50', 6).setDepth(21);
     this.tweens.add({ targets: t, alpha: { from: 1, to: 0.25 }, duration: 700, yoyo: true, repeat: -1 });
     let done = false;
     const start = () => {

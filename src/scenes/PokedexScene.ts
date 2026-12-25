@@ -13,7 +13,7 @@ import { addBackButton } from '../ui/cards';
 import { bookTexture } from '../ui/art/synergyArt';
 import { FilterBar } from '../ui/collection';
 import { NavInput, PadButtons } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, hex, HEX, RARITY_COLORS, shorten, strokePixelFrame } from '../ui/theme';
+import { addTitle, COLORS, drawBox, fadeIn, FONT, goTo, hex, HEX, RARITY_COLORS, shorten, strokePixelFrame } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { addTwinkles, DexCard, dexGround, drawDexTile } from '../ui/art/dexCard';
 import { standOnFeet, visibleHeight } from '../ui/art/shadow';
@@ -133,7 +133,7 @@ export class PokedexScene extends Phaser.Scene {
     const header = (y: number, s: string, px: number) => fitTextLine(this.add.text(480, y, s, { fontFamily: FONT, fontSize: `${px}px`, color: '#ffffff' }).setOrigin(0.5), HEADER_W, 11);
     if (this.pickFor) header(40, `Elige un Pokémon para mejorar · Tienes ${have.length}`, 30);
     else {
-      header(26, 'Pokédex', 26);
+      addTitle(this, 25, 'Pokédex', 30);
       header(52, `Tienes ${have.length} de ${all.length} · ${shinies.size} shiny${darkSeen ? ` · ${darks.size} oscuros (${darkSeen} descubiertos)` : ''}`, 16);
     }
     this.filters = new FilterBar(this, {

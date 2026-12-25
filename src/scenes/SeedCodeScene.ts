@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { fitDesign } from '../ui/layout';
 import { addBackButton } from '../ui/cards';
-import { fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { addTitle, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { PadButtons } from '../ui/nav';
 import { addCodeCursor, drawCodePanel, drawCodeSlot, drawKeyCap, type CodePanelState } from '../ui/art/seedArt';
@@ -69,7 +69,7 @@ export class SeedCodeScene extends Phaser.Scene {
     this.boxes = [];
     this.pad = new PadButtons(this);
     addBackButton(this, () => this.back());
-    this.add.text(480, 60, 'Partida con código', { fontFamily: FONT, fontSize: '36px', color: '#ffffff' }).setOrigin(0.5);
+    addTitle(this, 56, 'Partida con código', 40);
     this.add.text(480, 110, 'Escribe el código que te han pasado y jugarás la misma partida (no cuenta para récords).', {
       fontFamily: FONT, fontSize: '16px', color: '#ffffff', align: 'center', wordWrap: { width: 820 },
     }).setOrigin(0.5).setAlpha(0.85);

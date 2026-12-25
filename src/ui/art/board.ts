@@ -1,5 +1,5 @@
-// Lienzo cuadrado que casa por los cuatro lados, para pintar píxel a píxel las texturas que se repiten (suelos y
-// paisajes de fuera). Sin Phaser: se prueba con node --test.
+// Lienzo para pintar píxel a píxel las texturas que se repiten. Cuadrado casa por los cuatro lados (suelos y paisajes de
+// fuera); apaisado, solo a lo ancho y con huecos (capas del fondo de los menús). Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
 import { mixColor } from './tint.ts';
 
@@ -9,21 +9,28 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 export interface Spot { x: number; y: number; v: number; w: number; i: number }
 
+/** Hueco. El byte de arriba de cada píxel es lo transparente que es (0: opaco), así que un color normal va tal cual. */
+export const CLEAR = 0xff000000;
+
 export class Board {
   readonly s: number;
+  readonly h: number;
   readonly px: Uint32Array;
-  /** Con `flat` no da la vuelta en vertical (para pintar por orden de profundidad, ver `stack`). */
-  private flat = false;
-  constructor(s: number) {
+  /** Con `flat` no da la vuelta en vertical (lienzos apaisados, o para pintar por orden de profundidad, ver `stack`). */
+  private flat: boolean;
+  constructor(s: number, h = s) {
     this.s = s;
-    this.px = new Uint32Array(s * s);
+    this.h = h;
+    this.flat = h !== s;
+    this.px = new Uint32Array(s * h);
+    if (this.flat) this.px.fill(CLEAR);
   }
   wrap(v: number) {
     return ((Math.floor(v) % this.s) + this.s) % this.s;
   }
   set(x: number, y: number, c: number, a = 1) {
     const yy = Math.floor(y);
-    if (this.flat && (yy < 0 || yy >= this.s)) return;
+    if (this.flat && (yy < 0 || yy >= this.h)) return;
     const i = this.wrap(yy) * this.s + this.wrap(x);
     this.px[i] = a >= 1 ? c : mixColor(this.px[i], c, a);
   }
@@ -35,7 +42,7 @@ export class Board {
   }
   /** Pinta cada píxel del fondo según su sitio. */
   each(f: (x: number, y: number) => number) {
-    for (let y = 0; y < this.s; y++) for (let x = 0; x < this.s; x++) this.px[y * this.s + x] = f(x, y);
+    for (let y = 0; y < this.h; y++) for (let x = 0; x < this.s; x++) this.px[y * this.s + x] = f(x, y);
   }
   /** Dibujo a mano: una letra por píxel; las que no están en la paleta se quedan como estaban. */
   stamp(x: number, y: number, rows: readonly string[], pal: Record<string, number>) {

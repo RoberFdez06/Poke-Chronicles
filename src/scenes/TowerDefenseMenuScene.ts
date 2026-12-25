@@ -13,7 +13,7 @@ import { fitTextIn, tdTouchView, useTdTouchWidth } from '../ui/tdTouchScene';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons, UI, type PadButton } from '../ui/nav';
-import { drawBox, fadeIn, goTo, RARITY_COLORS, shorten } from '../ui/theme';
+import { addTitle, drawBox, fadeIn, goTo, RARITY_COLORS, shorten } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { ToastStack } from '../ui/toast';
 import { bakeTdArt, drawMapThumb, tdIcon, tdIconKey } from '../ui/art/tdArt';
@@ -278,7 +278,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       }
       return;
     }
-    const t = this.add.text(480, 50, text, { fontFamily: UI.FONT, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 6);
+    const t = addTitle(this, 50, text, 34);
     this.layer.add(t);
     if (sub) this.layer.add(this.add.text(480, 80, sub, { fontFamily: UI.FONT, fontSize: '16px', color: '#ffe9a8' }).setOrigin(0.5).setStroke('#18202c', 4));
   }

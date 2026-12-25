@@ -2,7 +2,7 @@ import { clearCheatRun } from '../data/admin';
 import Phaser from 'phaser';
 import { fitTextLine } from '../ui/fitText';
 import { addHelpBar } from '../ui/helpBar';
-import { fitDesign, COVER_W, DCX } from '../ui/layout';
+import { BAND, fitDesign, COVER_W, DCX } from '../ui/layout';
 import { fetchPokemonCard } from '../data/pokeapi';
 import { loadRecords, loadUnlocked } from '../data/save';
 import { RUN_MODES, MODE_LABEL } from '../data/modes';
@@ -10,7 +10,8 @@ import { loadTdProgress } from '../data/towerDefense/progress';
 import { openControls } from './ControlsScene';
 import { accountInfo } from '../net/cloud';
 import { FONT, drawBox, fadeIn, goTo } from '../ui/theme';
-import { addLandscape, nextLandscape, PIX, WALK_Y, type Landscape } from '../ui/art/landscape';
+import { addLandscape, nextLandscape, WALK_Y, type Landscape } from '../ui/art/landscape';
+import { addShadow, standOnFeet } from '../ui/art/shadow';
 import { addPixelText, drawPixelArrow } from '../ui/art/pixel';
 import { NavInput } from '../ui/nav';
 
@@ -36,6 +37,7 @@ interface MenuItem {
 
 interface Walker {
   img: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Image;
   vx: number;
   phase: number;
 }
@@ -228,13 +230,10 @@ export class MenuScene extends Phaser.Scene {
         if (!key || !this.textures.exists(key)) return;
         this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
         const dir = k % 2 ? 1 : -1;
-        const img = this.add
-          .image(80 + k * 230 + Math.random() * 60, WALK_Y * PIX.scale, key)
-          .setOrigin(0.5, 0.92)
-          .setScale(1)
-          .setDepth(5)
-          .setFlipX(dir > 0);
-        this.walkers.push({ img, vx: dir * (36 + Math.random() * 30), phase: Math.random() * 6 });
+        const x = 80 + k * 230 + Math.random() * 60;
+        const shadow = addShadow(this, x, WALK_Y, 54, 13).setDepth(4.9);
+        const img = standOnFeet(this.add.image(x, WALK_Y, key)).setDepth(5).setFlipX(dir > 0);
+        this.walkers.push({ img, shadow, vx: dir * (36 + Math.random() * 30), phase: Math.random() * 6 });
       });
     });
     this.load.start();
@@ -246,10 +245,11 @@ export class MenuScene extends Phaser.Scene {
       // Camina por el camino, que a su vez se desplaza con el paisaje
       w.img.x += (w.vx - this.land.groundSpeed) * s;
       w.phase += s * Math.abs(w.vx) * 0.18;
-      // Pasitos: un saltito por paso, de 4 en 4 píxeles como en la GBA
-      w.img.y = WALK_Y * PIX.scale - Math.round(Math.abs(Math.sin(w.phase)) * 2) * 4;
-      if (w.img.x < -70) w.img.x = 1030;
-      if (w.img.x > 1030) w.img.x = -70;
+      // Pasitos: un saltito por paso, de 4 en 4 píxeles como en la GBA (la mitad del tiempo, en el suelo)
+      w.img.y = WALK_Y + 2 - Math.round(Math.max(0, Math.sin(w.phase * 2)) * 1.3) * 4;
+      if (w.img.x < -70 - BAND) w.img.x = 1030 + BAND;
+      if (w.img.x > 1030 + BAND) w.img.x = -70 - BAND;
+      w.shadow.x = w.img.x;
     }
   }
 
