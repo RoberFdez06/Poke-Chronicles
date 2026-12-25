@@ -5546,7 +5546,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const h = 56;
     const y = H - h - 2;
     const box = drawBox(this.add.graphics(), x, y, w, h, { radius: 12 }).setAlpha(0.96).setData('top', y);
-    const title = this.add.text(x + 20, y + h / 2, `Consejo · ${TIPS[id].title}`, { fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: '#b8860b' }).setOrigin(0, 0.5);
+    const title = this.add.text(x + 20, y + h / 2, `Consejo · ${TIPS[id].title}`, { fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
     const touch = !!this.touch || currentInput() === 'touch';
     // El de las formas de poder, con las teclas y botones dibujados (glifos pixel) del dispositivo que usas
     const text: Phaser.GameObjects.GameObject = id === 'forms'
@@ -5555,10 +5555,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         fontFamily: FONT, fontSize: `${hudFont(14)}px`, color: HEX.text, wordWrap: { width: w - title.width - 440 },
       }).setOrigin(0, 0.5);
     const button = (bx: number, label: string, onClick: () => void) => {
-      const b = this.add.text(bx, y + h / 2, label, { fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: '#b8860b' })
+      const b = this.add.text(bx, y + h / 2, label, { fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: HEX.prize })
         .setOrigin(1, 0.5).setPadding(8, 6).setInteractive({ useHandCursor: true });
       b.on('pointerover', () => b.setColor(HEX.text));
-      b.on('pointerout', () => b.setColor('#b8860b'));
+      b.on('pointerout', () => b.setColor(HEX.prize));
       b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
         ev?.stopPropagation?.();
         onClick();
@@ -10801,7 +10801,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const cx = rest ? g.cx + TOWER_REST_LAYOUT.column.x : i.cx;
       const cy = rest ? g.cy + TOWER_REST_LAYOUT.column.y : i.cy;
       buildLightColumn(this, cx, cy + 25, this.biome.colors.wall, 110);
-      this.add.text(cx, cy - 100, 'Subir', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(0.5).setDepth(3);
+      this.add.text(cx, cy - 100, 'Subir', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0.5).setDepth(3);
       this.trapdoor = { x: cx, y: cy, armed: false };
       return;
     }
@@ -10812,7 +10812,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       goldenGlow(this, i.cx, i.cy);
     }
     this.add
-      .text(i.cx, i.cy - 52, final ? 'Reto final' : 'Trampilla', { fontFamily: FONT, fontSize: '16px', fontStyle: final ? 'bold' : 'normal', color: final ? '#b8860b' : '#2b3a67' })
+      .text(i.cx, i.cy - 52, final ? 'Reto final' : 'Trampilla', { fontFamily: FONT, fontSize: '16px', fontStyle: final ? 'bold' : 'normal', color: final ? HEX.prize : HEX.text })
       .setOrigin(0.5)
       .setDepth(3);
     this.trapdoor = { x: i.cx, y: i.cy, armed: false, final };

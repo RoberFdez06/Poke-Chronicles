@@ -51,7 +51,7 @@ export class RouteScene extends Phaser.Scene {
       drawBox(this.add.graphics(), x, 120, cw, 300, { radius: 14, border: o.diffPct > 0 ? 0xe0402a : 0x4caf50 });
       addBiomeVignette(this, x + 20, 136, cw - 40, 70, biome);
       this.add.text(x + cw / 2, 226, biome.name, { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5);
-      this.add.text(x + cw / 2, 256, o.diffPct > 0 ? `Dificultad +${o.diffPct} %` : 'Ruta tranquila', { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: o.diffPct > 0 ? '#e0402a' : '#2f8a3a' }).setOrigin(0.5);
+      this.add.text(x + cw / 2, 256, o.diffPct > 0 ? `Dificultad +${o.diffPct} %` : 'Ruta tranquila', { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: o.diffPct > 0 ? '#e0402a' : HEX.good }).setOrigin(0.5);
       this.add.text(x + cw / 2, 284, ROUTE_REWARD_LABEL[o.reward], { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5);
       this.add.text(x + cw / 2, 302, ROUTE_REWARD_DESC[o.reward], { fontFamily: FONT, fontSize: '14px', color: HEX.textSoft, align: 'center', wordWrap: { width: cw - 30 } }).setOrigin(0.5, 0);
       addRewardIcon(this, x + cw / 2, 384, o.reward, 4);

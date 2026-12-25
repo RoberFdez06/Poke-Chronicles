@@ -600,12 +600,12 @@ export class BigHud {
     const s = this.scene;
     const r = B.notice;
     const btnW = 176;
-    const box = this.card(title, body, '#b8860b', 0xe0a800, null, undefined, r.w - btnW - 10);
+    const box = this.card(title, body, HEX.prize, 0xe0a800, null, undefined, r.w - btnW - 10);
     const button = (y: number, label: string, all: boolean) => {
-      const b = fitTextLine(s.add.text(r.x + r.w - 18, y, label, { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(1, 0.5), btnW, 14);
+      const b = fitTextLine(s.add.text(r.x + r.w - 18, y, label, { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: HEX.prize }).setOrigin(1, 0.5), btnW, 14);
       b.setInteractive({ useHandCursor: true });
       b.on('pointerover', () => b.setColor(HEX.text));
-      b.on('pointerout', () => b.setColor('#b8860b'));
+      b.on('pointerout', () => b.setColor(HEX.prize));
       b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
         ev?.stopPropagation?.();
         close(all);

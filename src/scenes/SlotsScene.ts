@@ -92,11 +92,11 @@ export class SlotsScene extends Phaser.Scene {
     // Flecha de selección por fuera del cuadro, a la izquierda
     const arrow = this.add.text(-w / 2 - 34, 0, ARROW, { fontFamily: UI.FONT, fontSize: '28px', color: '#ffd34d' }).setOrigin(0, 0.5);
     const title = this.add.text(-w / 2 + 28, -22, `Hueco ${i + 1}`, {
-      fontFamily: UI.FONT, fontSize: '28px', fontStyle: 'bold', color: '#2b3a67',
+      fontFamily: UI.FONT, fontSize: '28px', fontStyle: 'bold', color: UI.text,
     }).setOrigin(0, 0.5);
     const empty = this.plan.kind === 'resume' ? 'Vacío' : 'Vacío · Nueva partida';
     const info = this.add.text(-w / 2 + 28, 22, run ? describe(run) : empty, {
-      fontFamily: UI.FONT, fontSize: '15px', color: run ? '#2b3a67' : '#7a849e', wordWrap: { width: CARD.w - 56 },
+      fontFamily: UI.FONT, fontSize: '15px', color: run ? UI.text : UI.muted, wordWrap: { width: CARD.w - 56 },
     }).setOrigin(0, 0.5);
 
     const parts: Phaser.GameObjects.GameObject[] = [bg, glow, arrow, title, info];
@@ -124,7 +124,7 @@ export class SlotsScene extends Phaser.Scene {
     const glow = this.add.graphics();
     strokePixelFrame(glow, -w / 2 - 8, -h / 2 - 8, w + 16, h + 16, UI.GOLD, 6);
     const arrow = this.add.text(-w / 2 - 34, 0, ARROW, { fontFamily: UI.FONT, fontSize: '24px', color: '#ffd34d' }).setOrigin(0, 0.5);
-    const label = this.add.text(0, 0, text, { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#2b3a67' }).setOrigin(0.5);
+    const label = this.add.text(0, 0, text, { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: UI.text }).setOrigin(0.5);
     const box = this.add.container(x, EXTRA.y, [bg, glow, arrow, label]).setSize(w, h);
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);
     box.input!.cursor = 'pointer';
@@ -190,7 +190,7 @@ export class SlotsScene extends Phaser.Scene {
     const layer = addPanel(this, 480, 320, 540, 150 + options.length * 68, 50);
     const top = 320 - (150 + options.length * 68) / 2;
     layer.add(this.add.text(480, top + 60, text, {
-      fontFamily: UI.FONT, fontSize: '24px', fontStyle: 'bold', color: '#2b3a67', align: 'center',
+      fontFamily: UI.FONT, fontSize: '24px', fontStyle: 'bold', color: UI.text, align: 'center',
     }).setOrigin(0.5));
     const list = new MenuList(this, 480, top + 140, options, onPick, { w: 460, h: 52, gap: 16, depth: 51, fontSize: 20 });
     this.dialog = { layer, list, onBack: () => this.closeDialog() };

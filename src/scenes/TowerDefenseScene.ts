@@ -81,7 +81,7 @@ const OX = 12;
 const OY = 62;
 const GEO: MapGeom = { ox: OX, oy: OY, cell: CELL };
 const PANEL_X = 792;
-const NAVY = '#2b3a67';
+const NAVY = UI.text;
 const SPEEDS = [1, 2, 3] as const;
 const spriteUrl = (id: number) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
 /** Zona de avisos de arriba a la derecha del mapa (barra del jefe y evento de la oleada). */
@@ -385,7 +385,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const c = this.add.container(0, 0).setDepth(72);
     const g = this.add.graphics();
     const head = this.add.text(x + 44, y + 8, themeBanner(theme), { fontFamily: UI.FONT, fontSize: '13px', fontStyle: 'bold', color: NAVY, wordWrap: { width: W - 54 } });
-    const sub = this.add.text(x + 44, y + 12 + head.height, themeHint(theme), { fontFamily: UI.FONT, fontSize: '11px', color: '#3a4560', wordWrap: { width: W - 54 }, lineSpacing: 1 });
+    const sub = this.add.text(x + 44, y + 12 + head.height, themeHint(theme), { fontFamily: UI.FONT, fontSize: '11px', color: UI.textSoft, wordWrap: { width: W - 54 }, lineSpacing: 1 });
     const h = Math.max(50, 20 + head.height + sub.height);
     drawBox(g, x, y, W, h, { radius: 8 });
     g.fillStyle(typeColor(theme), 1).fillRect(x + 4, y + 6, 4, h - 12);
@@ -1662,7 +1662,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const tex = this.monTexture(species);
     const mon = this.add.image(x + 36, y + 44, tex.key, tex.frame);
     mon.setScale((28 / Math.max(1, mon.width, mon.height)) * (tex.pmd ? 1.6 : 1.4));
-    const t1 = this.add.text(x + 62, y + 8, `MINIJEFE · ${name}`, { fontFamily: UI.FONT, fontSize: '17px', fontStyle: 'bold', color: '#a01818' });
+    const t1 = this.add.text(x + 62, y + 8, `MINIJEFE · ${name}`, { fontFamily: UI.FONT, fontSize: '17px', fontStyle: 'bold', color: UI.bad });
     const t2 = this.add.text(x + 62, y + 32, `${bigMonLabel(species)} · ${skills.join(' · ')}`, { fontFamily: UI.FONT, fontSize: '12px', color: NAVY, wordWrap: { width: w - 70 } });
     c.add([g, ic, mon, t1, t2]);
     if (!lowFx()) this.tweens.add({ targets: c, x: 0, duration: 260, ease: 'Back.easeOut' });
@@ -2466,7 +2466,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       };
       const cost = this.td.upgradeCost(tw);
       if (cost === null) {
-        txt(by, 'Nivel máximo', 13, '#b8860b', true);
+        txt(by, 'Nivel máximo', 13, UI.prize, true);
         by += 24;
       } else if (tw.level + 1 === BRANCH_LEVEL && !tw.branch) {
         const style = towerStats(tw.mon, 1, null).style;
@@ -2539,7 +2539,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       const syn = this.td.previewSynergy(this.placing, c.x, c.y);
       this.panelTexts.push(
         this.add
-          .text(x, y0 + 150, '', { fontFamily: UI.FONT, fontSize: '11px', fontStyle: 'bold', color: '#2e6a2c', wordWrap: { width: 140 }, lineSpacing: 2 })
+          .text(x, y0 + 150, '', { fontFamily: UI.FONT, fontSize: '11px', fontStyle: 'bold', color: UI.good, wordWrap: { width: 140 }, lineSpacing: 2 })
           .setDepth(62)
           .setData('preview', this.placing),
       );

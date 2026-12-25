@@ -85,7 +85,7 @@ export class TutorialPanel {
     const pad = 16;
     const btnW = 190;
     const title = s.add.text(x + pad, 0, `${stageCounter(this.progress)} · ${step.title} · ${stepCounter(this.progress)}`, {
-      fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: '#b8860b',
+      fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: HEX.prize,
     }).setOrigin(0, 0);
     const body = s.add.text(x + pad, 0, stepText(step, touch), {
       fontFamily: FONT, fontSize: `${hudFont(14)}px`, color: HEX.text, wordWrap: { width: w - pad * 2 - btnW },
@@ -123,10 +123,10 @@ export class TutorialPanel {
   private buttons(x: number, yNext: number, ySkip: number, size: number, action: boolean, touch: boolean): Phaser.GameObjects.Text[] {
     const labels = tutButtons(touch);
     const button = (by: number, label: string, onClick: () => void) => {
-      const b = this.scene.add.text(x, by, label, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: '#b8860b' })
+      const b = this.scene.add.text(x, by, label, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: HEX.prize })
         .setOrigin(1, 0.5).setPadding(8, 6).setInteractive({ useHandCursor: true });
       b.on('pointerover', () => b.setColor(HEX.text));
-      b.on('pointerout', () => b.setColor('#b8860b'));
+      b.on('pointerout', () => b.setColor(HEX.prize));
       b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
         ev?.stopPropagation?.();
         onClick();

@@ -88,7 +88,7 @@ export class SummaryScene extends Phaser.Scene {
     void this.portrait(r.starterId, r.won);
     t(208, 134, r.starterName, 28, HEX.text, true);
     t(208, 172, MODE_LABEL[r.mode], 17, HEX.textSoft);
-    t(208, 196, r.won ? 'Completada' : `Hasta ${progressText(r.mode, r.floor).toLowerCase()}`, 17, r.won ? '#2f8a3a' : '#c0392b', true);
+    t(208, 196, r.won ? 'Completada' : `Hasta ${progressText(r.mode, r.floor).toLowerCase()}`, 17, r.won ? HEX.good : HEX.bad, true);
 
     // Cifras con icono; los números suben desde 0
     const rows: [IconName, string, number, (n: number) => string][] = [
@@ -152,7 +152,7 @@ export class SummaryScene extends Phaser.Scene {
   private seedLine(r: RunRecord) {
     // Línea del código: billete dorado con brillo detrás (ui/art/seedArt.ts)
     const plate = r.seedCode ? this.add.graphics() : undefined;
-    const style = { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: r.seedCode ? '#8a5a00' : HEX.textSoft };
+    const style = { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: r.seedCode ? HEX.prize : HEX.textSoft };
     const line = this.add.text(r.seedCode ? 570 : 580, 462, r.seedCode ? `Código: ${r.seedCode}` : 'Sin código de semilla', style).setOrigin(1, 0);
     if (plate) addCodeTicket(this, 570 - line.width / 2, 462 + line.height / 2, line.width + 24, line.height + 10, plate);
     if (r.fromCode && r.seedCode) {
@@ -188,7 +188,7 @@ export class SummaryScene extends Phaser.Scene {
     };
     // Combo máximo con el nombre del nivel alcanzado (de su color) y sello si es récord de todas las partidas
     const lvl = r.comboLevel !== undefined && r.comboLevel >= 0 ? COMBO_LEVELS[r.comboLevel] : comboLevel(r.bestCombo ?? 0);
-    const combo = line(472, 'Combo máximo', `x${r.bestCombo ?? 0}${lvl ? ` · ${lvl.name}` : ''}`, lvl?.hex === '#ffd34d' ? '#b8860b' : (lvl?.hex ?? HEX.text));
+    const combo = line(472, 'Combo máximo', `x${r.bestCombo ?? 0}${lvl ? ` · ${lvl.name}` : ''}`, lvl?.hex === '#ffd34d' ? HEX.prize : (lvl?.hex ?? HEX.text));
     combo.setStroke(lvl ? '#1d2848' : '#00000000', lvl ? 3 : 0);
     if (r.comboRecord) {
       const st = this.add.image(combo.x - combo.width - 14, 472, iconKey('star')).setScale(1.4);

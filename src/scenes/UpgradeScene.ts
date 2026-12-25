@@ -84,7 +84,7 @@ export class UpgradeScene extends Phaser.Scene {
     this.add.text(480, 44, 'Mejoras', { fontFamily: FONT, fontSize: '44px', fontStyle: 'bold', color: HEX.gold }).setOrigin(0.5).setStroke('#2b3a67', 10);
     drawBox(this.add.graphics(), 720, 18, 224, 52, { radius: 12 });
     addIcon(this, 746, 44, 'candy', 2);
-    this.ticketsText = this.add.text(924, 44, '', { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(1, 0.5);
+    this.ticketsText = this.add.text(924, 44, '', { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: HEX.prize }).setOrigin(1, 0.5);
     this.message = this.add.text(ROW.x, 582, '', { fontFamily: FONT, fontSize: '18px', color: '#ffffff', align: 'center' }).setOrigin(0.5);
     addHelpBar(this, 480, 612, 'Q/E o ◀ ▶: Pokémon · F o "Buscar": filtros · Flechas: nodo · Enter o clic: comprar · Esc: volver', {
         fontFamily: FONT,
@@ -131,7 +131,7 @@ export class UpgradeScene extends Phaser.Scene {
       const mob = mobileUi();
       const label = mob && n.kind === 'critPower' ? 'Certero' : UPGRADE_LABEL[n.kind];
       fitTextLine(this.add.text(x, y - 12, label, { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5), TREE.w - (mob ? 14 : 26), mob ? 15 : 10);
-      const cost = this.add.text(x, y + COST_Y, '', { fontFamily: FONT, fontSize: '12px', fontStyle: 'bold', color: '#8a6200' }).setOrigin(0.5);
+      const cost = this.add.text(x, y + COST_Y, '', { fontFamily: FONT, fontSize: '12px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0.5);
       const candy = addIcon(this, x, y + COST_Y, 'candy', 1);
       const zone = this.add.zone(x, y, TREE.w, TREE.h).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => this.select(n.kind));
@@ -211,7 +211,7 @@ export class UpgradeScene extends Phaser.Scene {
       if (state === 'available' || sel) halos.push({ x: r.x, y: r.y, w: TREE.w, h: TREE.h, color: sel ? COLORS.gold : color, sel });
       const cost = nodeCost(n.kind, lv);
       const locked = state === 'locked';
-      r.cost.setText(locked ? 'Bloqueado' : cost === null ? 'MÁX' : `${cost}`).setColor(locked ? '#3f4960' : '#8a6200');
+      r.cost.setText(locked ? 'Bloqueado' : cost === null ? 'MÁX' : `${cost}`).setColor(locked ? '#3f4960' : HEX.prize);
       // Todo entre las casillas y el borde de abajo (en móvil la letra crece y lo pisaba), con su caramelo o su candado al lado
       const room = 2 * (TREE.h / 2 - 7 - COST_Y);
       r.cost.setScale(1).setScale(Math.min(1, (TREE.w - 40) / Math.max(1, r.cost.width), room / Math.max(1, r.cost.height)));

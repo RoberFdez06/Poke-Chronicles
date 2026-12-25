@@ -91,7 +91,7 @@ export class SynergyBookScene extends Phaser.Scene {
       badge: this.add.image(CARD.x + 40, CARD.y + 30, badgeTexture(this)).setScale(4),
       title: this.add.text(CARD.x + 80, CARD.y + 8, '', { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: HEX.text, wordWrap: { width: CARD.w - 100 } }),
       tag: this.add.text(CARD.x + 80, CARD.y + 40, '', { fontFamily: FONT, fontSize: '14px', color: HEX.textSoft }),
-      recipe: this.add.text(CARD.x + 24, CARD.y + 84, '', { fontFamily: FONT, fontSize: '16px', color: '#8a5a00', fontStyle: 'bold', wordWrap: { width: CARD.w - 48 }, lineSpacing: 4 }),
+      recipe: this.add.text(CARD.x + 24, CARD.y + 84, '', { fontFamily: FONT, fontSize: '16px', color: HEX.prize, fontStyle: 'bold', wordWrap: { width: CARD.w - 48 }, lineSpacing: 4 }),
       desc: this.add.text(CARD.x + 24, CARD.y + 170, '', { fontFamily: FONT, fontSize: '16px', color: HEX.text, wordWrap: { width: CARD.w - 48 }, lineSpacing: 4 }),
     };
     if (!lowFx()) this.tweens.add({ targets: this.card.badge, angle: { from: -6, to: 6 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -100,7 +100,7 @@ export class SynergyBookScene extends Phaser.Scene {
     const near = this.args.near ?? [];
     if (near.length > 0) {
       this.add.text(CARD.x + 24, CARD.y + 300, 'Cerca en esta partida:', { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: HEX.text });
-      this.add.text(CARD.x + 24, CARD.y + 320, near.slice(0, 4).map((n) => '· ' + shorten(n, 46)).join('\n'), { fontFamily: FONT, fontSize: '13px', color: '#8a5a00', lineSpacing: 3 });
+      this.add.text(CARD.x + 24, CARD.y + 320, near.slice(0, 4).map((n) => '· ' + shorten(n, 46)).join('\n'), { fontFamily: FONT, fontSize: '13px', color: HEX.prize, lineSpacing: 3 });
     }
 
     this.pageLabel = this.add.text(LIST.x + LIST.w / 2, 548, '', { fontFamily: FONT, fontSize: '15px', color: '#ffffff' }).setOrigin(0.5);
@@ -148,7 +148,7 @@ export class SynergyBookScene extends Phaser.Scene {
       if (!e) return;
       const y = LIST.y + k * LIST.rowH;
       if (i === this.selected) drawBox(r.bg, LIST.x, y, LIST.w, LIST.rowH - 4, { radius: 8, selected: true });
-      r.name.setText(e.name + (active.has(e.id) ? '  · activa' : '')).setColor(e.found ? (e.transform ? '#7a3ab8' : HEX.text) : '#8a93a6');
+      r.name.setText(e.name + (active.has(e.id) ? '  · activa' : '')).setColor(e.found ? (e.transform ? '#7a3ab8' : HEX.text) : HEX.muted);
       r.info.setText(`${e.transform ? 'Transformación' : 'Sinergia'} · ${e.pieces} piezas`);
       // En móvil las letras crecen: que el nombre no se salga de la fila
       for (const tx of [r.name, r.info]) tx.setScale(1).setScale(shrinkTo(tx.width, LIST.w - 56));
@@ -158,7 +158,7 @@ export class SynergyBookScene extends Phaser.Scene {
     const e = this.entries[this.selected];
     if (!e) return;
     const c = this.card;
-    c.title.setText(e.name).setColor(e.found ? (e.transform ? '#7a3ab8' : HEX.text) : '#8a93a6');
+    c.title.setText(e.name).setColor(e.found ? (e.transform ? '#7a3ab8' : HEX.text) : HEX.muted);
     c.tag.setText(`${e.transform ? 'Transformación (muy rara)' : 'Sinergia'} · ${e.pieces} piezas${active.has(e.id) ? ' · activa ahora' : ''}`);
     c.recipe.setText(e.found ? `Receta: ${e.recipe}` : e.recipe);
     c.desc.setText(e.description);

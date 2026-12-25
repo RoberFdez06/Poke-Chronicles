@@ -48,7 +48,7 @@ export class HistoryScene extends Phaser.Scene {
     list.slice(0, HISTORY_SIZE).forEach((r, i) => {
       const y = 134 + i * 22.5;
       const date = new Date(r.endedAt).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      const color = r.won ? '#2e9a4a' : HEX.text;
+      const color = r.won ? HEX.good : HEX.text;
       t(COLS[0], y, date, HEX.textSoft);
       t(COLS[1], y, r.starterName.slice(0, 14), color, true);
       t(COLS[2], y, MODE_LABEL[r.mode], color);
@@ -58,7 +58,7 @@ export class HistoryScene extends Phaser.Scene {
       t(COLS[4], y, formatDuration(r.seconds), color);
       t(COLS[5], y, `${r.kills}`, color);
       t(COLS[6], y, `${r.damage}`, color);
-      t(COLS[7], y, `+${r.tickets}`, '#b8860b', true);
+      t(COLS[7], y, `+${r.tickets}`, HEX.prize, true);
     });
 
     this.add

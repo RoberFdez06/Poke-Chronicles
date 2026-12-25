@@ -53,7 +53,7 @@ export function renderShareCard(
     if (it.count > 1) parts.push(text(x + 28, 476, `x${it.count}`, 18, HEX.white, true).setOrigin(1, 1).setStroke('#101828', 4));
   });
   if (card.moreItems > 0) parts.push(text(104 + card.items.length * 76 - 20, 432, `+${card.moreItems}`, 24, HEX.gold, true));
-  const seed = text(80, 530, card.seedText, 26, '#8a5a00', true);
+  const seed = text(80, 530, card.seedText, 26, HEX.prize, true);
   const ticket = keep(scene.make.graphics({}, false));
   drawCardTicket(ticket, 80, 530, seed.width, seed.height);
   rt.draw(ticket);

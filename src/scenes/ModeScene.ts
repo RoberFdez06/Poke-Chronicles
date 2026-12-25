@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
-import { fitTextBox, fitTextLine } from '../ui/fitText';
+import { fitTextBox, fitTextLine, setFitLine } from '../ui/fitText';
 import { mobileUi } from '../ui/uiScale';
-import { padHit, setHitRect } from '../ui/hitArea';
-import { fitDesign } from '../ui/layout';
+import { padHit } from '../ui/hitArea';
+import { DCX, fitDesign, fromLeft, fromRight } from '../ui/layout';
 import { emptyRecords, MODES, MODE_LABEL, modeDesc, recordText, Records, type GameMode } from '../data/modes';
 import { loadCandies, loadDaily, loadRecords } from '../data/save';
 import { loadAllRuns } from '../data/runSave';
@@ -15,16 +15,17 @@ import { DIFFICULTIES, DIFFICULTY_DESC, DIFFICULTY_LABEL, type Difficulty } from
 import { type RunPlan } from '../data/runPlan';
 import { NavInput, PadButtons, UI } from '../ui/nav';
 import { addBackButton } from '../ui/cards';
-import { COLORS, drawBox, fadeIn, goTo, strokePixelFrame } from '../ui/theme';
+import { addTitle, drawBox, fadeIn, goTo, lowFx } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
-import { addModeIcon } from '../ui/art/modeIcons';
+import { MODE_FRAMES, modePixels } from '../ui/art/modeArt';
+import { boardTexture } from '../ui/art/pixTexture';
+import { WIDE_RESIZED } from '../ui/wideScreen';
 import { sfx } from '../ui/audio';
 import { loadTdProgress, totalStars } from '../data/towerDefense/progress';
 import { currentPlan } from './runLaunch';
 import { loadTutorial, saveTutorial } from '../data/save';
 import { markPracticed, practiced, shouldOfferTutorial, tutorialModeFor, TUTORIAL_STARTER, type TutorialMode } from '../data/bossTutorial';
 import { currentInput } from '../ui/inputMode';
-import { containerHitRect } from '../data/menuPointer';
 
 /** Margen tras abrir la pantalla en el que se ignora confirmar (el Enter que pulsó «Jugar» no elige modo). */
 const INPUT_DELAY_MS = 350;
@@ -44,9 +45,15 @@ interface CardDef {
   next: string;
 }
 
-const CARD = { w: 212, h: 212, gap: 14, cols: 4, top: 92 };
-const cardX = (i: number) => (960 - (CARD.cols * CARD.w + (CARD.cols - 1) * CARD.gap)) / 2 + (i % CARD.cols) * (CARD.w + CARD.gap);
-const cardY = (i: number) => CARD.top + Math.floor(i / CARD.cols) * (CARD.h + CARD.gap);
+/** Cuadros: el dibujo a dos unidades por píxel, su marco y el nombre debajo. */
+const CARD = { w: 256, h: 180, gap: 12, cols: 4, top: 84, art: 6, bar: 159 };
+const cardX = (i: number) => DCX + ((i % CARD.cols) - (CARD.cols - 1) / 2) * (CARD.w + CARD.gap);
+const cardY = (i: number) => CARD.top + CARD.h / 2 + Math.floor(i / CARD.cols) * (CARD.h + CARD.gap);
+/** Panel de abajo: lo que es el modo elegido, tu récord y la dificultad. */
+const INFO = { w: CARD.cols * CARD.w + (CARD.cols - 1) * CARD.gap, h: 122, y: 464 };
+const INFO_X = DCX - INFO.w / 2;
+/** Cada cuánto cambia de momento el cuadro elegido (ms). */
+const STEP = 190;
 
 const CARDS: CardDef[] = [
   ...MODES.map((m): CardDef => ({
@@ -63,16 +70,19 @@ const CARDS: CardDef[] = [
 let lastCard = 0;
 
 /**
- * Pantalla de modos (lo primero al pulsar «Jugar»): tarjetas grandes con icono, descripción y récord. La Defensa de
- * torres entra directa; el resto pide después hueco y, si hace falta, Pokémon. Teclado (flechas, Enter, Q/E
+ * Pantalla de modos (lo primero al pulsar «Jugar»): ocho cuadros, cada uno con su escena (ui/art/modeArt.ts). El elegido
+ * se enciende y se mueve, y abajo se lee lo que es, tu récord y la dificultad. La Defensa de torres entra directa; el resto pide después hueco y, si hace falta, Pokémon. Teclado (flechas, Enter, Q/E
  * dificultad, C continuar, Esc), ratón (pasar, clic, ◀ ▶) y mando (cruceta, A, LB/RB, X, B) por separado.
  */
 export class ModeScene extends Phaser.Scene {
   private nav!: NavInput;
   private pad!: PadButtons;
   private keys!: Record<'Q' | 'E' | 'C' | 'T', Phaser.Input.Keyboard.Key>;
-  private tutBtn!: Phaser.GameObjects.Text;
-  private cards: { frame: Phaser.GameObjects.Graphics; box: Phaser.GameObjects.Container; record: Phaser.GameObjects.Text; desc: Phaser.GameObjects.Text; next: Phaser.GameObjects.Text }[] = [];
+  private tutBtn!: Phaser.GameObjects.Container;
+  private cards: { frame: Phaser.GameObjects.Graphics; art: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; box: Phaser.GameObjects.Container }[] = [];
+  /** Textos del panel de abajo. */
+  private info!: Record<'name' | 'desc' | 'record' | 'next', Phaser.GameObjects.Text>;
+  private time0 = 0;
   private selected = 0;
   private records: Records = emptyRecords();
   private readyAt = 0;
@@ -101,89 +111,109 @@ export class ModeScene extends Phaser.Scene {
     this.nav = new NavInput(this);
     this.pad = new PadButtons(this);
     this.keys = this.input.keyboard!.addKeys('Q,E,C,T', false) as ModeScene['keys'];
-    addBackButton(this, () => this.back());
-    this.add.text(480, 48, '¿A qué quieres jugar?', { fontFamily: UI.FONT, fontSize: '34px', fontStyle: 'bold', color: '#ffd34d' })
-      .setOrigin(0.5).setStroke('#2b3a67', 8);
+    const back = addBackButton(this, () => this.back());
+    addTitle(this, 42, '¿A qué quieres jugar?', 38);
 
     // Continuar una partida guardada, sin tener que elegir modo (solo si hay alguna)
     this.hasRuns = loadAllRuns().some((r) => !!r);
-    if (this.hasRuns) {
-      const c = this.add
-        .text(930, 48, '▶ Continuar partida', { fontFamily: UI.FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#2b3a67' })
-        .setOrigin(1, 0.5).setPadding(10, 6).setInteractive({ useHandCursor: true });
-      if (mobileUi()) padHit(c, c.width + 16, 64);
-      c.on('pointerover', () => c.setColor('#ffd34d'));
-      c.on('pointerout', () => c.setColor('#ffffff'));
-      c.on('pointerdown', () => this.resume());
-    }
-
-    // Tutorial de práctica del modo elegido (bossTutorial.ts): sala de entrenamiento, dos combates, Arceus y nada se guarda
-    this.tutBtn = this.add
-      .text(480, 79, '', { fontFamily: UI.FONT, fontSize: '14px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#2b3a67' })
-      .setOrigin(0.5).setPadding(10, 3).setDepth(5).setInteractive({ useHandCursor: true });
-    this.tutBtn.on('pointerdown', () => this.tutorialSelected());
+    const again = this.hasRuns ? this.button('▶ Continuar partida', 17, () => this.resume()) : undefined;
+    const layout = () => {
+      back.setX(fromLeft(36));
+      again?.setPosition(fromRight(24) - again.width / 2, 42);
+    };
+    layout();
+    this.game.events.on(WIDE_RESIZED, layout);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(WIDE_RESIZED, layout));
 
     const prev = currentPlan();
     this.diff = prev.kind === 'mode' ? prev.difficulty : 'normal';
     this.records = loadRecords(undefined, this.diff);
     CARDS.forEach((def, i) => this.cards.push(this.buildCard(def, i)));
 
-    // Fila de la dificultad (solo para los modos que se juegan con un Pokémon)
-    // Móvil: las flechas medían 14×17 px reales; zona de toque de 56×68 de diseño (~34×42 reales)
-    const mob = mobileUi();
-    const arrow = (x: number, label: string, d: number) => {
-      const a = this.add.text(x, 0, label, { fontFamily: UI.FONT, fontSize: '26px', color: '#ffd34d' })
-        .setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.changeDiff(d));
-      if (mob) padHit(a, 56, 68);
-      return a;
-    };
-    const lbl = this.add.text(260, 0, 'Dificultad:', { fontFamily: UI.FONT, fontSize: '20px', color: '#ffffff' }).setOrigin(1, 0.5);
-    this.diffText = this.add.text(360, 0, '', { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff' })
-      .setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.changeDiff(1));
-    this.diffDesc = this.add.text(470, 0, '', { fontFamily: UI.FONT, fontSize: '14px', color: '#ffffff', wordWrap: { width: 460 } }).setOrigin(0, 0.5);
-    this.diffRow = this.add.container(0, 562, [lbl, arrow(285, '◀', -1), this.diffText, arrow(440, '▶', 1), this.diffDesc]);
+    this.buildInfo();
 
-    addHelpBar(this, 480, 604, 'Flechas o ratón: elegir · Enter o clic: jugar · Q/E o ◀ ▶: dificultad · T: tutorial' + (this.hasRuns ? ' · C: continuar' : '') + ' · Esc: menú', {
+    addHelpBar(this, 480, 614, 'Flechas o ratón: elegir · Enter o clic: jugar · Q/E o ◀ ▶: dificultad · T: tutorial' + (this.hasRuns ? ' · C: continuar' : '') + ' · Esc: menú', {
         fontFamily: UI.FONT, fontSize: '14px', color: '#ffffff',
-      }, 'Toca una tarjeta para jugar · ◀ ▶: dificultad')
+      }, 'Toca un cuadro para jugar · ◀ ▶: dificultad')
       .setOrigin(0.5).setAlpha(0.85);
     this.select(Math.min(lastCard, CARDS.length - 1));
     this.paintDiff();
     this.readyAt = this.time.now + INPUT_DELAY_MS;
   }
 
+  /** Botón pequeño con el marco de siempre; al pasar por encima se pone de oro. */
+  private button(label: string, size: number, onClick: () => void) {
+    const text = this.add.text(0, 0, label, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: 'bold', color: UI.text }).setOrigin(0.5);
+    const bg = this.add.graphics();
+    const box = this.add.container(0, 0, [bg, text]).setDepth(5);
+    const paint = (on: boolean) => {
+      const [w, h] = [text.width + 32, text.height + 14];
+      drawBox(bg.clear(), -w / 2, -h / 2, w, h, { selected: on });
+      // Móvil: zona de toque de al menos 64 de alto
+      const hitH = mobileUi() ? Math.max(h, 64) : h;
+      box.setSize(w, h).setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, (h - hitH) / 2, w, hitH), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
+    };
+    paint(false);
+    box.on('pointerover', () => paint(true));
+    box.on('pointerout', () => paint(false));
+    box.on('pointerdown', onClick);
+    return box.setData('text', text).setData('paint', paint);
+  }
+
   private buildCard(def: CardDef, i: number) {
     const { w, h } = CARD;
-    const bg = drawBox(this.add.graphics(), 0, 0, w, h, { radius: 16, fill: COLORS.panel });
     const frame = this.add.graphics();
-    const icon = addModeIcon(this, def.id, w / 2, 40).setScale(0.8); // más pequeño y bajado: no toca el borde de la tarjeta
-    icon.setPosition(w / 2 - 28 * 0.8, 40 - 28 * 0.8);
-    const name = this.add.text(w / 2, 74, def.name, { fontFamily: UI.FONT, fontSize: '20px', fontStyle: 'bold', color: '#2b3a67', align: 'center' }).setOrigin(0.5);
-    // Móvil: la letra crece (main.ts) y antes el nombre saltaba de línea y la descripción pisaba el récord. Cada
-    // texto se encaja en su hueco: nombre en una línea, descripción hasta el récord y récord en una línea.
-    const minPx = mobileUi() ? 15 : 10;
-    fitTextLine(name, w - 16, minPx);
-    const desc = this.add.text(w / 2, 92, def.desc, { fontFamily: UI.FONT, fontSize: '12px', color: '#4a5578', align: 'center', wordWrap: { width: w - 20 } }).setOrigin(0.5, 0);
-    const record = this.add.text(w / 2, h - 38, '', { fontFamily: UI.FONT, fontSize: '13px', fontStyle: 'bold', color: '#b8860b', align: 'center' }).setOrigin(0.5);
-    const next = this.add.text(w / 2, h - 18, def.next, { fontFamily: UI.FONT, fontSize: '12px', color: '#7a849e' }).setOrigin(0.5);
-    fitTextLine(next, w - 16, minPx);
-    // El borde mide 8 px: «Luego: …» se queda siempre 2 por encima, también con la letra de móvil
-    next.setY(Math.min(h - 18, h - 10 - next.displayHeight / 2));
-    // Hueco de la descripción: de y = 92 hasta encima del récord (centrado en h − 38), con 4 px de aire
-    fitTextBox(desc, w - 20, h - 38 - record.height / 2 - 4 - 92, minPx);
-    const box = this.add.container(cardX(i), cardY(i), [bg, frame, icon, name, desc, record, next]).setSize(w, h);
-    // La tarjeta se dibuja desde su esquina (0..w) y Phaser centra la zona de un contenedor: hay que correrla medio
-    // tamaño (antes el ratón en la mitad derecha o de abajo seleccionaba la tarjeta vecina)
-    const hit = containerHitRect(w, h, 'corner');
-    box.setInteractive(new Phaser.Geom.Rectangle(hit.x, hit.y, hit.w, hit.h), Phaser.Geom.Rectangle.Contains);
-    box.input!.cursor = 'pointer';
+    const art = this.add.image(0, -h / 2 + CARD.art, this.artKey(def.id, 0)).setOrigin(0.5, 0).setScale(2);
+    const name = this.add.text(0, -h / 2 + CARD.bar, def.name, { fontFamily: UI.FONT, fontSize: '21px', fontStyle: 'bold', color: UI.text }).setOrigin(0.5);
+    fitTextLine(name, w - 24, mobileUi() ? 15 : 10);
+    const box = this.add.container(cardX(i), cardY(i), [frame, art, name]).setSize(w, h);
+    box.setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, 0, w, h), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
     box.on('pointerover', () => !this.leaving && this.select(i));
     box.on('pointerdown', () => {
       if (this.leaving) return;
       this.select(i);
       this.pick(i);
     });
-    return { frame, box, record, desc, next };
+    return { frame, art, name, box };
+  }
+
+  private artKey(id: ModeCardId, f: number) {
+    return boardTexture(this, `modo-${id}-${f}`, () => modePixels(id, f));
+  }
+
+  private buildInfo() {
+    const mob = mobileUi();
+    const g = this.add.graphics();
+    drawBox(g, INFO_X, INFO.y, INFO.w, INFO.h);
+    const split = INFO_X + 640;
+    g.fillStyle(0x4a5c9c, 1).fillRect(split, INFO.y + 20, 2, INFO.h - 40);
+    const text = (x: number, y: number, size: number, color: string, bold = false) =>
+      this.add.text(x, y, '', { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : '', color });
+    const x = INFO_X + 28;
+    this.info = {
+      name: text(x, INFO.y + 13, 25, UI.gold, true),
+      desc: text(x, INFO.y + 44, 16, UI.text),
+      record: text(x, INFO.y + INFO.h - 13, 16, UI.prize, true).setOrigin(0, 1),
+      next: text(split - 24, INFO.y + 20, 14, UI.textSoft).setOrigin(1, 0),
+    };
+    // Tutorial de práctica del modo elegido (bossTutorial.ts): sala de entrenamiento, dos combates, Arceus y nada se guarda
+    this.tutBtn = this.button('', 15, () => this.tutorialSelected());
+
+    // Dificultad (solo para los modos que se juegan con un Pokémon). Móvil: las flechas medían 14×17 px reales; zona de
+    // toque de 56×68 de diseño (~34×42 reales)
+    const mid = (split + INFO_X + INFO.w) / 2;
+    const arrow = (ax: number, label: string, d: number) => {
+      const a = this.add.text(ax, 0, label, { fontFamily: UI.FONT, fontSize: '26px', color: UI.gold })
+        .setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.changeDiff(d));
+      if (mob) padHit(a, 56, 68);
+      return a;
+    };
+    const lbl = this.add.text(mid - 172, 0, 'Dificultad', { fontFamily: UI.FONT, fontSize: '18px', color: UI.textSoft }).setOrigin(0, 0.5);
+    fitTextLine(lbl, 104, 12);
+    this.diffText = this.add.text(mid + 66, 0, '', { fontFamily: UI.FONT, fontSize: '25px', fontStyle: 'bold', color: UI.text })
+      .setOrigin(0.5).setInteractive({ useHandCursor: true }).on('pointerdown', () => this.changeDiff(1));
+    this.diffDesc = this.add.text(mid, 24, '', { fontFamily: UI.FONT, fontSize: '15px', color: UI.text, align: 'center', wordWrap: { width: 360 } }).setOrigin(0.5, 0);
+    this.diffRow = this.add.container(0, INFO.y + 36, [lbl, arrow(mid - 40, '◀', -1), this.diffText, arrow(mid + 172, '▶', 1), this.diffDesc]);
   }
 
   private recordFor(id: ModeCardId): string {
@@ -196,31 +226,46 @@ export class ModeScene extends Phaser.Scene {
   private select(i: number) {
     this.selected = i;
     lastCard = i;
+    const { w, h } = CARD;
     this.cards.forEach((c, k) => {
       const on = k === i;
-      c.frame.clear();
-      if (on) strokePixelFrame(c.frame, -6, -6, CARD.w + 12, CARD.h + 12, UI.GOLD);
+      drawBox(c.frame.clear(), -w / 2, -h / 2, w, h, { selected: on });
       c.box.setScale(on ? 1.04 : 1).setDepth(on ? 2 : 1);
-      // Al crecer desde la esquina se descoloca: se corrige para que crezca desde el centro
-      c.box.setPosition(cardX(k) - (on ? CARD.w * 0.02 : 0), cardY(k) - (on ? CARD.h * 0.02 : 0));
+      c.name.setColor(on ? UI.gold : UI.text);
+      // Los demás, a media luz
+      c.art.setTexture(this.artKey(CARDS[k].id, 0)).setTint(on ? 0xffffff : 0x98a2cc);
     });
-    // La dificultad solo cuenta en los modos con Pokémon
-    this.diffRow?.setAlpha(this.usesDiff() ? 1 : 0.35);
+    this.time0 = this.time.now;
+    this.paintInfo();
+  }
+
+  /** Panel de abajo del modo elegido: qué es, tu récord y lo que viene después. */
+  private paintInfo() {
+    if (!this.info) return;
+    const def = CARDS[this.selected];
+    const min = mobileUi() ? 15 : 11;
+    const { name, desc, record, next } = this.info;
+    name.setText(def.name);
+    setFitLine(next, def.next, 250, min);
+    desc.setFontSize(mobileUi() ? 18 : 16).setText(def.desc);
+    fitTextBox(desc, 584, 40, min);
     this.paintTutorial();
+    const room = this.tutBtn.visible ? 584 - this.tutBtn.width - 16 : 584;
+    setFitLine(record, this.recordFor(def.id).replace('\n', ' · '), room, min);
+    // La dificultad solo cuenta en los modos con Pokémon
+    this.diffRow.setAlpha(this.usesDiff() ? 1 : 0.35);
   }
 
   /** Botón del tutorial del modo elegido: destacado si aún no lo has jugado; oculto en la Defensa de torres. */
   private paintTutorial() {
-    if (!this.tutBtn) return;
     const tm = tutorialModeFor(CARDS[this.selected].id);
     this.tutBtn.setVisible(!!tm);
     if (!tm) return;
     const fresh = !practiced(loadTutorial(), tm);
     const touch = currentInput() === 'touch' || mobileUi();
-    const base = `Tutorial de ${tm === 'normal' ? 'Normal' : CARDS.find((c) => c.id === tm)?.name ?? ''}`;
-    this.tutBtn.setText(`${fresh ? 'Nuevo · ' : ''}${base}${touch ? '' : ' (T · Y)'}`).setColor(fresh ? '#ffd34d' : '#ffffff');
-    // Móvil: medía 17 px reales de alto; la zona crece sobre todo hacia arriba (debajo empiezan las tarjetas, en y 92)
-    if (mobileUi()) setHitRect(this.tutBtn, -8, this.tutBtn.height / 2 - 48, this.tutBtn.width + 16, 62);
+    (this.tutBtn.getData('text') as Phaser.GameObjects.Text).setText(`Tutorial${fresh ? ' nuevo' : ''}${touch ? '' : ' (T · Y)'}`).setColor(fresh ? UI.gold : UI.text);
+    (this.tutBtn.getData('paint') as (on: boolean) => void)(false);
+    this.tutBtn.setPosition(INFO_X + 612 - this.tutBtn.width / 2, INFO.y + INFO.h - 13 - this.tutBtn.height / 2);
   }
 
   private tutorialSelected() {
@@ -279,20 +324,12 @@ export class ModeScene extends Phaser.Scene {
   }
 
   private paintDiff() {
-    const colors: Record<Difficulty, string> = { easy: '#8fe39a', normal: '#ffffff', hard: '#ff8a7a' };
+    const colors: Record<Difficulty, string> = { easy: UI.good, normal: UI.text, hard: UI.bad };
     this.diffText.setText(DIFFICULTY_LABEL[this.diff]).setColor(colors[this.diff]);
     if (mobileUi()) padHit(this.diffText, 0, 68);
-    this.diffDesc.setText(DIFFICULTY_DESC[this.diff]);
-    // En una línea: si no cabe se encoge (no salta de línea ni pisa «Luego: …»)
-    this.cards.forEach((c, k) => {
-      c.record.setScale(1).setText(this.recordFor(CARDS[k].id));
-      if (c.record.width > CARD.w - 16) c.record.setScale((CARD.w - 16) / c.record.width);
-      // Encima de «Luego: …» y la descripción, encima del récord (con la letra de móvil se pisaban)
-      const nextTop = c.next.y - c.next.displayHeight / 2;
-      c.record.setY(Math.min(CARD.h - 38, nextTop - 1 - c.record.displayHeight / 2));
-      const recTop = c.record.y - c.record.displayHeight / 2;
-      if (c.desc.y + c.desc.displayHeight > recTop - 3) fitTextBox(c.desc, CARD.w - 20, recTop - 3 - c.desc.y, mobileUi() ? 14 : 9);
-    });
+    this.diffDesc.setFontSize(mobileUi() ? 17 : 15).setText(DIFFICULTY_DESC[this.diff]);
+    fitTextBox(this.diffDesc, 370, 54, mobileUi() ? 14 : 11);
+    this.paintInfo();
   }
 
   private pick(i: number) {
@@ -364,6 +401,9 @@ export class ModeScene extends Phaser.Scene {
   }
 
   update() {
+    // El cuadro elegido, en marcha
+    const now = this.cards[this.selected];
+    if (now && !lowFx()) now.art.setTexture(this.artKey(CARDS[this.selected].id, Math.floor((this.time.now - this.time0) / STEP) % MODE_FRAMES));
     if (this.leaving) return;
     const s = this.nav.read();
     const pb = this.pad.read();

@@ -88,7 +88,7 @@ export class LegalScene extends Phaser.Scene {
     this.tabBtns.forEach((b, k) => {
       b.bg.clear();
       drawBox(b.bg, -b.w / 2, -16, b.w, 32, { radius: 6, selected: k === i });
-      b.label.setColor(k === i ? '#2850b0' : HEX.text);
+      b.label.setColor(k === i ? HEX.gold : HEX.text);
     });
     this.content?.destroy();
     const items = docParagraphs(LEGAL_DOCS[i]);
@@ -99,7 +99,7 @@ export class LegalScene extends Phaser.Scene {
       if (title) y += 10;
       const t = this.add.text(0, y, it.text, {
         fontFamily: FONT, fontSize: title ? '22px' : '17px', fontStyle: title ? 'bold' : 'normal',
-        color: title ? '#2850b0' : HEX.text, wordWrap: { width: VIEW.w - 30 }, lineSpacing: 4,
+        color: title ? HEX.gold : HEX.text, wordWrap: { width: VIEW.w - 30 }, lineSpacing: 4,
       });
       this.content.add(t);
       y += t.height + (title ? 6 : 12);

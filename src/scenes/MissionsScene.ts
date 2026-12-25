@@ -83,11 +83,11 @@ export class MissionsScene extends Phaser.Scene {
       const done = n >= m.goal;
       if (done) addIcon(this, 72, y + 2, 'check', 1.5);
       else this.add.rectangle(72, y, 6, 6, COLORS.navy);
-      this.add.text(92, y, m.text, { fontFamily: FONT, fontSize: '18px', color: done ? '#2e9a4a' : HEX.text }).setOrigin(0, 0.5);
+      this.add.text(92, y, m.text, { fontFamily: FONT, fontSize: '18px', color: done ? HEX.good : HEX.text }).setOrigin(0, 0.5);
       this.bar(560, y, 160, n / m.goal);
       this.add.text(732, y, `${n}/${m.goal}`, { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0, 0.5);
       addIcon(this, 812, y, 'ticket', 1.5);
-      this.add.text(830, y, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(0, 0.5);
+      this.add.text(830, y, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
     });
 
     // --- Medallas de gimnasio ---
@@ -124,7 +124,7 @@ export class MissionsScene extends Phaser.Scene {
       // Móvil: más corto, si no se encogía a ~7,5 px reales
       const reward = rewardText(a.reward, itemNames(a.reward));
       fitTextLine(this.add.text(x + 16, y + 56, mobileUi() ? reward.replace('nuevo objeto: ', 'objeto ') : reward, {
-        fontFamily: FONT, fontSize: '12px', color: '#b8860b',
+        fontFamily: FONT, fontSize: '12px', color: HEX.prize,
       }).setOrigin(0, 0.5), cw - 32, mobileUi() ? 14 : 9);
       if (bar) {
         this.bar(x + cw - 76, y + 36, 60, n / a.goal);
@@ -162,9 +162,9 @@ export class MissionsScene extends Phaser.Scene {
       this.bar(560, y + 92, 160, a.n / m.goal);
       this.add.text(732, y + 92, `${a.n}/${m.goal}`, { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0, 0.5);
       addIcon(this, 812, y + 92, 'ticket', 1.5);
-      this.add.text(830, y + 92, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(0, 0.5);
+      this.add.text(830, y + 92, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
       this.add.text(124, y + 118, a.runsLeft === 1 ? 'Caduca al acabar esta partida' : `Caduca en ${a.runsLeft} partidas`, {
-        fontFamily: FONT, fontSize: '13px', color: a.runsLeft === 1 ? '#c0392b' : HEX.textSoft,
+        fontFamily: FONT, fontSize: '13px', color: a.runsLeft === 1 ? HEX.bad : HEX.textSoft,
       }).setOrigin(0, 0.5);
     }
     this.add

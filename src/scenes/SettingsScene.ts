@@ -232,7 +232,7 @@ export class SettingsScene extends Phaser.Scene {
         selected: sel,
         border: this.list[i] === 'reset' ? 0xc0392b : undefined,
       });
-      r.text.setText(this.label(this.list[i])).setColor(this.list[i] === 'reset' ? '#c0392b' : HEX.text);
+      r.text.setText(this.label(this.list[i])).setColor(this.list[i] === 'reset' ? HEX.bad : HEX.text);
       // En móvil las letras crecen: el texto no pisa la flecha de la izquierda ni se sale de la fila
       r.text.setScale(1).setScale(shrinkTo(r.text.width, this.geo.w - 84));
       r.arrow.setVisible(sel);
@@ -397,7 +397,7 @@ export class SettingsScene extends Phaser.Scene {
         ? 'Se borrarán tus Pokémon, tickets,\nrécords y partidas guardadas.'
         : '¿Seguro del todo?\nNo se puede deshacer.';
     layer.add(
-      this.add.text(480, 238, text, { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#c0392b', align: 'center' }).setOrigin(0.5),
+      this.add.text(480, 238, text, { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: HEX.bad, align: 'center' }).setOrigin(0.5),
     );
     const options = step === 1 ? ['No, volver', 'Sí, borrar'] : ['No, volver', 'Sí, borrarlo todo'];
     const list = new MenuList(

@@ -19,8 +19,8 @@ export function showTdTip(scene: Phaser.Scene, id: TipId): boolean {
   const x = 12 + (TD_COLS * 48 - w) / 2;
   scene.data.set('tdTip', true);
   const c = scene.add.container(0, 0).setDepth(90);
-  const title = scene.add.text(x + 16, 0, `Consejo · ${TIPS[id].title}`, { fontFamily: UI.FONT, fontSize: '14px', fontStyle: 'bold', color: '#b8860b' });
-  const text = scene.add.text(x + 16, 0, TIPS[id].text.replace(/\n/g, ' '), { fontFamily: UI.FONT, fontSize: '12px', color: '#2b3a67', wordWrap: { width: w - 32 } });
+  const title = scene.add.text(x + 16, 0, `Consejo · ${TIPS[id].title}`, { fontFamily: UI.FONT, fontSize: '14px', fontStyle: 'bold', color: UI.prize });
+  const text = scene.add.text(x + 16, 0, TIPS[id].text.replace(/\n/g, ' '), { fontFamily: UI.FONT, fontSize: '12px', color: UI.text, wordWrap: { width: w - 32 } });
   // Abajo del mapa (fila TD_ROWS de 48 px desde y = 62): arriba pisaba los avisos y el del nivel temático.
   // El alto sale del texto (en móvil la letra crece y antes se salía del cuadro)
   const h = Math.max(64, 8 + title.height + 4 + text.height + 8);

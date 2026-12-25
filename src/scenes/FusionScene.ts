@@ -81,7 +81,7 @@ export class FusionScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '14px', color: HEX.textSoft, wordWrap: { width: 720 },
     });
     // Avisos abajo a la izquierda (nunca en el centro)
-    this.note = this.add.text(120, 530, '', { fontFamily: FONT, fontSize: '15px', color: '#b03030', wordWrap: { width: 720 } });
+    this.note = this.add.text(120, 530, '', { fontFamily: FONT, fontSize: '15px', color: HEX.bad, wordWrap: { width: 720 } });
     addHelpBar(this, 480, 566, `Flechas o ratón · Enter o clic · 1-${this.args.incoming ? 5 : 4} elige · Esc: atrás`, { fontFamily: FONT, fontSize: '13px', color: HEX.textSoft }).setOrigin(0.5);
     (['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'] as const).forEach((k, i) => this.input.keyboard?.on(`keydown-${k}`, () => this.pickSlot(i)));
     this.showList();
@@ -148,7 +148,7 @@ export class FusionScene extends Phaser.Scene {
     const t = (x: number, y: number, s: string, size = 16, color: string = HEX.text, bold = false) =>
       L.add(this.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal', wordWrap: { width: 380 } }));
     t(140, 172, `${pretty(a.name)} + ${pretty(b.name)}  →`, 15, HEX.textSoft);
-    t(140, 196, r.name, 26, '#8a5a00', true);
+    t(140, 196, r.name, 26, HEX.prize, true);
     const kindLabel = kind === 'named' ? 'Receta descubierta' : kind === 'superior' ? 'Versión Superior' : 'Fusión de tipos';
     t(140, 234, `${kindLabel} · Tipos: ${f.types[0] === f.types[1] ? typeNameEs(f.types[0]) : `${typeNameEs(f.types[0])} + ${typeNameEs(f.types[1])}`}`, 15);
     t(140, 258, `Potencia ${r.power} (antes ${Math.max(a.power, b.power)}) · Recarga ${decimal(r.cooldown / 1000, 1)} s`, 15);

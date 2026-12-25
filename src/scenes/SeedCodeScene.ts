@@ -212,7 +212,7 @@ export class SeedCodeScene extends Phaser.Scene {
     }
     const res = decodeSeed(code);
     if (!res.ok) {
-      this.info.setText(SEED_ERROR_TEXT[res.error]).setColor('#c0392b');
+      this.info.setText(SEED_ERROR_TEXT[res.error]).setColor(HEX.bad);
       return;
     }
     this.decoded = res.info;

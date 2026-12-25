@@ -6,7 +6,7 @@ import { fetchPokemonCard } from '../data/pokeapi';
 import { loadUnlocked } from '../data/save';
 import { openControls } from './ControlsScene';
 import { accountInfo } from '../net/cloud';
-import { drawBox, FADE_MS, fadeIn, FONT, goTo, lowFx, pixRound } from '../ui/theme';
+import { drawBox, FADE_MS, fadeIn, FONT, goTo, HEX, lowFx, pixRound } from '../ui/theme';
 import { addLandscape, nextLandscape, WALK_Y, type Landscape } from '../ui/art/landscape';
 import { addLogo, type Logo } from '../ui/art/logo';
 import { boardTexture } from '../ui/art/pixTexture';
@@ -141,7 +141,7 @@ export class MenuScene extends Phaser.Scene {
     const [w, h] = [300, 46];
     const g = this.add.graphics();
     const text = (y: number, s: string, size: number, color: string, fontStyle = '') => this.add.text(0, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle }).setOrigin(0.5);
-    const box = this.add.container(0, 12 + h / 2, [g, text(-8, lines[0], 15, guest ? '#c0392b' : '#303848', 'bold'), text(10, lines[1], 12, '#303848')]).setDepth(15);
+    const box = this.add.container(0, 12 + h / 2, [g, text(-8, lines[0], 15, guest ? HEX.bad : HEX.text, 'bold'), text(10, lines[1], 12, HEX.textSoft)]).setDepth(15);
     const paint = (on: boolean) => void drawBox(g.clear(), -w / 2, -h / 2, w, h, { radius: 4, border: guest ? 0xc0392b : undefined, selected: on });
     const zone = this.add.zone(0, 0, w, h).setInteractive({ useHandCursor: true });
     box.add(zone);

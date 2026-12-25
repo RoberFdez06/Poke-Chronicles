@@ -82,7 +82,7 @@ export class GardenScene extends Phaser.Scene {
         // En móvil la letra crece: cada línea cabe en la parcela (antes «¡Lista para recoger!» se salía)
         fitTextLine(text(plotX(k), PLOT.y - PLOT.h / 2 + 20, b.name, 16, HEX.text, true), PLOT.w - 20, 10);
         fitTextLine(text(plotX(k), PLOT.y + 64, ripe ? '¡Lista para recoger!' : runsLeftLabel(p), 14,
-          ripe ? '#2e9a4a' : HEX.textSoft, ripe), PLOT.w - 20, 10);
+          ripe ? HEX.good : HEX.textSoft, ripe), PLOT.w - 20, 10);
       } else {
         fitTextLine(text(plotX(k), PLOT.y - PLOT.h / 2 + 20, `Parcela ${k + 1}`, 16, HEX.textSoft, true), PLOT.w - 20, 10);
         fitTextLine(text(plotX(k), PLOT.y + 64, 'Vacía: planta aquí', 14, HEX.textSoft), PLOT.w - 20, 10);

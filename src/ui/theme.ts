@@ -3,6 +3,7 @@
 // Solo tipos de Phaser (sin importar el motor), así hpTier se puede testear con node --test.
 import type Phaser from 'phaser';
 import type { Rarity } from '../data/gacha.ts';
+import { mixColor } from './art/tint.ts';
 
 /** Fuente pixel con licencia libre (OFL): public/fonts/PixelifySans.ttf. Si no está, se usa la del sistema. */
 export const FONT_FAMILY = 'Pixelify Sans';
@@ -14,28 +15,42 @@ export const DIGITS_URL = 'fonts/PokeIsaacDigits.ttf';
 export const COLORS = {
   /** Fondo de las pantallas. */
   bg: 0x172036,
-  /** Borde exterior de los cuadros y texto principal. */
+  /** Contorno de los textos y de lo que va sobre el paisaje. */
   navy: 0x2b3a67,
-  /** Línea interior del borde doble. */
-  frame: 0x8fa6d8,
-  /** Relleno de los cuadros de texto (crema, como en los juegos). */
-  panel: 0xf8f8f0,
+  /** Contorno de los cuadros. */
+  ink: 0x0a0e20,
+  /** Metal del marco. */
+  frame: 0x7c92cc,
+  /** Fondo de los cuadros: azul noche. */
+  panel: 0x26326a,
+  /** Hueco dentro de un cuadro (barras, casillas vacías). */
+  well: 0x121a3c,
+  /** Línea fina que separa dentro de un cuadro. */
+  rule: 0x4a5c9c,
   /** Opción seleccionada. */
   gold: 0xffd34d,
-  goldSoft: 0xfff1b8,
+  /** Fondo de lo conseguido o completo. */
+  goldSoft: 0x5c4a28,
+  /** Fondo de lo bloqueado. */
+  locked: 0x2a2e42,
   hpGreen: 0x3fc35a,
   hpYellow: 0xf2c12e,
   hpRed: 0xe0453a,
   hpTrack: 0x404a5c,
 } as const;
 
-export const HEX = {
-  text: '#2b3a67',
-  textSoft: '#4a5578',
+export const HEX: Readonly<Record<'text' | 'textSoft' | 'white' | 'gold' | 'prize' | 'muted' | 'good' | 'bad', string>> = {
+  /** Texto principal dentro de un cuadro. */
+  text: '#f6f8ff',
+  textSoft: '#bccaf2',
   white: '#ffffff',
   gold: '#ffd34d',
-  muted: '#9aa5b1',
-} as const;
+  /** Dato destacado (récords, precios) dentro de un cuadro. */
+  prize: '#ffd977',
+  muted: '#8f9cc8',
+  good: '#8fe89a',
+  bad: '#ff9a8c',
+};
 
 export const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
 
@@ -73,10 +88,10 @@ export async function loadThemeFont(timeoutMs = 2500): Promise<boolean> {
 export interface BoxOptions {
   fill?: number;
   fillAlpha?: number;
-  /** Seleccionado: relleno dorado. */
+  /** Elegido: marco de oro y fondo encendido (las letras siguen claras). */
   selected?: boolean;
   radius?: number;
-  /** Color del borde exterior (por defecto azul marino). */
+  /** Color del metal del marco (por defecto, acero azulado). */
   border?: number;
 }
 
@@ -84,27 +99,100 @@ export interface BoxOptions {
 export const addTitle = (scene: Phaser.Scene, y: number, text: string, size = 44) =>
   scene.add.text(480, y, text, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: HEX.gold }).setOrigin(0.5).setStroke('#2b3a67', size > 30 ? 10 : 7);
 
+/** Metal de un marco: brillo, luz, medio y sombra. */
+const metal = (c: number) => [mixColor(c, 0xffffff, 0.72), mixColor(c, 0xffffff, 0.3), c, mixColor(c, 0x140c3c, 0.5)] as const;
+const STEEL = metal(COLORS.frame);
+const GOLD = [0xfffbd0, 0xffe07a, 0xf6b93c, 0xa8641c] as const;
+
 /**
- * Cuadro de texto al estilo GBA: borde doble hecho de "píxeles" de 4x4 con las esquinas recortadas
- * (escalonadas), como los menús de Rojo Fuego o Esmeralda. (x, y) es la esquina superior izquierda.
- * `radius` se mantiene por compatibilidad: con 0 las esquinas quedan rectas.
+ * Cuadro de los menús y de la partida: azul noche con marco de metal labrado en píxeles de 2 × 2 y las esquinas en
+ * escalera. Los grandes llevan además un filete por dentro y cantoneras. Elegido: marco de oro y fondo encendido.
+ * (x, y) es la esquina superior izquierda. Con `radius` 0 las esquinas quedan rectas.
  */
 export function drawBox(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, o: BoxOptions = {}) {
-  const u = 4;
-  const cut = (o.radius ?? 14) > 0 ? u : 0;
-  x = Math.round(x / 2) * 2;
-  y = Math.round(y / 2) * 2;
-  // Rectángulo con esquinas escalonadas: dos rectángulos cruzados
-  const block = (inset: number, color: number, alpha = 1) => {
-    g.fillStyle(color, alpha);
-    g.fillRect(x + inset + cut, y + inset, w - 2 * (inset + cut), h - 2 * inset);
-    g.fillRect(x + inset, y + inset + cut, w - 2 * inset, h - 2 * (inset + cut));
+  const u = 2;
+  [x, y, w, h] = [x, y, w, h].map((v) => Math.round(v / u) * u);
+  const small = Math.min(w, h) < 40;
+  const round = (o.radius ?? 14) > 0;
+  /** Rectángulo metido `d` píxeles, con `n` escalones en cada esquina. */
+  const block = (d: number, n: number, c: number, a = 1) => {
+    g.fillStyle(c, a);
+    const [bx, by, bw, bh] = [x + d * u, y + d * u, w - d * u * 2, h - d * u * 2];
+    if (!round || n <= 0) return void g.fillRect(bx, by, bw, bh);
+    for (let i = 0; i < n; i++) g.fillRect(bx + (n - i) * u, by + i * u, bw - (n - i) * u * 2, u).fillRect(bx + (n - i) * u, by + bh - (i + 1) * u, bw - (n - i) * u * 2, u);
+    g.fillRect(bx, by + n * u, bw, bh - n * u * 2);
   };
-  block(0, o.border ?? COLORS.navy);
-  block(u, o.selected ? 0xc99a1e : COLORS.frame);
-  block(u * 2, o.selected ? COLORS.gold : (o.fill ?? COLORS.panel), o.fillAlpha ?? 1);
-  // Brillo de la esquina superior, como el relieve de los cuadros de la GBA
-  g.fillStyle(0xffffff, o.selected ? 0.35 : 0.6).fillRect(x + u * 3, y + u * 2, w - u * 6, 2);
+  const cut = small ? 2 : 3;
+  const M = o.selected ? GOLD : o.border !== undefined ? metal(o.border) : STEEL;
+  // Contorno y marco: luz arriba y a la izquierda, sombra abajo y a la derecha
+  block(0, cut, COLORS.ink);
+  block(1, cut - 1, M[2]);
+  const [c, r, b] = [cut * u, x + w, y + h];
+  g.fillStyle(M[1], 1).fillRect(x + c, y + u, w - c * 2, u).fillRect(x + u, y + c, u, h - c * 2);
+  g.fillStyle(M[3], 1).fillRect(x + c, b - u * 2, w - c * 2, u).fillRect(r - u * 2, y + c, u, h - c * 2);
+  g.fillStyle(M[0], 1).fillRect(x + c, y + u, Math.min(w * 0.3, 60), u).fillRect(x + u, y + c, u, Math.min(h * 0.3, 30));
+  const t = small ? 2 : 3;
+  if (!small) {
+    // Segunda vuelta del marco, al revés: queda como una moldura
+    g.fillStyle(M[3], 1).fillRect(x + c, y + u * 2, w - c * 2, u).fillRect(x + u * 2, y + c, u, h - c * 2);
+    g.fillStyle(M[1], 1).fillRect(x + c, b - u * 3, w - c * 2, u).fillRect(r - u * 3, y + c, u, h - c * 2);
+  }
+  block(t, cut - 1, COLORS.ink);
+  // Fondo: claro arriba y oscuro abajo, con filas alternas en cada cambio de tono
+  const base = o.selected ? 0x4256a8 : (o.fill ?? COLORS.panel);
+  const alpha = o.fillAlpha ?? 1;
+  const tones = [mixColor(base, 0xffffff, 0.09), base, mixColor(base, COLORS.ink, 0.2), mixColor(base, COLORS.ink, 0.36)];
+  const [ix, iy, iw, ih] = [x + (t + 1) * u, y + (t + 1) * u, w - (t + 1) * u * 2, h - (t + 1) * u * 2];
+  if (iw <= 0 || ih <= 0) return g;
+  const rows = Math.floor(ih / u);
+  const step = rows / tones.length;
+  const row = (k: number, n: number, color: number) => {
+    // Las filas de los extremos, más cortas: esquinas redondas
+    const inset = round && !small ? u : 0;
+    if (k === 0 || k + n >= rows) {
+      if (k === 0) g.fillStyle(color, alpha).fillRect(ix + inset, iy, iw - inset * 2, u);
+      if (k + n >= rows) g.fillStyle(color, alpha).fillRect(ix + inset, iy + (rows - 1) * u, iw - inset * 2, ih - (rows - 1) * u);
+      const [k0, k1] = [k === 0 ? 1 : k, k + n >= rows ? rows - 1 : k + n];
+      if (k1 > k0) g.fillStyle(color, alpha).fillRect(ix, iy + k0 * u, iw, (k1 - k0) * u);
+    } else g.fillStyle(color, alpha).fillRect(ix, iy + k * u, iw, n * u);
+  };
+  if (rows < 8) row(0, rows, base);
+  else {
+    let at = 0;
+    tones.forEach((tone, i) => {
+      const end = i === tones.length - 1 ? rows : Math.round(step * (i + 1));
+      const blend = i < tones.length - 1 && end - at > 4 ? 3 : 0;
+      row(at, end - at - blend, tone);
+      if (blend) {
+        row(end - 3, 1, tones[i + 1]);
+        row(end - 2, 1, tone);
+        row(end - 1, 1, tones[i + 1]);
+      }
+      at = end;
+    });
+  }
+  // Luz en el borde de arriba
+  g.fillStyle(mixColor(base, 0xffffff, o.selected ? 0.42 : 0.24), alpha).fillRect(ix + u, iy, iw - u * 2, u);
+  if (w >= 200 && h >= 150) {
+    // Filete por dentro, abierto en las esquinas, y cantoneras de metal
+    const d = 7 * u;
+    g.fillStyle(mixColor(base, 0x9ab0ff, 0.26), alpha);
+    g.fillRect(x + d + u * 5, y + d, w - (d + u * 5) * 2, u).fillRect(x + d + u * 5, b - d - u, w - (d + u * 5) * 2, u);
+    g.fillRect(x + d, y + d + u * 5, u, h - (d + u * 5) * 2).fillRect(r - d - u, y + d + u * 5, u, h - (d + u * 5) * 2);
+    for (const [sx, sy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      const [qx, qy] = [sx > 0 ? x : r, sy > 0 ? y : b];
+      const put = (i: number, j: number, n: number, m: number, color: number) => g.fillStyle(color, 1).fillRect(sx > 0 ? qx + i * u : qx - (i + n) * u, sy > 0 ? qy + j * u : qy - (j + m) * u, n * u, m * u);
+      put(1, 1, 10, 6, COLORS.ink);
+      put(1, 1, 6, 10, COLORS.ink);
+      put(2, 2, 8, 4, M[2]);
+      put(2, 2, 4, 8, M[2]);
+      put(2, 2, 8, 1, sy > 0 ? M[0] : M[3]);
+      put(2, 2, 1, 8, sx > 0 ? M[0] : M[3]);
+      put(3, 5, 6, 1, sy > 0 ? M[3] : M[1]);
+      put(5, 3, 1, 6, sx > 0 ? M[3] : M[1]);
+      put(3, 3, 2, 2, M[0]);
+    }
+  }
   return g;
 }
 
@@ -152,15 +240,23 @@ export function strokePixelOval(g: Phaser.GameObjects.Graphics, cx: number, cy: 
   return g;
 }
 
-/** Marco de selección pixelado (borde de `t` px con esquinas escalonadas), en lugar de un contorno redondeado. */
+/** Marco de selección que rodea algo: metal del color dado, de `t` px, con contorno y las esquinas en escalera. */
 export function strokePixelFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, color: number, t = 6) {
-  const u = 4;
-  g.fillStyle(color, 1);
-  g.fillRect(x + u, y, w - 2 * u, t).fillRect(x + u, y + h - t, w - 2 * u, t);
-  g.fillRect(x, y + u, t, h - 2 * u).fillRect(x + w - t, y + u, t, h - 2 * u);
-  // Esquinas escalonadas
-  g.fillRect(x + t - 2, y + t - 2, u, u).fillRect(x + w - t - 2, y + t - 2, u, u);
-  g.fillRect(x + t - 2, y + h - t - 2, u, u).fillRect(x + w - t - 2, y + h - t - 2, u, u);
+  const u = 2;
+  const n = Math.max(1, Math.round(t / u));
+  const M = color === COLORS.gold ? GOLD : metal(color);
+  const ring = (d: number, c: number) => {
+    const k = Math.max(0, n - d) * u;
+    const [rx, ry, rw, rh] = [x + d * u, y + d * u, w - d * u * 2, h - d * u * 2];
+    g.fillStyle(c, 1).fillRect(rx + k, ry, rw - k * 2, u).fillRect(rx + k, ry + rh - u, rw - k * 2, u).fillRect(rx, ry + k, u, rh - k * 2).fillRect(rx + rw - u, ry + k, u, rh - k * 2);
+    // Esquinas en escalera
+    for (let i = u; i < k; i += u) for (const cx of [rx + k - i, rx + rw - k + i - u]) g.fillRect(cx, ry + i, u, u).fillRect(cx, ry + rh - u - i, u, u);
+  };
+  if (n < 3) {
+    for (let d = 0; d < n; d++) ring(d, d ? M[2] : M[1]);
+    return g;
+  }
+  for (let d = 0; d < n; d++) ring(d, d === 0 || d === n - 1 ? M[3] : d === 1 ? M[0] : M[2]);
   return g;
 }
 

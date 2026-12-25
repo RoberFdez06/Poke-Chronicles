@@ -76,7 +76,7 @@ export class RunDexScene extends Phaser.Scene {
       for (const m of DEX_MILESTONES.slice(0, -1)) g.fillStyle(0xffffff, 0.8).fillRect(bx + Math.round((bw * m) / 100) - 1, y + 34, 2, 16);
       const next = DEX_MILESTONES.find((m) => p.percent < m);
       const hint = this.add.text(x + 16, y + 58, next ? `${p.percent} % · al ${next} %: +${DEX_CANDIES[next]} caramelos` : '¡Tipo completo!', {
-        fontFamily: FONT, fontSize: '12px', color: next ? '#b8860b' : '#2e9a4a',
+        fontFamily: FONT, fontSize: '12px', color: next ? HEX.prize : HEX.good,
       }).setOrigin(0, 0.5);
       // Entre la barra y el borde de abajo (con la letra de móvil pisaba los dos)
       hint.setScale(Math.min(1, (cw - 32) / Math.max(1, hint.width), 14 / Math.max(1, hint.height)));

@@ -5,6 +5,7 @@ import { mulberry32 } from '../../level/floorGen.ts';
 import { Board, clamp, type Painted } from './board.ts';
 import { boulder, crown, FOREST, FOREST_COLD, FOREST_WARM, type Leaf, pine, shards } from './outsideArt.ts';
 import { mixColor } from './tint.ts';
+import { orb, ridge, sky, starfield, wave } from './scenery.ts';
 import { cloud, hill, palm, peak, tree } from './vistaArt.ts';
 
 type Ramp = readonly number[];
@@ -14,29 +15,6 @@ export const PANO_H = 104;
 const [W, H] = [PANO_W, PANO_H];
 const K = 0x0e1020;
 
-const wave = (base: number, parts: readonly (readonly [number, number, number])[]) => (x: number) => base + parts.reduce((s, [amp, len, ph]) => s + amp * Math.sin(x / len + ph), 0);
-/** Cielo en bandas, de arriba abajo. */
-const sky = (b: Board, t: Ramp, low = H) => b.each((x, y) => t[b.step(Math.min(1, y / low) * (t.length - 0.01), x, y, t.length - 1, 0.6)]);
-/** Silueta con el filo iluminado. */
-function ridge(b: Board, top: (x: number) => number, c: number, rim: number, seed = 1) {
-  for (let x = 0; x < W; x++) {
-    const y0 = Math.round(top(x) + (b.speck(x, 0, seed) - 0.5) * 2);
-    for (let y = Math.max(0, y0); y < H; y++) b.set(x, y, y - y0 < 1 ? rim : c);
-  }
-}
-function starfield(b: Board, n: number, low: number, seed: number) {
-  const r = mulberry32(seed);
-  for (let i = 0; i < n; i++) {
-    const [x, y, v] = [r() * W, r() * low, r()];
-    if (v > 0.9) b.stamp(x, y, ['..w..', '..W..', 'wWWWw', '..W..', '..w..'], { W: 0xffffff, w: 0x9aa8d8 });
-    else b.set(x, y, v > 0.5 ? 0xffffff : 0x8c98c8);
-  }
-}
-/** Disco con resplandor en escalones. */
-function orb(b: Board, x: number, y: number, r: number, c: number, glow: number) {
-  for (const [k, a] of [[2, 0.14], [1.6, 0.2], [1.26, 0.36]]) b.oval(x, y, r * k, r * k, glow, a);
-  b.oval(x, y, r, r, c);
-}
 const bark: Ramp = [0x2a1a1c, 0x5e3c2a, 0x8a5e3c];
 const haze = (l: Leaf, c: number, k: number): Leaf => ({ edge: mixColor(l.edge, c, k), t: l.t.map((v) => mixColor(v, c, k)) });
 const MOSS: Leaf = { edge: 0x101c18, t: [0x182820, 0x22382a, 0x305034, 0x446c3c, 0x628c48, 0x8cac58, 0xbccc7c] };

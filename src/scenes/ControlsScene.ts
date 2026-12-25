@@ -82,9 +82,9 @@ export class ControlsScene extends Phaser.Scene {
     // Fondo que se traga los clics y panel
     this.add.rectangle(480, 320, 4000, 4000, 0x000000, 0.6).setInteractive();
     drawBox(this.add.graphics(), 60, 60, 840, 540, { radius: 16 });
-    this.add.text(270, 86, 'Controles', { fontFamily: UI.FONT, fontSize: '30px', fontStyle: 'bold', color: '#2b3a67' }).setOrigin(0.5);
-    addBackButton(this, () => this.close(), 70, 86).setColor('#2b3a67').on('pointerout', function (this: Phaser.GameObjects.Text) {
-      this.setColor('#2b3a67');
+    this.add.text(270, 86, 'Controles', { fontFamily: UI.FONT, fontSize: '30px', fontStyle: 'bold', color: UI.text }).setOrigin(0.5);
+    addBackButton(this, () => this.close(), 70, 86).setColor(UI.text).on('pointerout', function (this: Phaser.GameObjects.Text) {
+      this.setColor(UI.text);
     });
 
     // Botón Partida ⇄ Defensa de torres: un botón de verdad (caja), con clic, V/Tab… y la Y del mando
@@ -102,7 +102,7 @@ export class ControlsScene extends Phaser.Scene {
     if (this.modes.length === 1) {
       // Una sola sección: es un título, no un botón (antes parecía una pestaña que no hacía nada)
       this.add
-        .text(480, TAB.y + TAB.h / 2, `Controles con ${CONTROL_MODE_LABEL[this.modes[0]].toLowerCase()}`, { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#b8860b' })
+        .text(480, TAB.y + TAB.h / 2, `Controles con ${CONTROL_MODE_LABEL[this.modes[0]].toLowerCase()}`, { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: UI.prize })
         .setOrigin(0.5);
       this.add.rectangle(480, TAB.y + TAB.h - 4, 360, 3, 0xb8860b, 0.8);
     } else {
@@ -110,7 +110,7 @@ export class ControlsScene extends Phaser.Scene {
       this.modes.forEach((m, k) => {
         const x = 480 - total / 2 + k * (TAB.w + TAB.gap);
         const box = this.add.graphics();
-        const text = this.add.text(x + TAB.w / 2, TAB.y + TAB.h / 2, CONTROL_MODE_LABEL[m], { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#2b3a67' }).setOrigin(0.5);
+        const text = this.add.text(x + TAB.w / 2, TAB.y + TAB.h / 2, CONTROL_MODE_LABEL[m], { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: UI.text }).setOrigin(0.5);
         const zone = this.add.zone(x + TAB.w / 2, TAB.y + TAB.h / 2, TAB.w, TAB.h).setInteractive({ useHandCursor: true });
         zone.on('pointerdown', () => this.select(k));
         box.setData('x', x);
@@ -125,12 +125,12 @@ export class ControlsScene extends Phaser.Scene {
       // Con la fila de elegir forma de poder (15 filas) bajan a 25 px para no pisar la ayuda
       // Con la fila de la esquiva (16 filas), 24 px
       const y = 182 + k * (CONTROL_ACTIONS.length > 15 ? 24 : CONTROL_ACTIONS.length > 14 ? 25 : 27);
-      this.labels.push(this.add.text(100, y, CONTROL_ACTION_LABEL[a], { fontFamily: UI.FONT, fontSize: '19px', fontStyle: 'bold', color: '#2b3a67' }));
+      this.labels.push(this.add.text(100, y, CONTROL_ACTION_LABEL[a], { fontFamily: UI.FONT, fontSize: '19px', fontStyle: 'bold', color: UI.text }));
       // Teclas, botones y clics dibujados en pixel art (T: glifos), con el dispositivo de la pestaña
-      this.rows.push(new GlyphText(this, 400, y + 11, '', { size: 17, color: '#4a5578', bold: false, maxWidth: 470 }));
+      this.rows.push(new GlyphText(this, 400, y + 11, '', { size: 17, color: UI.textSoft, bold: false, maxWidth: 470 }));
     });
     this.data.set('sections', sections);
-    this.help = new GlyphText(this, 480, 576, '', { size: 15, color: '#4a5578', bold: false, originX: 0.5, maxWidth: 820 });
+    this.help = new GlyphText(this, 480, 576, '', { size: 15, color: UI.textSoft, bold: false, originX: 0.5, maxWidth: 820 });
     this.helpFor = '';
     this.paintHelp();
 
@@ -157,7 +157,7 @@ export class ControlsScene extends Phaser.Scene {
       pixRound(t.box.fillStyle(on ? 0x2b3a67 : 0xe8ecf6, 1), x - 2 + e, TAB.y - 2 + e, TAB.w + 4 - e * 2, TAB.h + 4 - e * 2, 8);
       // Marca debajo de la activa, para que se vea cuál es aunque no se distingan bien los colores
       if (on) t.box.fillStyle(0xffd34d, 1).fillTriangle(x + TAB.w / 2 - 9, TAB.y + TAB.h + 2, x + TAB.w / 2 + 9, TAB.y + TAB.h + 2, x + TAB.w / 2, TAB.y + TAB.h + 11);
-      t.text.setColor(on ? '#ffffff' : '#7a849e').setText((on ? '● ' : '') + CONTROL_MODE_LABEL[this.modes[i]]);
+      t.text.setColor(on ? '#ffffff' : UI.muted).setText((on ? '● ' : '') + CONTROL_MODE_LABEL[this.modes[i]]);
     });
     this.paintView();
     this.rows.forEach((r, i) => {

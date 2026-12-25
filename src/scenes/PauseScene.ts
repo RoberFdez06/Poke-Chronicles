@@ -95,7 +95,7 @@ export class PauseScene extends Phaser.Scene {
     const panelFrom = this.children.list.length;
     const g = this.add.graphics();
     drawBox(g, 40, 100, 520, 470, { radius: 20 });
-    const t = (x: number, y: number, s: string, size = 18, color = '#2b3a67', bold = false) => {
+    const t = (x: number, y: number, s: string, size = 18, color = UI.text, bold = false) => {
       const o = this.add.text(x, y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal', wordWrap: { width: 470 } });
       // Móvil: las letras pequeñas crecen solas hasta ×1,5 (main.ts) y el panel no cabría en la pantalla; aquí se
       // quedan en PAUSE_MOBILE_FONT (~11 px CSS en un móvil apaisado)
@@ -107,11 +107,11 @@ export class PauseScene extends Phaser.Scene {
 
     const st = d.stats;
     // Cada dato en su línea (la de siempre o, si las letras crecen en móvil, debajo de la anterior)
-    t(66, 116, capitalize(d.starterName), 24, '#2b3a67', true);
+    t(66, 116, capitalize(d.starterName), 24, UI.text, true);
     addHpBar(this, 340, 126, 190, 12).set(d.hp / st.maxHp);
     const rooms = d.showRooms ? ` · Salas ${d.roomsCleared}/${d.roomCount}` : '';
-    const line1 = t(66, 150, `Hueco ${d.slot + 1} · ${d.modeLabel} · ${d.progress}${rooms}`, 15, '#4a5578');
-    const line2 = t(66, flowY(170, below(line1)), `Monedas ${d.coins} · Llaves ${d.keys} · Bombas ${d.bombs} · Tickets +${d.earned}`, 15, '#4a5578');
+    const line1 = t(66, 150, `Hueco ${d.slot + 1} · ${d.modeLabel} · ${d.progress}${rooms}`, 15, UI.textSoft);
+    const line2 = t(66, flowY(170, below(line1)), `Monedas ${d.coins} · Llaves ${d.keys} · Bombas ${d.bombs} · Tickets +${d.earned}`, 15, UI.textSoft);
     const rows: [string, string][] = [
       ['PS', `${Math.ceil(d.hp)} / ${st.maxHp}`],
       ['Daño', decimal(st.damage, 1)],
@@ -130,31 +130,31 @@ export class PauseScene extends Phaser.Scene {
       const x = 66 + (i % 2) * 245;
       const y = rowsY + Math.floor(i / 2) * 27;
       // Medida real (en móvil las letras crecen): cada dato en su columna sin pisar el de al lado
-      const key = fitTextLine(t(x, y, k, 17, '#4a5578'), 132, 11);
-      fitTextLine(t(x + 140, y, v, 17, '#2b3a67', true), 245 - 140 - 12, 11);
+      const key = fitTextLine(t(x, y, k, 17, UI.textSoft), 132, 11);
+      fitTextLine(t(x + 140, y, v, 17, UI.text, true), 245 - 140 - 12, 11);
       rowsBottom = Math.max(rowsBottom, below(key));
     });
     // Estadísticas base del Pokémon, como en los juegos: tres por línea
     const base = STAT_KEYS.map((k) => `${STAT_LABEL[k]} ${d.baseStats[k]}`);
-    const base1 = t(66, flowY(334, rowsBottom + 4), base.slice(0, 3).join(' · '), 13, '#4a5578');
-    let above = t(66, flowY(350, below(base1)), base.slice(3).join(' · '), 13, '#4a5578');
+    const base1 = t(66, flowY(334, rowsBottom + 4), base.slice(0, 3).join(' · '), 13, UI.textSoft);
+    let above = t(66, flowY(350, below(base1)), base.slice(3).join(' · '), 13, UI.textSoft);
     if (d.ability) {
-      const name = t(66, flowY(370, below(above)), `Habilidad · ${d.ability.name}`, 17, '#2b3a67', true);
-      above = t(66, flowY(392, below(name)), d.ability.description, 13, '#4a5578');
+      const name = t(66, flowY(370, below(above)), `Habilidad · ${d.ability.name}`, 17, UI.text, true);
+      above = t(66, flowY(392, below(name)), d.ability.description, 13, UI.textSoft);
       // En móvil, una sola línea: con dos el panel no cabría
       if (mobileUi()) above.setMaxLines(1);
     }
     const objY = flowY(414, below(above));
-    const objTitle = t(66, objY, 'Objetos', 18, '#2b3a67', true);
+    const objTitle = t(66, objY, 'Objetos', 18, UI.text, true);
     // Sinergias cerca: insignia pixel y la primera a la que le falta una pieza (el resto, en el Libro de sinergias)
     const near = d.synergyNear ?? [];
     if (near.length > 0) {
       const sx = Math.max(152, 66 + objTitle.width + 12);
       this.add.image(sx + 8, objY + 11, badgeTexture(this)).setScale(1.8);
-      fitTextLine(t(sx + 24, objY + 3, shorten(`Sinergia: ${near[0]}${near.length > 1 ? ` +${near.length - 1}` : ''}`, 46), 13, '#8a5a00', true), 530 - sx - 24, 11);
+      fitTextLine(t(sx + 24, objY + 3, shorten(`Sinergia: ${near[0]}${near.length > 1 ? ` +${near.length - 1}` : ''}`, 46), 13, UI.prize, true), 530 - sx - 24, 11);
     }
     const itemsY = flowY(PAUSE_ITEMS_Y, below(objTitle));
-    const itemsText = t(66, itemsY, d.items.length ? d.items.join(' · ') : 'Ninguno todavía', 14, '#4a5578').setMaxLines(PAUSE_ITEM_MAX_LINES);
+    const itemsText = t(66, itemsY, d.items.length ? d.items.join(' · ') : 'Ninguno todavía', 14, UI.textSoft).setMaxLines(PAUSE_ITEM_MAX_LINES);
     // Muchos objetos: la última línea visible acaba en «…» (no en un «·» suelto) para que se vea que hay más
     const itemLines = itemsText.getWrappedText(itemsText.text);
     if (itemLines.length > PAUSE_ITEM_MAX_LINES) {
@@ -165,10 +165,10 @@ export class PauseScene extends Phaser.Scene {
     // Lo de debajo se coloca donde termina de verdad la lista de objetos (1, 2 o 3 líneas), con el alto real de
     // cada texto (en móvil las líneas son más altas)
     const itemRows = Math.min(PAUSE_ITEM_MAX_LINES, Math.max(1, itemsText.getWrappedText(itemsText.text).length));
-    const reactionsText = d.reactions ? t(66, 0, shorten(d.reactions, 70), 12, '#4a5578').setMaxLines(1) : null;
-    const powersTitle = t(66, 0, 'Poderes', 18, '#2b3a67', true);
+    const reactionsText = d.reactions ? t(66, 0, shorten(d.reactions, 70), 12, UI.textSoft).setMaxLines(1) : null;
+    const powersTitle = t(66, 0, 'Poderes', 18, UI.text, true);
     const moveTexts = d.moves.map((m, i) =>
-      t(66 + (i % 2) * 245, 0, `${i + 1}  ${m ? shorten(pretty(m.name), 13) : '—'}`, 16, m ? typeHex(m.type) : '#9aa5b1', true).setStroke(m ? '#2b3a67' : '#00000000', m ? 2 : 0),
+      t(66 + (i % 2) * 245, 0, `${i + 1}  ${m ? shorten(pretty(m.name), 13) : '—'}`, 16, m ? typeHex(m.type) : UI.muted, true).setStroke(m ? '#2b3a67' : '#00000000', m ? 2 : 0),
     );
     const tail = pauseTailLayout(itemRows, !!reactionsText, d.moves.length, {
       itemsY,
@@ -281,7 +281,7 @@ export class PauseScene extends Phaser.Scene {
   private confirmRestart() {
     const layer = addPanel(this, 480, 320, 540, 300, 50);
     layer.add(this.add.text(480, 230, 'Se perderá esta partida\ny empezarás otra en el mismo hueco.', {
-      fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#2b3a67', align: 'center',
+      fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: UI.text, align: 'center',
     }).setOrigin(0.5));
     const list = new MenuList(this, 480, 310, ['No, volver', 'Sí, reiniciar'], (k) => {
       if (k === 1) this.finish(this.info.onRestart);
@@ -296,14 +296,14 @@ export class PauseScene extends Phaser.Scene {
     // Panel del código: billete dorado con brillo (ui/art/seedArt.ts)
     const layer = addPanel(this, 480, 320, 600, 320, 50);
     if (code) layer.add(addCodeTicket(this, 480, 255, 440, 62));
-    layer.add(this.add.text(480, 205, 'Código de semilla', { fontFamily: UI.FONT, fontSize: '24px', fontStyle: 'bold', color: '#2b3a67' }).setOrigin(0.5));
+    layer.add(this.add.text(480, 205, 'Código de semilla', { fontFamily: UI.FONT, fontSize: '24px', fontStyle: 'bold', color: UI.text }).setOrigin(0.5));
     layer.add(this.add.text(480, 255, code ?? 'Esta partida no tiene código\n(se empezó en una versión anterior)', {
-      fontFamily: UI.FONT, fontSize: code ? '34px' : '18px', fontStyle: 'bold', color: code ? '#8a5a00' : '#4a5578', align: 'center',
+      fontFamily: UI.FONT, fontSize: code ? '34px' : '18px', fontStyle: 'bold', color: code ? UI.prize : UI.textSoft, align: 'center',
     }).setOrigin(0.5));
     layer.add(this.add.text(480, 300, 'Con él, otro jugador juega esta misma partida desde «Partida con código».', {
-      fontFamily: UI.FONT, fontSize: '14px', color: '#4a5578', align: 'center', wordWrap: { width: 520 },
+      fontFamily: UI.FONT, fontSize: '14px', color: UI.textSoft, align: 'center', wordWrap: { width: 520 },
     }).setOrigin(0.5));
-    const note = this.add.text(480, 466, '', { fontFamily: UI.FONT, fontSize: '15px', color: '#2b3a67' }).setOrigin(0.5);
+    const note = this.add.text(480, 466, '', { fontFamily: UI.FONT, fontSize: '15px', color: UI.text }).setOrigin(0.5);
     layer.add(note);
     const options = code ? ['Copiar', 'Volver'] : ['Volver'];
     const list = new MenuList(this, 480, 345, options, (k) => {
