@@ -3083,14 +3083,15 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 
 - **Efectos en alta definición** (`ui/art/hdFx.ts`): luz suave y degradados en vez de cuadros de píxel. `pixelFx.ts` y
   `flowFx.ts` conservan sus nombres y firmas, así que cambian a la vez los ataques propios, los de los enemigos y las fusiones.
-- **Trazados** (`glyphs.ts`): los 24 símbolos de los ataques, los proyectiles, las partículas y el **icono de cada poder**
-  (color del tipo + forma del ataque + símbolo) salen del mismo sitio.
+- **Materia de cada tipo** (`elementArt.ts`): llama, gota, plasma, hoja, cristal, roca… pintadas con volumen. De ahí salen los
+  proyectiles, las partículas y las firmas. El **icono de cada poder** (`skillPaint.ts`) es una ilustración del ataque.
+- **Eléctrico** (`zapFx.ts`): relámpagos con ramas que saltan de forma; Trueno es un rayo que cae de una nube.
 - Las texturas suaves guardan 5-8 puntos por unidad, pero miden lo mismo para el juego (`hdTexture`): los cuerpos de
   colisión no cambian. El daño, el alcance y las recargas tampoco.
 - Los poderes legendarios (potencia 100 o más) lanzan además un pilar de luz con onda y temblor corto.
-- **Objetos y poderes en el suelo**: en un pedestal con luz del color de la rareza. Se siguen cogiendo al pisarlos; el
+- **Objetos y poderes en el suelo**: en un altar de piedra con paño y gema del color de la rareza. Se siguen cogiendo al pisarlos; el
   Pokémon los alza con rayos detrás y vuelan al HUD (`skillArt.ts`). Igual con lo comprado o ganado en un evento.
 - **HUD**: icono en cada ranura (grande, clásico y móvil); en el grande la recarga se vacía como un reloj sobre el icono.
 - **Cambiar poder**: ficha grande del nuevo (potencia, rapidez, forma) y, en cada ranura, lo que ganas o pierdes.
 - Coste medido: menos de 1 ms más por fotograma con un ataque en pantalla. Con «reducir efectos» sigue la versión simple.
-- Siguen en píxel: patrones propios de los jefes, reacciones y sinergias.
+- También los patrones de los jefes, las reacciones, las sinergias, las bombas y el parry. Las zonas de daño miden lo mismo.

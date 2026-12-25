@@ -166,14 +166,16 @@ export function pixGeyser(sc: Phaser.Scene, x: number, y: number, color: number,
 }
 
 /** Rayo grueso (ataque 'beam'): resplandor, cuerpo, núcleo que late, hélices de energía y destellos en boca y punta. */
-export function drawPixBeam(g: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number, width: number, color: number, t: number) {
+export function drawPixBeam(g: Phaser.GameObjects.Graphics, x1: number, y1: number, x2: number, y2: number, width: number, color: number, t: number, helix = true) {
   const light = lightOf(color);
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
   const ux = (x2 - x1) / len;
   const uy = (y2 - y1) / len;
   const n = Math.max(4, Math.min(28, Math.round(len / 22)));
-  const line = (half: number, wob: number, sp: number, side = 0, freq = 0.05): RibbonPoint[] => Array.from({ length: n + 1 }, (_, i) => {
-    const d = (i / n) * len;
+  // Las hélices necesitan más puntos: con pocos salían en zigzag
+  const fine = Math.max(8, Math.min(72, Math.round(len / 9)));
+  const line = (half: number, wob: number, sp: number, side = 0, freq = 0.05): RibbonPoint[] => Array.from({ length: (side ? fine : n) + 1 }, (_, i) => {
+    const d = (i / (side ? fine : n)) * len;
     const o = side ? Math.sin(d * freq - t * sp) * side : 0;
     const open = Math.min(1, 0.35 + (d / (width * 1.4)) * 0.65);
     return [x1 + ux * d - uy * o, y1 + uy * d + ux * o, half * open * (1 + wob * Math.sin(d * 0.045 - t * 0.03))];
@@ -183,7 +185,7 @@ export function drawPixBeam(g: Phaser.GameObjects.Graphics, x1: number, y1: numb
   ribbon(g, line(width * 0.42, 0.16, 0), light, 1, color, 0.2);
   ribbon(g, line(width * 0.24, 0.24, 0), 0xffffff, 1, light, 0.4);
   // Hélices que envuelven el rayo
-  for (const s of [1, -1]) {
+  if (helix) for (const s of [1, -1]) {
     ribbon(g, line(3.4, 0, 0.022, width * 0.62 * s), color, 0.8);
     ribbon(g, line(1.6, 0, 0.022, width * 0.62 * s), 0xffffff, 0.95);
   }

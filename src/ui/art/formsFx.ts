@@ -5,11 +5,11 @@ import Phaser from 'phaser';
 import { lowFx } from '../theme';
 import { starBurst } from './combatFx';
 import { PX, animate, darkOf, lightOf, mixColor, pixDebris, pixRing } from './pixelFx';
+import { mote } from './hdFx';
 
 const OUT = 0x18202c;
 const snap = (v: number) => Math.round(v / PX) * PX;
-const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) =>
-  g.fillStyle(c, a).fillRect(snap(x) - s / 2, snap(y) - s / 2, s, s);
+const px = mote;
 
 /** Rombo (faceta de cristal) de píxeles centrado en (x, y) con radio r. */
 function gem(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, a = 1) {

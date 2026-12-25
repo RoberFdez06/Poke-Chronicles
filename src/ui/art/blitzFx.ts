@@ -2,23 +2,15 @@
 // del tipo, su versión clara y oscura y contorno, como el resto de bossPatternFx/pixelFx. Solo dibujo: el daño lo pone
 // GameScene.bossBlitz. Con pocos efectos (lowFx) GameScene usa formas simples en lugar de esto.
 import Phaser from 'phaser';
-import { animate, darkOf, drawPixBeam, drawPixOrb, lightOf, pixDebris, pixRing, PX } from './pixelFx';
+import { animate, darkOf, drawPixBeam, drawPixOrb, lightOf, PX, pixBlast, magicCircle } from './pixelFx';
 import type { GridBeam, Pt, WallPlan } from '../../data/bossBlitz';
 import type { Bounds } from '../../level/bounds';
+import { disc as glowDisc, mote, energy, ribbon, type RibbonPoint } from './hdFx';
 
 type G = Phaser.GameObjects.Graphics;
-const OUT = 0x18202c;
 const WARN = 0xff3d00;
 const TAU = Math.PI * 2;
-const snap = (v: number) => Math.round(v / PX) * PX;
-const dot = (g: G, x: number, y: number, c: number, a = 1, size = PX) => g.fillStyle(c, a).fillRect(snap(x) - size / 2, snap(y) - size / 2, size, size);
-/** Disco pixel relleno. */
-function disc(g: G, x: number, y: number, r: number, c: number, a = 1) {
-  for (let yy = -r; yy <= r; yy += PX) {
-    const half = Math.sqrt(Math.max(0, r * r - yy * yy));
-    g.fillStyle(c, a).fillRect(snap(x - half), snap(y + yy), snap(half * 2) || PX, PX);
-  }
-}
+const dot = mote;
 /** Línea discontinua de píxeles (aviso). */
 function dashLine(g: G, x1: number, y1: number, x2: number, y2: number, c: number, a: number, phase: number) {
   const len = Math.hypot(x2 - x1, y2 - y1);
@@ -52,21 +44,14 @@ export function meteorWarn(sc: Phaser.Scene, x: number, y: number, R: number, co
       const f = (k - 0.55) / 0.45;
       const rx = x + 140 * (1 - f);
       const ry = y - 420 * (1 - f);
-      for (let s = 1; s <= 4; s++) disc(g, rx + 22 * s, ry - 66 * s, Math.max(PX, 14 - s * 3), lightOf(color), 0.5 - s * 0.1);
-      disc(g, rx, ry, 18, OUT);
-      disc(g, rx, ry, 14, darkOf(color));
-      disc(g, rx - 3, ry - 3, 8, color);
-      dot(g, rx - 6, ry - 6, 0xffffff);
+      const back = (d: number): RibbonPoint => [rx + d * 0.316, ry - d * 0.949, 24 * (1 - d / 190) + 0.5];
+      energy(g, [0, 40, 80, 120, 160, 185].map(back), color, 1, 0.05);
+      drawPixOrb(g, rx, ry, 17, color, t);
     }
   }, 50);
 }
 export function meteorImpact(sc: Phaser.Scene, x: number, y: number, R: number, color: number, depth = 12) {
-  animate(sc, depth, 320, (g, k) => {
-    const r = R * (0.5 + 0.6 * Phaser.Math.Easing.Cubic.Out(k));
-    for (const [f, c] of [[1, darkOf(color)], [0.75, color], [0.5, lightOf(color)], [0.25, 0xffffff]] as [number, number][]) disc(g, x, y, r * f, c, 0.9 * (1 - k));
-  }, 40);
-  pixRing(sc, x, y, R * 1.15, color, 380, depth - 0.5, 0.6);
-  pixDebris(sc, x, y, color, 8, 0.8, depth + 1);
+  pixBlast(sc, x, y, R, color, depth);
 }
 
 // --- Muro con hueco ---
@@ -77,19 +62,21 @@ export function drawWallBar(g: G, b: Bounds, plan: WallPlan, pos: number, thick:
   const lo = along === 'x' ? b.y0 : b.x0;
   const hi = along === 'x' ? b.y1 : b.x1;
   const at = (u: number, v: number) => (along === 'x' ? [pos + v, u] : [u, pos + v]) as [number, number];
-  for (let u = lo; u < hi; u += PX * 2) {
-    if (u + PX * 2 > plan.gapStart && u < plan.gapEnd) continue;
-    const brick = Math.floor((u - lo) / (PX * 4)) % 2;
-    for (let v = -thick / 2; v < thick / 2; v += PX) {
-      const edge = Math.abs(v) > thick / 2 - PX * 1.5;
-      const c = edge ? OUT : brick ? color : darkOf(color);
-      const [x, y] = at(u, v);
-      g.fillStyle(c, a).fillRect(snap(x), snap(y), PX * 2, PX);
-    }
-    if (Math.sin(u * 0.05 + t * 0.02) > 0.92) {
-      const [x, y] = at(u, 0);
-      dot(g, x, y, 0xffffff, a);
-    }
+  // Barrera de energía: dos tramos (a cada lado del hueco) con filo de luz y ondas que la recorren
+  for (const [u0, u1] of [[lo, plan.gapStart], [plan.gapEnd, hi]]) {
+    if (u1 - u0 < 4) continue;
+    const n = Math.max(3, Math.round((u1 - u0) / 26));
+    const line = (half: number, wob: number, ph: number, off = 0): RibbonPoint[] => Array.from({ length: n + 1 }, (_, q) => {
+      const u = u0 + ((u1 - u0) * q) / n;
+      const [x, y] = at(u, off + Math.sin(u * 0.04 + t * 0.012 + ph) * wob);
+      return [x, y, half];
+    });
+    ribbon(g, line(thick * 0.95, 0, 0), color, a * 0.5);
+    ribbon(g, line(thick * 0.5, 0, 0), color, a, darkOf(color), a * 0.9);
+    ribbon(g, line(thick * 0.24, thick * 0.12, 0), lightOf(color), a, color, 0);
+    ribbon(g, line(2.6, thick * 0.3, 1), 0xffffff, a * 0.95);
+    ribbon(g, line(2.6, thick * 0.3, 3.4), 0xffffff, a * 0.8);
+    for (const e of [-0.5, 0.5]) ribbon(g, line(3, 0, 0, thick * e), lightOf(color), a);
   }
   // Bordes del hueco brillando
   for (const u of [plan.gapStart, plan.gapEnd]) for (let v = -thick; v <= thick; v += PX) {
@@ -129,10 +116,8 @@ export function mineWarn(sc: Phaser.Scene, m: Pt, arms: [number, number][], widt
       dashLine(g, m.x, m.y, x2, y2, WARN, 0.85, -t * 0.12);
     }
     const blink = Math.floor(t / (k > 0.7 ? 60 : 160)) % 2 === 0;
-    disc(g, m.x, m.y, 16, OUT);
-    disc(g, m.x, m.y, 12, blink ? 0xff5040 : darkOf(color));
-    disc(g, m.x - 3, m.y - 3, 5, blink ? 0xffffff : color);
-    for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]]) dot(g, m.x + dx * 18, m.y + dy * 18, OUT);
+    magicCircle(g, m.x, m.y, 40, blink ? 0xff5040 : color, t * (k > 0.7 ? 2.5 : 1));
+    drawPixOrb(g, m.x, m.y - 4, 15, blink ? 0xff5040 : color, t);
   }, 50);
 }
 export function drawCrossBlast(g: G, m: Pt, arms: [number, number][], width: number, color: number, t: number) {
@@ -151,8 +136,7 @@ export function gridWarn(sc: Phaser.Scene, b: Bounds, beams: GridBeam[], width: 
       dashLine(g, x1, y1, x2, y2, k > 0.7 && Math.floor(t / 70) % 2 === 0 ? 0xffffff : color, 0.9, t * 0.1);
       // Emisores en las dos paredes
       for (const [ex, ey] of [[x1, y1], [x2, y2]]) {
-        disc(g, ex, ey, 12, OUT);
-        disc(g, ex, ey, 8, k > 0.5 ? lightOf(color) : color);
+        drawPixOrb(g, ex, ey, 8 + 5 * k, color, t, 0.95);
       }
     }
   }, 50);
@@ -198,7 +182,7 @@ export function drawMiasma(g: G, x: number, y: number, R: number, color: number,
     const ang = s * 0.7 + t * 0.0006 * (s % 2 ? 1 : -1);
     const d = (s % 3) * R * 0.3;
     const r = R * (0.35 + 0.1 * Math.sin(t * 0.003 + s));
-    disc(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.8, r, s % 3 === 0 ? darkOf(color) : color, 0.28 * a);
+    glowDisc(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.8, r * 1.35, s % 3 === 0 ? darkOf(color) : s % 3 === 1 ? color : lightOf(color), 0.55 * a);
   }
   for (let s = 0; s < 6; s++) dot(g, x + Math.cos(s + t * 0.002) * R * 0.7, y + Math.sin(s * 1.7 + t * 0.002) * R * 0.5, lightOf(color), 0.7 * a);
 }

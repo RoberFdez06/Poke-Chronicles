@@ -10,11 +10,11 @@ export const FORM_LABEL: Readonly<Record<PatternKind, string>> = {
   lob: 'Bomba', orbit: 'Órbita', vortex: 'Tornado', wall: 'Ola', chain: 'Cadena', eruption: 'Erupción', mine: 'Minas', dash: 'Embestida',
 };
 
-export interface SkillLook { motif: Motif; kind: PatternKind; form: string; secs: number }
+export interface SkillLook { motif: Motif; kind: PatternKind; form: string; secs: number; /** Cuántos proyectiles salen (1 si no es un disparo). */ n: number }
 
 /** Símbolo, forma y segundos de recarga de un poder (la recarga final: la del ataque por la de su estilo). */
 export function skillLook(m: Pick<MovePower, 'id' | 'name' | 'type' | 'power' | 'cooldown' | 'fusion'>): SkillLook {
-  if (m.fusion) return { motif: TYPE_MOTIF[m.fusion.types[0]] ?? 'estrellas', kind: 'orbit', form: 'Fusión', secs: m.cooldown / 1000 };
+  if (m.fusion) return { motif: TYPE_MOTIF[m.fusion.types[0]] ?? 'estrellas', kind: 'orbit', form: 'Fusión', secs: m.cooldown / 1000, n: 2 };
   const st = styleForMove(m);
-  return { motif: motifFor(st.id, m.type), kind: st.pattern.k, form: FORM_LABEL[st.pattern.k], secs: (m.cooldown * st.cd) / 1000 };
+  return { motif: motifFor(st.id, m.type), kind: st.pattern.k, form: FORM_LABEL[st.pattern.k], secs: (m.cooldown * st.cd) / 1000, n: st.pattern.k === 'shot' ? Math.min(3, Math.max(st.pattern.n, st.pattern.burst ?? 1)) : 1 };
 }

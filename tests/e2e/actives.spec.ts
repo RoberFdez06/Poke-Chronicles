@@ -40,7 +40,8 @@ test('activos nuevos y pociones', async ({ page }) => {
   await use('teletransporte');
   expect(await game(page, 'return g.active.charge')).toBe(9);
   // Desde otra sala, vuelve a la de inicio
-  await game(page, 'const d = Object.values(g.current.doors)[0]; g.enemies.clear(true, true); g.cleared.add(g.current.id); g.transition(Object.keys(g.current.doors)[0]);');
+  // Sin minijefe ni guardián de la Mega Piedra: si les tocaba la sala de al lado, su presentación paraba el juego
+  await game(page, 'g.minibossRoom = g.megaRoomId = undefined; const d = Object.values(g.current.doors)[0]; g.enemies.clear(true, true); g.cleared.add(g.current.id); g.transition(Object.keys(g.current.doors)[0]);');
   await advance(page, 1.5);
   await until(page, 'g.current.id !== g.floor.startId && !g.transitioning', 5);
   await advance(page, 0.5);

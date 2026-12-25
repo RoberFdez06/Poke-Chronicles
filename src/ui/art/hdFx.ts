@@ -50,7 +50,7 @@ export function disc(g: G, x: number, y: number, r: number, c: number, a = 1, ry
 }
 
 /** Cinta suave que pasa por los puntos: `c`/`a` en el eje y `edge`/`edgeA` en los bordes. `tail`: alfa del final respecto al principio. */
-export function ribbon(g: G, pts: readonly RibbonPoint[], c: number, a = 1, edge = c, edgeA = 0, tail = 1) {
+export function ribbon(g: G, pts: readonly RibbonPoint[], c: number, a = 1, edge = c, edgeA = 0, tail = 1, flat = false) {
   const n = pts.length;
   if (n < 2 || a <= 0) return;
   let prev: [number, number, number, number, number] | undefined;
@@ -59,8 +59,9 @@ export function ribbon(g: G, pts: readonly RibbonPoint[], c: number, a = 1, edge
     const p = pts[Math.max(0, i - 1)];
     const q = pts[Math.min(n - 1, i + 1)];
     const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
-    const nx = (-(q[1] - p[1]) / l) * h;
-    const ny = ((q[0] - p[0]) / l) * h;
+    // `flat`: el ancho siempre en horizontal (embudos), aunque la cinta se tuerza
+    const nx = flat ? h : (-(q[1] - p[1]) / l) * h;
+    const ny = flat ? 0 : ((q[0] - p[0]) / l) * h;
     const f = 1 + (tail - 1) * (i / (n - 1));
     if (prev) {
       const [ox, oy, onx, ony, of] = prev;
@@ -105,17 +106,38 @@ export function energy(g: G, pts: readonly RibbonPoint[], color: number, a = 1, 
   ribbon(g, k(0.45), 0xffffff, a, lightOf(color), a * 0.3, tail);
 }
 
-/** Línea quebrada de rayo entre dos puntos (cambia con `seed`). */
+/**
+ * Línea quebrada de rayo entre dos puntos (cambia con `seed`): se parte por la mitad varias veces, cada vez con un quiebro
+ * más corto, como un relámpago de verdad. `sway`: lo que se aparta como mucho.
+ */
 export function jagged(x1: number, y1: number, x2: number, y2: number, sway: number, seed: number, half = 3): RibbonPoint[] {
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-  const n = Math.max(4, Math.min(26, Math.round(len / 16)));
-  const nx = -(y2 - y1) / len;
-  const ny = (x2 - x1) / len;
-  return Array.from({ length: n + 1 }, (_, i) => {
-    const f = i / n;
-    const o = (hash(seed * 7.3 + i * 1.9) - 0.5) * 2 * sway * Math.sin(f * Math.PI) + (hash(seed * 3.1 + Math.floor(i / 3)) - 0.5) * sway * 1.4 * Math.sin(f * Math.PI);
-    return [x1 + (x2 - x1) * f + nx * o, y1 + (y2 - y1) * f + ny * o, half * (0.7 + hash(seed + i) * 0.6)] as RibbonPoint;
-  });
+  let pts: [number, number][] = [[x1, y1], [x2, y2]];
+  let s = sway * 0.8;
+  const levels = len > 260 ? 5 : len > 90 ? 4 : 3;
+  for (let d = 0; d < levels; d++) {
+    const out: [number, number][] = [pts[0]];
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1];
+      const [bx, by] = pts[i];
+      const l = Math.hypot(bx - ax, by - ay) || 1;
+      const o = (hash(seed * 3.7 + d * 31 + i * 7.1) - 0.5) * 2 * s;
+      out.push([(ax + bx) / 2 - ((by - ay) / l) * o, (ay + by) / 2 + ((bx - ax) / l) * o], pts[i]);
+    }
+    pts = out;
+    s *= 0.55;
+  }
+  return pts.map(([x, y], i) => [x, y, half * (0.75 + hash(seed + i) * 0.5)] as RibbonPoint);
+}
+
+/**
+ * Mota de luz de un efecto que se dibuja punto a punto (patrones de jefe, reacciones, sinergias…): resplandor de su color
+ * y centro claro, en vez de un cuadro. Los contornos casi negros se quedan en una sombra tenue.
+ */
+export function mote(g: G, x: number, y: number, c: number, a = 1, size = 6) {
+  if (a <= 0.02) return;
+  if (Math.max((c >> 16) & 255, (c >> 8) & 255, c & 255) < 56) return disc(g, x, y, size * 1.15, c, a * 0.45, size * 1.15, c, 0, 7);
+  disc(g, x, y, size * 1.45, lightOf(c), a, size * 1.45, c, 0, 7);
 }
 
 /* ───────────── Texturas ───────────── */

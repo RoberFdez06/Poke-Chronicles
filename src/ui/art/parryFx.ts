@@ -4,16 +4,14 @@
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
 import { darkOf, lightOf, PX } from './pixelFx';
+import { mote } from './hdFx';
 
 const INK = 0x18202c;
 const snap = (v: number) => Math.round(v / 3) * 3;
 
 /** Cuadrado pixel con contorno. */
 function px(g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, size = PX) {
-  const sx = snap(x);
-  const sy = snap(y);
-  g.fillStyle(INK, a).fillRect(sx - size / 2 - 2, sy - size / 2 - 2, size + 4, size + 4);
-  g.fillStyle(c, a).fillRect(sx - size / 2, sy - size / 2, size, size);
+  mote(g, x, y, c, a, size + 2);
 }
 
 /**

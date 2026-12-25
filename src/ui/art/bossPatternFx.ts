@@ -3,17 +3,15 @@
 // Mismo lenguaje que el Torbellino y el Rayo: píxel gordo en rejilla, color del tipo con su claro/oscuro, núcleo
 // blanco, contorno oscuro y redibujo a saltos.
 import Phaser from 'phaser';
-import { animate, darkOf, drawPixBeam, drawPixOrb, lightOf, mixColor, PX, pixDebris, pixRing, pixSpokes } from './pixelFx';
+import { animate, darkOf, drawPixBeam, drawPixOrb, lightOf, mixColor, PX, pixDebris, pixRing, pixSpokes, pixBlast } from './pixelFx';
+import { mote, loop, ribbon } from './hdFx';
 
 const OUT = 0x18202c;
-const snap = (v: number) => Math.round(v / PX) * PX;
 const TAU = Math.PI * 2;
 
 function dot(g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, size = PX, outline = false) {
-  const sx = snap(x);
-  const sy = snap(y);
-  if (outline) g.fillStyle(OUT, a * 0.8).fillRect(sx - size / 2 - 2, sy - size / 2 - 2, size + 4, size + 4);
-  g.fillStyle(c, a).fillRect(sx - size / 2, sy - size / 2, size, size);
+  if (outline) mote(g, x, y, OUT, a * 0.8, size + 4);
+  mote(g, x, y, c, a, size);
 }
 
 export type FlavorKind = 'foam' | 'flame' | 'spark' | 'leaf' | 'shard' | 'mote';
@@ -263,7 +261,9 @@ export function drawShockRing(g: Phaser.GameObjects.Graphics, cx: number, cy: nu
   const from = gapAt + gap / 2;
   const span = TAU - gap;
   // Banda tenue del suelo
-  g.lineStyle(14, fl.main, 0.18).beginPath().arc(cx, cy, r - 10, from, from + span).strokePath();
+  loop(g, cx, cy, r - 12, r - 12, 26, fl.main, 0.6, from, from + span);
+  loop(g, cx, cy, r, r, 9, light, 0.95, from, from + span);
+  loop(g, cx, cy, r + 2, r + 2, 3, 0xffffff, 0.95, from, from + span);
   const n = Math.max(6, Math.floor((span * r) / 30));
   for (let i = 0; i <= n; i++) {
     const a = from + (i / n) * span;
@@ -345,27 +345,16 @@ export function hazardWarn(sc: Phaser.Scene, x: number, y: number, R: number, co
       if (Math.floor((a + t * 0.003) / 0.28) % 2) continue;
       dot(g, x + Math.cos(a) * R, y + Math.sin(a) * R, blink ? 0xffffff : 0xff3d00, 0.95, PX, true);
     }
-    // Signo de peligro en el centro (triángulo con «!»)
-    for (let row = 0; row < 4; row++) for (let c = -row; c <= row; c++) dot(g, x + c * PX, y - PX * 2 + row * PX, row === 3 || Math.abs(c) === row ? 0xffe066 : OUT, 0.9);
-    dot(g, x, y - PX, 0xffe066, 0.9);
+    // «!» de luz en el centro
+    ribbon(g, [[x, y - 20, 6], [x, y + 2, 2.5]], 0xffffff, 0.95, 0xffc21e, 0.4);
+    mote(g, x, y + 13, 0xffe066, 1, 6);
   }, 50);
 }
 
 /** Estallido de la zona: bola pixel redonda del tipo con anillo y trozos. */
 export function hazardBlast(sc: Phaser.Scene, x: number, y: number, R: number, color: number, depth = 12) {
-  const light = lightOf(color);
-  animate(sc, depth, 300, (g, k) => {
-    const r = R * (0.5 + 0.6 * Phaser.Math.Easing.Cubic.Out(k));
-    for (const [f, c] of [[1, 0xff7043], [0.75, color], [0.5, light], [0.25, 0xffffff]] as [number, number][]) {
-      const rr = r * f;
-      for (let yy = -rr; yy <= rr; yy += PX) {
-        const half = Math.sqrt(Math.max(0, rr * rr - yy * yy));
-        g.fillStyle(c, 0.85 * (1 - k)).fillRect(snap(x - half), snap(y + yy), snap(half * 2) || PX, PX);
-      }
-    }
-  }, 40);
+  pixBlast(sc, x, y, R * 0.95, color, depth);
   pixRing(sc, x, y, R * 1.1, color, 360, depth - 0.5, 1);
-  pixDebris(sc, x, y, color, 6, 0.6, depth + 1);
 }
 
 // ---------------- Patrones de balas (estrella de 8, cruz, abanico, barrido) ----------------

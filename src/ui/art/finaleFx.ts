@@ -7,12 +7,13 @@ import { FONT, lowFx } from '../theme';
 import { evolveBurst, phaseShock, starBurst } from './combatFx';
 import { PX, animate, darkOf, lightOf, mixColor, pixDebris, pixRing, pixSpokes } from './pixelFx';
 import { JUDGMENT_BAND, type JudgmentPlan } from '../../data/finalePhases';
+import { mote, loop, ribbon, type RibbonPoint, streak } from './hdFx';
 
 const OUT = 0x18202c;
 const SAFE = 0x7dffb0;
 const snap = (v: number) => Math.round(v / PX) * PX;
 function dot(g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, size = PX) {
-  g.fillStyle(c, a).fillRect(snap(x) - size / 2, snap(y) - size / 2, size, size);
+  mote(g, x, y, c, a, size);
 }
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -99,16 +100,17 @@ export function judgmentStrike(sc: Phaser.Scene, rects: Rect[], color: number, d
       const vertical = r.h > r.w;
       const w = (vertical ? r.w : r.h) * (1 - k * 0.5);
       const len = vertical ? r.h : r.w;
-      for (let d = 0; d < len; d += PX) {
-        const wob = Math.sin(d * 0.08 + t * 0.05) * PX;
-        for (let o = -w / 2; o <= w / 2; o += PX) {
-          const f = Math.abs(o) / (w / 2);
-          const c = f > 0.85 ? darkOf(color) : f > 0.55 ? color : f > 0.25 ? light : 0xffffff;
-          const x = vertical ? r.x + r.w / 2 + o + wob * 0.5 : r.x + d;
-          const y = vertical ? r.y + d : r.y + r.h / 2 + o + wob * 0.5;
-          dot(g, x, y, c, a);
-        }
-      }
+      // Columna de luz del ancho exacto de la franja, con hebras blancas que suben por ella
+      const n = Math.max(6, Math.round(len / 40));
+      const line = (half: number, wob: number, ph: number, m = n): RibbonPoint[] => Array.from({ length: m + 1 }, (_, q) => {
+        const d = (len * q) / m;
+        const o = Math.sin(d * 0.03 + t * 0.03 + ph) * wob;
+        return vertical ? [r.x + r.w / 2 + o, r.y + d, half] : [r.x + d, r.y + r.h / 2 + o, half];
+      });
+      ribbon(g, line(w * 0.85, 0, 0), color, a * 0.6);
+      ribbon(g, line(w * 0.5, 0, 0), light, a, color, a * 0.85);
+      ribbon(g, line(w * 0.26, 0, 0), 0xffffff, a, light, 0);
+      for (const ph of [0, 2.1, 4.2]) ribbon(g, line(3, w * 0.36, ph, n * 4), 0xffffff, a);
     }
   }, 40);
   for (const r of rects) {
@@ -133,19 +135,15 @@ export function drawNovaWave(g: Phaser.GameObjects.Graphics, cx: number, cy: num
     return;
   }
   const light = lightOf(color);
-  const dark = darkOf(color);
-  const step = (PX * 0.9) / Math.max(r, 20);
   const from = gapAt + gap / 2;
-  const span = Math.PI * 2 - gap;
-  for (let s = 0; s <= span; s += step) {
-    const a = from + s;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const flick = Math.sin(a * 9 + t * 0.02) > 0.6;
-    dot(g, cx + ca * (r + PX), cy + sa * (r + PX), dark, 0.9, PX + 4);
-    dot(g, cx + ca * r, cy + sa * r, flick ? 0xffffff : light, 1);
-    dot(g, cx + ca * (r - PX), cy + sa * (r - PX), color, 0.95);
-    dot(g, cx + ca * (r - PX * 2), cy + sa * (r - PX * 2), color, 0.45);
+  const to = from + Math.PI * 2 - gap;
+  loop(g, cx, cy, r - PX * 2.5, r - PX * 2.5, PX * 6, color, 0.7, from, to);
+  loop(g, cx, cy, r, r, PX * 2.6, light, 1, from, to);
+  loop(g, cx, cy, r + 2, r + 2, PX * 0.7, 0xffffff, 1, from, to);
+  for (let i = 0; i < 26; i++) {
+    const a = from + ((i + (t * 0.002) % 1) / 26) * (to - from);
+    const l = 16 + 12 * Math.sin(i * 2.7 + t * 0.012);
+    streak(g, cx + Math.cos(a) * (r + l), cy + Math.sin(a) * (r + l), cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14), 6, i % 3 ? light : 0xffffff, 0.95);
   }
   // Extremos del hueco: tres píxeles verdes que parpadean
   for (const a of [gapAt - gap / 2, gapAt + gap / 2]) {
@@ -175,10 +173,7 @@ export function novaWarn(sc: Phaser.Scene, x: number, y: number, gapAt: number, 
       dot(g, x + Math.cos(a) * r, y + Math.sin(a) * r, k > 0.7 && Math.floor(t / 80) % 2 ? 0xffffff : light, 0.9);
     }
     // Cuña verde en el suelo por donde pasará el hueco (y una flecha curva hacia donde girará)
-    for (let rr = 60; rr < 200; rr += PX) {
-      const half = 0.6 * (1 - (rr - 60) / 400);
-      for (let a = -half; a <= half; a += PX / rr) dot(g, x + Math.cos(gapAt + a) * rr, y + Math.sin(gapAt + a) * rr, SAFE, 0.12 + 0.1 * k);
-    }
+    ribbon(g, [[x + Math.cos(gapAt) * 60, y + Math.sin(gapAt) * 60, 36], [x + Math.cos(gapAt) * 200, y + Math.sin(gapAt) * 200, 86]], SAFE, 0.35 + 0.25 * k, SAFE, 0.05);
     for (let s = 0; s < 0.8; s += PX / 190) {
       const a = gapAt + dir * s;
       dot(g, x + Math.cos(a) * 190, y + Math.sin(a) * 190, OUT, 0.7, PX + 4);

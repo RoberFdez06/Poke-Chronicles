@@ -310,9 +310,12 @@ export function drawTornado(g: G, R: number, color: number, t: number) {
   for (const r of rings) loop(g, r.cx, r.cy, r.rx, r.ry, R * 0.09, dark, 0.75, Math.PI, TAU);
   // Cuerpo
   const body = (s: number): RibbonPoint[] => rings.map((r) => [r.cx, r.cy, r.rx * s]);
-  ribbon(g, body(1.25), color, 0.5);
-  ribbon(g, body(0.98), light, 0.55, dark, 0.8);
-  ribbon(g, body(0.4), 0xffffff, 0.5, light, 0);
+  const top = rings[N - 1];
+  ribbon(g, body(1.25), color, 0.5, color, 0, 0, true);
+  // La boca, por dentro: oscura y ovalada, para que el embudo no acabe en un corte recto
+  disc(g, top.cx, top.cy, top.rx, dark, 0.85, top.ry, light, 0.6);
+  ribbon(g, body(0.98), light, 0.55, dark, 0.8, 0.75, true);
+  ribbon(g, body(0.4), 0xffffff, 0.5, light, 0, 0, true);
   // Bandas de delante: tres hélices de viento
   rings.forEach((r, k) => {
     for (let i = 0; i < 2; i++) {
@@ -325,7 +328,6 @@ export function drawTornado(g: G, R: number, color: number, t: number) {
       }
     }
   });
-  const top = rings[N - 1];
   loop(g, top.cx, top.cy, top.rx, top.ry, R * 0.06, light, 0.9);
   for (let i = 0; i < 9; i++) {
     const a = t * 0.0085 + i * 0.9;

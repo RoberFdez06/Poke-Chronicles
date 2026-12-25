@@ -1,5 +1,5 @@
 // Efectos por tipo: partículas para el rastro de los disparos, el impacto y los estados, y los proyectiles.
-// Cada forma es un símbolo suave (glyphs.ts) en blanco que se tiñe con los colores del tipo.
+// Todo sale de la materia de cada tipo (elementArt.ts).
 //
 // Uso (en GameScene):
 //   bakeTypeFx(this);                                  // una vez en create()
@@ -8,17 +8,11 @@
 //   statusPuff(this, enemy.x, enemy.y, 'burn');        // cada ~300 ms mientras dura un estado
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { type GlyphId, paintGlyph } from './glyphs';
+import { boltPath, element, elementTexture, neon } from './elementArt';
+import { zapBurst } from './zapFx';
 import { bakeHdFx, HD, hdTexture, lightOf, mixColor, puff, rgba, sparks } from './hdFx';
 
 export type FxShape = 'flame' | 'drop' | 'bolt' | 'leaf' | 'flake' | 'bubble' | 'rock' | 'star' | 'wisp' | 'ring' | 'shard' | 'gust' | 'dot';
-
-/** Símbolo de cada forma (glyphs.ts), con el giro que la deja como la espera PROJ_OFFSET, y su tamaño. */
-const SHAPES: Record<FxShape, { id: GlyphId; rot?: number; k?: number }> = {
-  flame: { id: 'llamas' }, drop: { id: 'gotas' }, bolt: { id: 'chispas', rot: 0.55, k: 1.1 }, leaf: { id: 'hojas' },
-  flake: { id: 'copos' }, bubble: { id: 'anillo' }, rock: { id: 'terrones' }, star: { id: 'estrellas' }, wisp: { id: 'espectros' },
-  ring: { id: 'anillo' }, shard: { id: 'esquirla' }, gust: { id: 'rafaga' }, dot: { id: 'bola', k: 0.8 },
-};
 
 /** Forma y colores de cada tipo (por nombre en inglés de PokeAPI). */
 export const TYPE_FX: Record<string, { shape: FxShape; colors: number[]; rise?: boolean }> = {
@@ -48,33 +42,21 @@ const STATUS_TYPE: Record<string, string> = {
   confuse: 'psychic', knockback: 'fighting', fear: 'dark', weaken: 'fairy',
 };
 
-const fxKey = (s: FxShape) => `fx-${s}`;
 const fxFor = (type: string) => TYPE_FX[type] ?? TYPE_FX.normal;
-/** Las partículas miden 8 × 8 para el juego (la textura, 64 × 64). */
-const PX = 3;
 
-/** Crea (una vez) las texturas de todas las formas: blancas, con luz alrededor, para teñir. */
+/** Crea (una vez) lo que comparten todos los efectos. La materia de cada tipo se pinta la primera vez que sale. */
 export function bakeTypeFx(scene: Phaser.Scene) {
   bakeHdFx(scene);
-  for (const shape of Object.keys(SHAPES) as FxShape[]) {
-    const { id, rot, k = 1 } = SHAPES[shape];
-    hdTexture(scene, fxKey(shape), 8, 8, 8, (c) => {
-      c.shadowColor = '#fff';
-      c.shadowBlur = 8;
-      c.fillStyle = '#fff';
-      paintGlyph(c, id, 4, 4, 5.8 * k, rot);
-    });
-  }
 }
 
+/** Un trozo de la materia del tipo (llama, gota, cristal…); `scale` 1 ≈ 24 px. */
 function particle(scene: Phaser.Scene, x: number, y: number, type: string, scale: number, depth: number) {
   const fx = fxFor(type);
   const img = scene.add
-    .image(x, y, fxKey(fx.shape))
-    .setTint(Phaser.Utils.Array.GetRandom(fx.colors))
-    .setScale(PX * scale)
+    .image(x, y, elementTexture(scene, TYPE_FX[type] ? type : 'normal', Phaser.Math.Between(0, 2)))
+    .setScale(0.6 * scale)
     .setDepth(depth)
-    .setAngle(fx.shape === 'flame' || fx.shape === 'wisp' || fx.shape === 'drop' ? 0 : Phaser.Math.Between(0, 3) * 90);
+    .setAngle(fx.rise || type === 'water' ? Phaser.Math.Between(-14, 14) : Phaser.Math.Between(0, 359));
   return { img, fx };
 }
 
@@ -96,7 +78,8 @@ export function typeImpact(scene: Phaser.Scene, x: number, y: number, type: stri
     puff(scene, HD.glow, x, y, { color: c, size: 70 * scale, to: 150 * scale, ms: 260, depth: depth - 0.1, alpha: 0.9 });
     puff(scene, HD.flare, x, y, { color: fxFor(type).colors[1], size: 60 * scale, to: 120 * scale, ms: 200, depth: depth + 0.1, angle: Math.random() });
     puff(scene, HD.ring, x, y, { color: c, size: 24 * scale, to: 110 * scale, ms: 280, depth: depth - 0.1, flat: 0.75 });
-    sparks(scene, x, y, c, Math.min(8, count), 62 * scale, depth + 0.2);
+    if (type === 'electric') zapBurst(scene, x, y, 60 * scale, 6, depth + 0.2);
+    else sparks(scene, x, y, c, Math.min(8, count), 62 * scale, depth + 0.2);
   }
   for (let i = 0; i < count; i++) {
     const { img, fx } = particle(scene, x, y, type, scale, depth);
@@ -123,17 +106,22 @@ export function statusPuff(scene: Phaser.Scene, x: number, y: number, status: st
 // --- Proyectiles con la forma de su tipo (supervisor, 19/10) ---
 // Cada disparo es la forma del tipo (llama, gota, rayo, hoja, copo…) en 24x24 con borde oscuro, luz y núcleo blanco,
 // en los colores del tipo (sin teñir). Cómo se orienta al volar:
-//   'tail'  la punta del dibujo queda detrás (llama, gota): bola de fuego, gota que cae hacia delante
-//   'head'  la parte redonda va delante (fantasma)
-//   'aim'   apunta hacia donde va (rayo, hoja, esquirla, ráfaga)
-//   'spin'  gira sobre sí mismo (estrella, roca, copo, burbuja, anillo, punto)
+//   'tail'  la punta del dibujo queda detrás (llama, gota, fuego fatuo): bola de fuego, gota que cae hacia delante
+//   'head'  la parte redonda va delante
+//   'aim'   apunta hacia donde va (hoja, esquirla, ráfaga, aguijón)
+//   'spin'  gira sobre sí mismo (estrella, roca, copo, burbuja, anillo, plasma)
 export type ProjMode = 'tail' | 'head' | 'aim' | 'spin';
 const PROJ_MODE: Record<FxShape, ProjMode> = {
-  flame: 'tail', drop: 'tail', wisp: 'head', bolt: 'aim', leaf: 'aim', shard: 'aim', gust: 'aim',
-  star: 'spin', rock: 'spin', flake: 'spin', bubble: 'spin', ring: 'spin', dot: 'spin',
+  flame: 'tail', drop: 'tail', wisp: 'tail', bolt: 'spin', leaf: 'aim', shard: 'aim', gust: 'aim',
+  star: 'spin', rock: 'spin', flake: 'spin', bubble: 'spin', ring: 'spin', dot: 'aim',
 };
+/**
+ * La materia de elementArt.ts apunta hacia arriba (la llama y la gota, con la cola arriba): giro para dejarla como la
+ * espera projRotation en cada forma.
+ */
+const FRONT: Partial<Record<FxShape, number>> = { leaf: -Math.PI * 0.75, shard: -Math.PI / 4 };
 /** Giro extra para que las formas en diagonal (rayo, hoja, esquirla) apunten bien. */
-const PROJ_OFFSET: Partial<Record<FxShape, number>> = { bolt: Math.PI * 0.75, leaf: Math.PI * 0.75, shard: Math.PI * 0.25, gust: Math.PI / 2 };
+const PROJ_OFFSET: Partial<Record<FxShape, number>> = { dot: Math.PI, leaf: Math.PI * 0.75, shard: Math.PI * 0.25, gust: Math.PI / 2 };
 
 export const projKey = (type: string) => `proj-${TYPE_FX[type] ? type : 'normal'}`;
 export const projMode = (type: string): ProjMode => PROJ_MODE[fxFor(type).shape];
@@ -176,37 +164,25 @@ export const projTailKey = (type: string) => `projtail-${TYPE_FX[type] ? type : 
 export function bakeProjectiles(scene: Phaser.Scene) {
   for (const type of Object.keys(TYPE_FX)) {
     const { shape, colors } = TYPE_FX[type];
-    const { id, rot, k = 1 } = SHAPES[shape];
-    const base = colors[0];
+    const base = type === 'electric' ? 0xffc81e : colors[0];
     const light = lightOf(base);
-    hdTexture(scene, projKey(type), PT, PT, 5, (c) => {
+    hdTexture(scene, projKey(type), PT, PT, 6, (c) => {
       const M = PT / 2;
-      const halo = c.createRadialGradient(M, M, 1, M, M, M);
-      halo.addColorStop(0, rgba(light, 0.95));
-      halo.addColorStop(0.5, rgba(base, 0.55));
-      halo.addColorStop(1, rgba(base, 0));
-      c.fillStyle = halo;
-      c.fillRect(0, 0, PT, PT);
       // Borde oscuro suave: se ve igual sobre hierba clara que sobre roca
-      c.shadowColor = rgba(mixColor(base, 0x05030f, 0.75));
-      c.shadowBlur = 7;
-      c.fillStyle = rgba(mixColor(base, 0x05030f, 0.45));
-      paintGlyph(c, id, M, M, 17.5 * k, rot);
-      c.shadowBlur = 0;
-      const g = c.createRadialGradient(M, M + 1, 0.5, M, M, 9);
-      g.addColorStop(0, '#fff');
-      g.addColorStop(0.35, rgba(light));
-      g.addColorStop(1, rgba(base));
-      c.fillStyle = g;
-      paintGlyph(c, id, M, M, 16 * k, rot);
-      const core = c.createRadialGradient(M, M, 0, M, M, 5);
-      core.addColorStop(0, 'rgba(255,255,255,.95)');
-      core.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = core;
+      const rim = c.createRadialGradient(M, M, 5, M, M, 10.5);
+      rim.addColorStop(0, rgba(mixColor(base, 0x05030f, 0.6), 0.5));
+      rim.addColorStop(1, rgba(mixColor(base, 0x05030f, 0.7), 0));
+      c.fillStyle = rim;
       c.fillRect(0, 0, PT, PT);
+      element(c, type, M, M, type === 'electric' ? 6 : 7, FRONT[shape] ?? 0, 7);
     });
     // Estela de cometa: resplandor del color, cuerpo claro y núcleo blanco junto a la cabeza
     hdTexture(scene, projTailKey(type), 36, 12, 5, (c) => {
+      if (type === 'electric') {
+        // Descarga quebrada en vez de cometa
+        for (const [k, w] of [[3, 0.55], [9, 0.3], [14, 0.3]]) neon(c, boltPath(k === 3 ? 1 : 10, 6, 36, 6, k === 3 ? 4.5 : 6, k), w, base);
+        return;
+      }
       for (const [half, col, a] of [[6, base, 0.6], [3.4, light, 0.9], [1.5, 0xffffff, 1]] as const) {
         const g = c.createLinearGradient(0, 0, 36, 0);
         g.addColorStop(0, rgba(col, 0));

@@ -3,7 +3,8 @@
 // descubrir una. Todo con cuadrados de píxel gordo; con lowFx() se dibuja la versión simple (sin animación).
 import Phaser from 'phaser';
 import { drawPixelGrid, type PixelIcon } from './icons';
-import { animate, darkOf, lightOf, PX, pixRing } from './pixelFx';
+import { darkOf, lightOf, pixRing, pixSpokes, pixFlash } from './pixelFx';
+import { energy, jagged, loop, mote, streak } from './hdFx';
 
 const K = 0x18202c;
 
@@ -85,7 +86,6 @@ export function drawSynergyBadge(g: Phaser.GameObjects.Graphics, x: number, y: n
   drawPixelGrid(g, SYNERGY_BADGE, x, y, u);
 }
 
-const snap = (v: number) => Math.round(v / PX) * PX;
 
 /** Aura de lucha alrededor del jugador: anillo de píxeles que gira. Redibujar cada pocos frames. */
 export function drawAura(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, t: number, low: boolean) {
@@ -94,15 +94,12 @@ export function drawAura(g: Phaser.GameObjects.Graphics, x: number, y: number, r
     g.lineStyle(3, color, 0.45).strokeEllipse(x, y, r * 2, r * 1.3);
     return;
   }
-  const n = Math.max(12, Math.round(r / 7));
   const rot = t / 900;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rot;
-    const pulse = 0.55 + 0.45 * Math.sin(t / 160 + i);
-    const px = snap(x + Math.cos(a) * r);
-    const py = snap(y + Math.sin(a) * r * 0.65);
-    g.fillStyle(darkOf(color), 0.35 * pulse).fillRect(px - 5, py - 5, 10, 10);
-    g.fillStyle(i % 3 === 0 ? 0xffffff : lightOf(color), 0.75 * pulse).fillRect(px - 3, py - 3, 6, 6);
+  loop(g, x, y, r, r * 0.65, 12, color, 0.45);
+  for (let i = 0; i < 3; i++) loop(g, x, y, r, r * 0.65, 6, i ? lightOf(color) : 0xffffff, 0.9, rot + i * 2.1, rot + i * 2.1 + 1.4, true);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 - rot * 1.4;
+    mote(g, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.65 - (t / 20 + i * 7) % 22, lightOf(color), 0.5 + 0.4 * Math.sin(t / 160 + i), 5);
   }
 }
 
@@ -129,18 +126,16 @@ export function drawTransformLook(g: Phaser.GameObjects.Graphics, id: string, x:
     if (id === 'fuego-sagrado') {
       // Llamas que suben por el contorno
       const h = 6 + f * 14;
-      g.fillStyle(darkOf(color), 0.55).fillRect(snap(bx) - 4, snap(by - h), 8, h);
-      g.fillStyle(color, 0.8).fillRect(snap(bx) - 3, snap(by - h * 0.8), 6, h * 0.7);
-      g.fillStyle(glow, 0.9 * f).fillRect(snap(bx) - 2, snap(by - h), 4, 4);
+      streak(g, bx, by - h * 2.1, bx, by + 4, 8, color, 0.8);
+      streak(g, bx, by - h * 1.3, bx, by + 3, 4, glow, 0.9 * f);
     } else if (id === 'tormenta-eterna') {
       // Chispas que saltan del contorno
-      g.fillStyle(color, 0.75 * f).fillRect(snap(bx) - 3, snap(by) - 3, 6, 6);
-      if (f > 0.8) g.fillStyle(0xffffff, 1).fillRect(snap(bx + Math.cos(a) * 10) - 2, snap(by + Math.sin(a) * 10) - 2, 4, 4);
+      if (f > 0.55) energy(g, jagged(bx, by, x + Math.cos(a + 0.6) * rx * 1.15, y + 4 + Math.sin(a + 0.6) * ry * 1.15, 9, i + Math.floor(t / 60), 2), color, f);
     } else {
       // Niebla espectral: manchas que flotan hacia fuera
       const o = (t / 25 + i * 9) % 18;
-      g.fillStyle(color, 0.35 * (1 - o / 18)).fillRect(snap(bx + Math.cos(a) * o) - 5, snap(by + Math.sin(a) * o) - 5, 10, 10);
-      g.fillStyle(glow, 0.5 * f).fillRect(snap(bx) - 2, snap(by) - 2, 4, 4);
+      mote(g, bx + Math.cos(a) * o, by + Math.sin(a) * o, color, 0.7 * (1 - o / 18), 13);
+      mote(g, bx, by, glow, 0.5 * f, 4);
     }
   }
   // Corona encima de la cabeza (tres puntas)
@@ -163,15 +158,8 @@ export function discoveryBurst(scene: Phaser.Scene, x: number, y: number, color:
   }
   pixRing(scene, x, y, transform ? 160 : 110, color, 520, 11);
   if (transform) scene.time.delayedCall(160, () => pixRing(scene, x, y, 220, lightOf(color), 600, 11));
-  animate(scene, 11, 600, (g, k) => {
-    const a = 1 - k;
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2 + k * 0.6;
-      const r0 = 30 + k * 60;
-      const r1 = r0 + 22;
-      for (let s = r0; s < r1; s += PX) g.fillStyle(i % 2 ? 0xffffff : color, a).fillRect(snap(x + Math.cos(ang) * s) - 3, snap(y + Math.sin(ang) * s * 0.7) - 3, 6, 6);
-    }
-  });
+  pixSpokes(scene, x, y, 26, transform ? 190 : 130, 12, color, 520, 11);
+  pixFlash(scene, x, y, 70, color, 320, 11);
   scene.tweens.add({ targets: badge, scale: { from: 1, to: 3.4 }, y: y - 96, duration: 380, ease: 'Back.easeOut' });
   scene.tweens.add({ targets: badge, alpha: 0, delay: 900, duration: 300, onComplete: () => badge.destroy() });
 }

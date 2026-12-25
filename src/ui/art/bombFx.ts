@@ -3,7 +3,9 @@
 // capas, onda de choque, columnas de humo, escombros, brasas y una marca de quemado que se apaga despacio.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { PX, animate, darkOf, lightOf, mixColor, pixDebris, pixRing } from './pixelFx';
+import { PX, animate, darkOf, lightOf, mixColor, pixDebris, pixRing, pixBlast, pixFlash } from './pixelFx';
+import { HD, puff } from './hdFx';
+import { lightPillar, scorch } from './flowFx';
 
 const OUT = 0x18202c;
 const snap = (v: number) => Math.round(v / PX) * PX;
@@ -82,8 +84,6 @@ export function bombFuse(scene: Phaser.Scene, x: number, y: number, fuseMs: numb
  * `color` es el del fuego (naranja la bomba normal, otro para la bomba cebo). Con pocos efectos: bola + anillo.
  */
 export function bombExplosion(scene: Phaser.Scene, x: number, y: number, radius: number, color = 0xff8a30, depth = 12) {
-  const hot = lightOf(color);
-  const dark = darkOf(color);
   if (lowFx()) {
     animate(scene, depth, 260, (g, k) => {
       const r = radius * (0.5 + 0.5 * k);
@@ -95,59 +95,13 @@ export function bombExplosion(scene: Phaser.Scene, x: number, y: number, radius:
     pixRing(scene, x, y, radius * 1.1, color, 300, depth);
     return;
   }
-  // marca de quemado en el suelo, bajo todo, que se apaga despacio
-  animate(scene, 1.4, 3200, (g, k) => {
-    const a = (1 - k) * 0.55;
-    for (let i = 0; i < 40; i++) {
-      const ang = i * 2.399;
-      const rr = (radius * 0.75) * Math.sqrt((i + 1) / 40);
-      px(g, x + Math.cos(ang) * rr, y + 8 + Math.sin(ang) * rr * 0.55, 0x101418, a, PX * 2);
-    }
-    px(g, x, y + 8, 0x000000, a, PX * 4);
-  }, 160);
-  // 1) fogonazo blanco que cubre y se va
-  animate(scene, depth + 1, 140, (g, k) => {
-    const r = radius * (0.5 + k * 0.7);
-    for (let yy = -r; yy <= r; yy += PX) {
-      const half = Math.sqrt(Math.max(0, r * r - yy * yy));
-      g.fillStyle(0xffffff, 0.9 * (1 - k)).fillRect(snap(x - half), snap(y + yy * 0.8), snap(half * 2) || PX, PX);
-    }
-  }, 35);
-  // 2) bola de fuego en capas (oscuro, color, claro, blanco) con borde irregular
-  animate(scene, depth, 520, (g, k, t) => {
-    const grow = Phaser.Math.Easing.Cubic.Out(Math.min(1, k * 1.6));
-    const layers: [number, number][] = [[1, dark], [0.82, color], [0.58, hot], [0.32, 0xffffff]];
-    for (const [f, c] of layers) {
-      const r = radius * 0.95 * grow * f * (1 - k * 0.45 * (1 - f * 0.4));
-      for (let yy = -r; yy <= r; yy += PX) {
-        const half = Math.sqrt(Math.max(0, r * r - yy * yy));
-        const wob = Math.round(Math.sin(yy * 0.35 + t * 0.02 + f * 5) * 1) * PX;
-        g.fillStyle(c, Math.max(0, 1 - k * 0.9)).fillRect(snap(x - half + wob), snap(y - 6 + yy * 0.85), snap(half * 2) || PX, PX);
-      }
-    }
-  }, 40);
-  // 3) columnas de humo que suben y se ensanchan
-  animate(scene, depth - 1, 1100, (g, k) => {
-    for (let i = 0; i < 7; i++) {
-      const ox = (i - 3) * (radius * 0.22);
-      const ph = Math.min(1, Math.max(0, k * 1.3 - i * 0.04));
-      const sz = PX * (1.5 + ph * 3);
-      px(g, x + ox + Math.sin(i * 3 + k * 6) * PX, y - 10 - ph * radius * 0.9 - (i % 2) * 8, mixColor(0x37474f, 0x90a4ae, ph), (1 - ph) * 0.7, sz);
-    }
-  }, 60);
-  // 4) onda de choque doble y escombros
-  pixRing(scene, x, y, radius * 1.25, 0xffffff, 300, depth + 0.5);
-  pixRing(scene, x, y, radius * 1.05, color, 420, depth);
+  // Quemadura en el suelo, explosión con humo, segunda onda blanca, pilar de luz y brasas que saltan
+  scorch(scene, x, y + 8, radius * 0.95, color, 3200);
+  pixBlast(scene, x, y, radius, color, depth);
+  pixFlash(scene, x, y, radius * 1.1, color, 200, depth + 1);
+  pixRing(scene, x, y, radius * 1.35, 0xffffff, 320, depth + 0.5);
+  lightPillar(scene, x, y + 10, radius * 1.7, radius * 0.3, color, 380, depth + 0.4);
   pixDebris(scene, x, y, 0x8d6e63, 10, 1.3, depth + 1);
-  pixDebris(scene, x, y, color, 8, 1.1, depth + 1);
-  // 5) brasas que saltan y caen
-  animate(scene, depth + 1, 900, (g, k) => {
-    for (let i = 0; i < 14; i++) {
-      const ang = (i / 14) * Math.PI * 2 + i;
-      const sp = 0.6 + (i % 4) * 0.25;
-      const d = radius * 1.1 * sp * Phaser.Math.Easing.Cubic.Out(k);
-      const fall = k * k * 50;
-      px(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.55 - Math.sin(k * Math.PI) * 26 * sp + fall, k < 0.5 ? 0xffd54f : 0xff7043, 1 - k, PX / 2 + 1);
-    }
-  }, 45);
+  pixDebris(scene, x, y, color, 10, 1.15, depth + 1);
+  for (let i = 0; i < 6; i++) puff(scene, HD.smoke, x + (i - 2.5) * radius * 0.26, y - 6, { color: i % 2 ? 0x5a5468 : 0x37303f, size: radius * 0.7, to: radius * 1.7, ms: 1100, delay: 90, depth: depth - 1, alpha: 0.75, add: false, dy: -radius * (0.7 + (i % 3) * 0.25), spin: i % 2 ? 0.9 : -0.9 });
 }

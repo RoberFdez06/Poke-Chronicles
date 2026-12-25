@@ -5,11 +5,11 @@ import Phaser from 'phaser';
 import { lowFx } from '../theme';
 import { starBurst } from './combatFx';
 import { PX, animate, darkOf, drawPixBeam, lightOf, mixColor, pixBlast, pixBolt, pixCracks, pixDebris, pixFlash, pixRing, pixSpokes } from './pixelFx';
+import { mote } from './hdFx';
 
 const OUT = 0x18202c;
 const snap = (v: number) => Math.round(v / PX) * PX;
-const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) =>
-  g.fillStyle(c, a).fillRect(snap(x) - s / 2, snap(y) - s / 2, s, s);
+const px = mote;
 
 /** Esquirla de hielo (rombo alargado orientado). */
 function shard(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, c: number, a = 1) {

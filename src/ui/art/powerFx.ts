@@ -5,11 +5,11 @@ import Phaser from 'phaser';
 import { lowFx } from '../theme';
 import { starBurst } from './combatFx';
 import { PX, animate, darkOf, lightOf, pixRing } from './pixelFx';
+import { mote } from './hdFx';
 
 const OUT = 0x18202c;
 const snap = (v: number) => Math.round(v / PX) * PX;
-const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) =>
-  g.fillStyle(c, a).fillRect(snap(x) - s / 2, snap(y) - s / 2, s, s);
+const px = mote;
 
 /** Poké Ball de píxeles centrada en (x, y); `open` 0-1 separa las mitades (sale el destello). */
 function ballShape(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, open = 0) {

@@ -8,10 +8,11 @@ import { markerHit, patternBeamHit, trapHit, trapTrigger, vortexHit } from '../d
 import Phaser from 'phaser';
 import type { Anim, Motion, Pattern } from '../data/movePatterns';
 import { typeColor } from '../data/types';
-import { typeImpact, typeTrail, projKey, projTailKey, fitProjectile, PROJ_FIT } from '../ui/art/typeFx';
+import { typeImpact, typeTrail, projKey, projRotation, projTailKey, fitProjectile, PROJ_FIT } from '../ui/art/typeFx';
 import { dustBurst, hitSpark } from '../ui/art/combatFx';
 import { animate, drawPixBeam, drawPixOrb, pixBlast, pixBolt, pixCracks, pixDebris, pixGeyser, pixMarker, pixMuzzle, pixRing, pixSpeedLines, pixFlash, pixSpokes, pixSpikes, darkOf, PX } from '../ui/art/pixelFx';
 import { lowFx } from '../ui/theme';
+import { drawZapWrap, skyBolt, stormCloud, VOLT, zapDress } from '../ui/art/zapFx';
 import { clipBeamToBounds } from '../level/bounds';
 import { drawBow, drawFallTrail, drawFissure, drawJetFx, drawOrbit, drawQuakeWave, drawTornado, drawTrail, drawWaveFx, mineBlastFx, trapFx, waveBreakFx, waveLaunchFx } from '../ui/art/flowFx';
 
@@ -113,7 +114,8 @@ function dressProjectile(s: Sprite) {
   s.setData('dressed', true);
   const sc = s.scene;
   const type = projType(s);
-  if (!lowFx()) {
+  if (!lowFx() && type === 'electric') zapDress(sc, s);
+  else if (!lowFx()) {
     const tail = sc.add.image(s.x, s.y, projTailKey(type)).setOrigin(1, 0.5).setDepth(s.depth - 0.05).setVisible(false);
     s.setData('tail', tail).setData('x0', s.x).setData('y0', s.y);
     s.once(Phaser.GameObjects.Events.DESTROY, () => tail.destroy());
@@ -262,7 +264,8 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
           return { x2, y2, a, len, on: false };
         }
         // Rayo: resplandor, núcleo blanco y hélices de energía
-        drawPixBeam(g, src.x, src.y, x2, y2, Math.max(PX * 3, p.width), color, t);
+        drawPixBeam(g, src.x, src.y, x2, y2, Math.max(PX * 3, p.width), type === 'electric' ? VOLT : color, t, type !== 'electric');
+        if (type === 'electric') drawZapWrap(g, src.x, src.y, x2, y2, Math.max(PX * 3, p.width), t);
         return { x2, y2, a, len, on: true };
       };
       const ev = sc.time.addEvent({
@@ -383,8 +386,19 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
           const y = Phaser.Math.Clamp(base.y + (first ? 0 : Phaser.Math.Between(-p.area / 2, p.area / 2)), rm.y0 + 30, rm.y1 - 30);
           const mark = pixMarker(sc, x, y, p.radius, color);
           sc.tweens.add({ targets: mark, scale: { from: 1.3, to: 1 }, duration: p.delay });
+          // Eléctrico: se forma una nube y, al acabar el aviso, cae un rayo de verdad (no un objeto)
+          if (type === 'electric') {
+            stormCloud(sc, x, y - 190, p.delay);
+            later(h, p.delay, () => {
+              sc.tweens.killTweensOf(mark);
+              mark.destroy();
+              skyBolt(sc, x, y, p.radius);
+              h.hitShape(side, zoneOf(side, x, y, p.radius), dmg, type, src);
+            });
+            return;
+          }
           // Lo que cae: el dibujo del tipo, grande, desde arriba
-          const fall = sc.add.image(x, y - 420, projKey(type)).setScale(4.5 * PROJ_FIT * 1.15).setDepth(12).setRotation(Math.PI / 2);
+          const fall = sc.add.image(x, y - 420, projKey(type)).setScale(4.5 * PROJ_FIT * 1.15).setDepth(12).setRotation(projRotation(type, Math.PI / 2));
           // Arte: estela vertical de píxeles detrás de lo que cae (borde oscuro, color, claro y punta blanca)
           const streak = lowFx() ? undefined : sc.add.graphics().setDepth(11.9);
           sc.tweens.add({
