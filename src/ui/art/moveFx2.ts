@@ -1,21 +1,22 @@
-// Firmas de los ataques (auditoría 01/11): suelta la materia del tipo (elementArt.ts) de cada estilo (data/moveSignatures.ts) con la
+// Firmas de los ataques (auditoría 01/11): suelta el motivo (motifArt.ts) de cada estilo (data/moveSignatures.ts) con la
 // colocación de su forma: cono al disparar, línea en chorros y rayos, anillo en ondas, caída en lluvias y bombas,
 // remolino en órbitas, fila en olas, saltos en cadenas, brotes en erupciones y trampas, y estela en embestidas.
-// Solo dibujo (el daño lo pone attacks.ts). Rendimiento: imágenes de una textura compartida,
-// como mucho MAX_LIVE firmas a la vez y MAX_GLYPHS motivos por firma; con «reducir efectos» no se dibuja nada.
+// Lo que se lanza ya lleva su motivo dibujado (attacks.ts): solo lo sueltan rayos, temblores, cadenas y fusiones.
+// Solo dibujo (el daño lo pone attacks.ts). Rendimiento: un Graphics por firma, como mucho MAX_LIVE firmas a la vez y
+// MAX_GLYPHS motivos por firma; con «reducir efectos» no se dibuja nada.
 import Phaser from 'phaser';
 import { COMBO_MOTIF, LAYOUT_OF, motifFor, type Layout, type Motif } from '../../data/moveSignatures';
 import type { PatternKind } from '../../data/movePatterns';
 import { lowFx } from '../theme';
-import { elementTexture, inkOf } from './elementArt';
-import { bakeHdFx, HD } from './hdFx';
-import { zapSignature } from './zapFx';
+import { GPen } from './cel';
+import { drawMotif } from './motifArt';
+import { animate } from './pixelFx';
 
 /** Firmas vivas a la vez (las de más se saltan) y motivos por firma. */
 export const MAX_LIVE = 5;
 export const MAX_GLYPHS = 8;
-/** Lado de cada símbolo (px de juego). */
-const SIZE = 46;
+/** Radio de cada motivo (px de juego). */
+const SIZE = 12;
 let live = 0;
 
 /** Posición y escala de cada motivo en el avance `k` (0-1) según la colocación. */
@@ -82,43 +83,27 @@ const MS: Record<Layout, number> = { cono: 320, linea: 600, anillo: 520, caida: 
 export function signatureFx(sc: Phaser.Scene, motif: Motif, layout: Layout, x: number, y: number, ang: number, type: string, scale = 1): boolean {
   if (lowFx() || live >= MAX_LIVE || !sc.sys.isActive()) return false;
   live++;
-  if (type === 'electric') {
-    const ms = zapSignature(sc, layout, x, y, ang);
-    sc.time.delayedCall(ms, () => (live = Math.max(0, live - 1)));
-    return true;
-  }
-  bakeHdFx(sc);
-  const col = inkOf(type);
-  // Cada motivo elige variante y giro, para que dos ataques del mismo tipo no suelten lo mismo
-  const pick = motif.length + motif.charCodeAt(0);
-  const parts = Array.from({ length: Math.min(MAX_GLYPHS, COUNT[layout]) }, (_, i) => {
-    const glow = sc.add.image(x, y, HD.glow).setTint(col).setDepth(7.4).setAlpha(0);
-    const img = sc.add.image(x, y, elementTexture(sc, type, pick + i)).setDepth(7.5).setAlpha(0);
-    return { glow, img };
+  const n = Math.min(MAX_GLYPHS, COUNT[layout]);
+  const spin = layout === 'remolino' || layout === 'anillo';
+  const g = animate(sc, 7.5, MS[layout], (gr, k) => {
+    const p = new GPen(gr);
+    for (let i = 0; i < n; i++) {
+      const q = place(layout, i, n, k, ang);
+      // Se deshacen encogiendo, no apagándose
+      const r = SIZE * q.s * scale * Math.min(1, q.a * 2.2);
+      if (r > 2) drawMotif(p, motif, type, x + q.dx, y + q.dy, r, spin ? k * 1.4 + i : ang, Math.floor(k * 10) + i, i);
+    }
   });
-  const n = parts.length;
-  sc.tweens.addCounter({
-    from: 0, to: 1, duration: MS[layout],
-    onUpdate: (tw) => {
-      const k = tw.getValue() ?? 1;
-      parts.forEach((o, i) => {
-        const p = place(layout, i, n, k, ang);
-        const s = (SIZE * 1.5 * p.s * scale) / 64;
-        const turn = layout === 'remolino' || layout === 'anillo' ? k * 1.4 + i + pick : ang + Math.PI / 2 + Math.sin(k * 6 + i) * 0.25;
-        o.img.setPosition(x + p.dx, y + p.dy).setScale(s).setAlpha(p.a).setRotation(turn);
-        o.glow.setPosition(x + p.dx, y + p.dy).setScale(s * 0.75).setAlpha(p.a * 0.85);
-      });
-    },
-    // También si se corta (cambio de escena): se libera el hueco
-    onComplete: () => parts.forEach((o) => { o.glow.destroy(); o.img.destroy(); }),
-  });
-  parts[0].img.once(Phaser.GameObjects.Events.DESTROY, () => (live = Math.max(0, live - 1)));
+  g.once(Phaser.GameObjects.Events.DESTROY, () => (live = Math.max(0, live - 1)));
   return true;
 }
 
+/** Formas que no enseñan ya el motivo en lo que lanzan. */
+const SHOWN: ReadonlySet<PatternKind> = new Set(['beam', 'quake', 'chain']);
+
 /** Firma de un estilo del catálogo (el motivo según su nombre y tipo; la colocación, según su forma). */
 export function moveSignatureFx(sc: Phaser.Scene, styleId: string, type: string, kind: PatternKind, x: number, y: number, dir: Phaser.Math.Vector2): boolean {
-  return signatureFx(sc, motifFor(styleId, type), LAYOUT_OF[kind], x, y, Math.atan2(dir.y, dir.x), type);
+  return SHOWN.has(kind) && signatureFx(sc, motifFor(styleId, type), LAYOUT_OF[kind], x, y, Math.atan2(dir.y, dir.x), type);
 }
 
 /** Firma de una combinación de fusión: su motivo, en anillo y con el color del segundo tipo, un poco más grande. */

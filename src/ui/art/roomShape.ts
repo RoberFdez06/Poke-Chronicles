@@ -3,8 +3,9 @@
 //    paisaje de fuera, así una sala en L o en cruz se ve como una sala de verdad recortada;
 //  - los agujeros 'H' se unen en fosos: fondo oscuro continuo, pared interior de tierra arriba y borde alrededor.
 import Phaser from 'phaser';
+import { addOutside } from './roomDecor';
 import { shade, type BiomeLook } from './tiles';
-import { lowFx } from '../theme';
+import { lowFx, pixOval, strokePixelOval } from '../theme';
 
 type Cell = string;
 type Grid = readonly (readonly Cell[])[];
@@ -14,8 +15,7 @@ const at = (grid: Grid, x: number, y: number): Cell | undefined => grid[y]?.[x];
 
 /**
  * Dibuja las casillas 'X'. `room` es el interior (suelo), `tile` el lado de una casilla, `wall` el grosor de la
- * pared de la sala, `cell` la celda de la sala en el mapa (para que el paisaje case con el de fuera) y `outScale`
- * la escala del paisaje.
+ * pared de la sala y `cell` la celda de la sala en el mapa (para que el paisaje case con el de fuera).
  */
 export function drawShapedWalls(
   scene: Phaser.Scene,
@@ -27,7 +27,6 @@ export function drawShapedWalls(
   wallKey: string,
   wallScale: number,
   cell: { x: number; y: number },
-  outScale: number,
 ) {
   const rows = grid.length;
   const cols = grid[0]?.length ?? 0;
@@ -36,16 +35,6 @@ export function drawShapedWalls(
   const edge = (x: number, y: number) => {
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!solid(x + dx, y + dy)) return true;
     return false;
-  };
-  const outKey = `outside-${b.id}`;
-  const out = (x: number, y: number, w: number, h: number) => {
-    if (!scene.textures.exists(outKey)) return;
-    scene.add
-      .tileSprite(x, y, w, h, outKey)
-      .setOrigin(0)
-      .setTileScale(outScale)
-      .setTilePosition((x - cell.x) / outScale, (y - cell.y) / outScale)
-      .setDepth(0.62);
   };
   const lip = shade(b.colors.wall, 0.4);
   const g = scene.add.graphics().setDepth(0.64);
@@ -61,7 +50,7 @@ export function drawShapedWalls(
         const ey0 = ty === 0 ? y - wall : y;
         const ex1 = tx === cols - 1 ? x + tile + wall : x + tile;
         const ey1 = ty === rows - 1 ? y + tile + wall : y + tile;
-        out(ex0, ey0, ex1 - ex0, ey1 - ey0);
+        addOutside(scene, b, ex0, ey0, ex1 - ex0, ey1 - ey0, 0.62, cell);
         continue;
       }
       // Borde: pared del bioma
@@ -236,10 +225,10 @@ function addPuddleRipples(
     const k = f % 4;
     for (const [x, y] of cells) {
       // Mismas medidas que drawPuddle (textura de 32 px)
-      rg.fillStyle(shade(c, 0.22), 1).fillEllipse(x + 15 * u, y + 13 * u, 14 * u, 7 * u);
-      rg.lineStyle(u, shade(c, 0.45), 1 - k * 0.22).strokeEllipse(x + 21 * u, y + 18 * u, (5 + k * 3) * u, (2 + k) * u);
+      pixOval(rg.fillStyle(shade(c, 0.22), 1), x + 15 * u, y + 13 * u, 14 * u, 7 * u, u);
+      strokePixelOval(rg.fillStyle(shade(c, 0.45), 1 - k * 0.22), x + 21 * u, y + 18 * u, (5 + k * 3) * u, (2 + k) * u, u, u);
       const k2 = (k + 2) % 4;
-      rg.lineStyle(u, shade(c, 0.35), 0.4 + k2 * 0.18).strokeEllipse(x + 11 * u, y + 14 * u, (3 + k2 * 2) * u, (1 + k2) * u);
+      strokePixelOval(rg.fillStyle(shade(c, 0.35), 0.4 + k2 * 0.18), x + 11 * u, y + 14 * u, (3 + k2 * 2) * u, (1 + k2) * u, u, u);
       P(x + (7 + k) * u, y + 9 * u, 3 * u, u, 0xffffff);
       if (k !== 2) P(x + (22 - (k % 2)) * u, y + 12 * u, 2 * u, u, 0xffffff);
       switch (b.id) {
@@ -256,7 +245,7 @@ function addPuddleRipples(
           for (const [bx, by, w, h] of [[8, 12, 8, 1], [15, 12, 1, 6], [15, 17, 6, 1], [11, 15, 1, 4]]) P(x + bx * u, y + by * u, w * u, h * u, 0xffffff);
           break;
         case 'pantano':
-          rg.fillStyle(0x3d8a48, 1).fillEllipse(x + 20 * u, y + 16 * u, 9 * u, 5 * u);
+          pixOval(rg.fillStyle(0x3d8a48, 1), x + 20 * u, y + 16 * u, 9 * u, 5 * u, u);
           P(x + 20 * u, y + 14 * u, 2 * u, 2 * u, 0xff9ac0);
           break;
         case 'torre':
@@ -269,8 +258,8 @@ function addPuddleRipples(
     // Onda grande en medio de cada charca de 2x2 (desfasada con las de las casillas)
     for (const [mx, my] of mids) {
       const m = (k + 1) % 4;
-      rg.lineStyle(u, shade(c, 0.4), 0.9 - m * 0.2).strokeEllipse(mx, my, (8 + m * 6) * u, (3 + m * 2) * u);
-      if (m < 2) rg.lineStyle(u, shade(c, 0.55), 0.5).strokeEllipse(mx, my, (3 + m * 3) * u, (1 + m) * u);
+      strokePixelOval(rg.fillStyle(shade(c, 0.4), 0.9 - m * 0.2), mx, my, (8 + m * 6) * u, (3 + m * 2) * u, u, u);
+      if (m < 2) strokePixelOval(rg.fillStyle(shade(c, 0.55), 0.5), mx, my, (3 + m * 3) * u, (1 + m) * u, u, u);
     }
   };
   paint(0);

@@ -1,0 +1,91 @@
+// Lienzo cuadrado que casa por los cuatro lados, para pintar píxel a píxel las texturas que se repiten (suelos y
+// paisajes de fuera). Sin Phaser: se prueba con node --test.
+import { mulberry32 } from '../../level/floorGen.ts';
+import { mixColor } from './tint.ts';
+
+export const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+/** Trama 4 × 4 para pasar de un tono a otro. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+export interface Spot { x: number; y: number; v: number; w: number; i: number }
+
+export class Board {
+  readonly s: number;
+  readonly px: Uint32Array;
+  /** Con `flat` no da la vuelta en vertical (para pintar por orden de profundidad, ver `stack`). */
+  private flat = false;
+  constructor(s: number) {
+    this.s = s;
+    this.px = new Uint32Array(s * s);
+  }
+  wrap(v: number) {
+    return ((Math.floor(v) % this.s) + this.s) % this.s;
+  }
+  set(x: number, y: number, c: number, a = 1) {
+    const yy = Math.floor(y);
+    if (this.flat && (yy < 0 || yy >= this.s)) return;
+    const i = this.wrap(yy) * this.s + this.wrap(x);
+    this.px[i] = a >= 1 ? c : mixColor(this.px[i], c, a);
+  }
+  rect(x: number, y: number, w: number, h: number, c: number, a = 1) {
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) this.set(x + i, y + j, c, a);
+  }
+  oval(cx: number, cy: number, rx: number, ry: number, c: number, a = 1) {
+    for (let y = Math.floor(-ry); y <= ry; y++) for (let x = Math.floor(-rx); x <= rx; x++) if (((x + 0.5) / rx) ** 2 + ((y + 0.5) / ry) ** 2 <= 1) this.set(cx + x, cy + y, c, a);
+  }
+  /** Pinta cada píxel del fondo según su sitio. */
+  each(f: (x: number, y: number) => number) {
+    for (let y = 0; y < this.s; y++) for (let x = 0; x < this.s; x++) this.px[y * this.s + x] = f(x, y);
+  }
+  /** Dibujo a mano: una letra por píxel; las que no están en la paleta se quedan como estaban. */
+  stamp(x: number, y: number, rows: readonly string[], pal: Record<string, number>) {
+    rows.forEach((row, j) => [...row].forEach((ch, i) => ch in pal && this.set(x + i, y + j, pal[ch])));
+  }
+  /** De atrás a delante y sin costura: cada cosa se pinta también una vuelta más arriba y más abajo. */
+  stack<T extends { y: number }>(list: readonly T[], draw: (o: T, y: number) => void) {
+    this.flat = true;
+    list.flatMap((o) => [-this.s, 0, this.s].map((d) => ({ o, y: o.y + d }))).sort((a, b) => a.y - b.y).forEach(({ o, y }) => draw(o, y));
+    this.flat = false;
+  }
+  /** Azar fijo de un píxel (igual a los dos lados de la costura). */
+  speck(x: number, y: number, seed: number) {
+    let h = Math.imul(this.wrap(x) + 1, 374761393) + Math.imul(this.wrap(y) + 1, 668265263) + Math.imul(seed + 7, 1440662683);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  /** Ruido suave de `nx` × `ny` manchas, de 0 a 1, que casa en los bordes. */
+  noise(seed: number, nx: number, ny = nx) {
+    const r = mulberry32(seed);
+    const v = Array.from({ length: nx * ny }, () => r());
+    const ease = (t: number) => t * t * (3 - 2 * t);
+    return (x: number, y: number) => {
+      const u = (this.wrap(x) / this.s) * nx;
+      const w = (this.wrap(y) / this.s) * ny;
+      const i = Math.floor(u);
+      const j = Math.floor(w);
+      const at = (a: number, b: number) => v[(b % ny) * nx + (a % nx)];
+      const fx = ease(u - i);
+      const top = at(i, j) * (1 - fx) + at(i + 1, j) * fx;
+      const low = at(i, j + 1) * (1 - fx) + at(i + 1, j + 1) * fx;
+      return top + (low - top) * ease(w - j);
+    };
+  }
+  /** Valor de la trama en un píxel, de 0 a 1. */
+  dither(x: number, y: number) {
+    return (BAYER[(this.wrap(y) & 3) * 4 + (this.wrap(x) & 3)] + 0.5) / 16;
+  }
+  /** Tono que toca: bandas limpias y tramadas solo en el filo entre una y otra. */
+  step(v: number, x: number, y: number, max: number, soft = 0.34) {
+    return clamp(Math.floor(v + (this.dither(x, y) - 0.5) * soft), 0, max);
+  }
+  /** Puntos repartidos al tresbolillo con algo de desorden. */
+  scatter(cols: number, rows: number, jitter: number, seed: number): Spot[] {
+    const r = mulberry32(seed);
+    const dx = this.s / cols;
+    const dy = this.s / rows;
+    return Array.from({ length: cols * rows }, (_, i) => {
+      const row = Math.floor(i / cols);
+      return { x: (i % cols) * dx + (row % 2) * (dx / 2) + (r() - 0.5) * jitter, y: row * dy + (r() - 0.5) * jitter * 0.7, v: r(), w: r(), i };
+    });
+  }
+}

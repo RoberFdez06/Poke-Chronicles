@@ -5,9 +5,11 @@ import Phaser from 'phaser';
 import { RARITIES, RARITY_LABEL, type Rarity } from '../../data/gacha';
 import { typeColor, typeNameEs } from '../../data/types';
 import { STAT_KEYS, type BaseStats } from '../../data/pokeStats';
-import { addTypeChip, COLORS, drawBox, FONT, HEX, RARITY_COLORS } from '../theme';
+import { addTypeChip, COLORS, drawBox, FONT, HEX, pixOval, RARITY_COLORS } from '../theme';
 import { addRays } from './gachaMachine';
 import { bakeCombatFx, starBurst } from './combatFx';
+import { addIcon } from './icons';
+import { standOnFeet } from './shadow';
 
 const STAR = 'cfx-star';
 
@@ -38,6 +40,9 @@ export function drawGems(g: Phaser.GameObjects.Graphics, x: number, y: number, r
   return g;
 }
 
+/** Altura del suelo de una casilla de la Pokédex de alto `h` (centrada en 0,0): ahí pisa el Pokémon. */
+export const dexGround = (h: number) => h / 2 - 36;
+
 /**
  * Fondo de una casilla de la Pokédex (centrada en 0,0): marco de rareza, ventana con el color del tipo, rayas en
  * diagonal y suelo. Sin tener el Pokémon: todo apagado.
@@ -63,7 +68,7 @@ export function drawDexTile(g: Phaser.GameObjects.Graphics, w: number, h: number
     }
   }
   // Suelo: elipse más oscura donde se apoya
-  g.fillStyle(o.owned ? lighten(tc, 0.2) : 0x1d2438, o.owned ? 0.55 : 0.8).fillEllipse(0, wy + wh - 8, ww * 0.7, 12);
+  pixOval(g.fillStyle(o.owned ? lighten(tc, 0.2) : 0x1d2438, o.owned ? 0.55 : 0.8), 0, dexGround(h) - 2, ww * 0.7, 12);
   // Borde interior de la ventana
   g.lineStyle(2, o.owned ? lighten(tc, 0.1) : 0x4a5578, 1).strokeRect(wx, wy, ww, wh);
   drawGems(g, w / 2 - 8 - rarityGems(o.rarity) * 5, -h / 2 + 11, o.rarity, 2, !o.owned);
@@ -135,7 +140,7 @@ export class DexCard {
     stage.lineStyle(3, owned ? tc : 0x4a5578, 1).strokeRect(-W / 2 + 18, -Hh / 2 + 18, 264, Hh - 36);
     const rays = addRays(scene, sx, -10, owned ? 0xffffff : 0x3a4566, 190, 14);
     rays.setAlpha(owned ? 0.55 : 0.4);
-    const ground = scene.add.ellipse(sx, 98, 170, 34, owned ? lighten(tc, 0.1) : 0x1d2438, 0.7);
+    const ground = pixOval(scene.add.graphics().fillStyle(owned ? lighten(tc, 0.1) : 0x1d2438, 0.7), sx, 98, 172, 32, 4);
     const parts: Phaser.GameObjects.GameObject[] = [dim, frame, stage, rays, ground];
     // Máscara: los rayos no se salen del escenario
     const maskG = scene.make.graphics({}, false).fillRect(480 - W / 2 + 18, 322 - Hh / 2 + 18, 264, Hh - 36);
@@ -144,7 +149,7 @@ export class DexCard {
 
     let sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
     if (info.texture && scene.textures.exists(info.texture)) {
-      const img = scene.add.image(sx, -120, info.texture).setOrigin(0.5, 0.92).setAlpha(0);
+      const img = standOnFeet(scene.add.image(sx, -120, info.texture)).setAlpha(0);
       img.setScale(200 / Math.max(img.width, img.height, 1));
       if (!owned) img.setTintFill(0x161d33);
       sprite = img;
@@ -153,7 +158,7 @@ export class DexCard {
     }
     parts.push(sprite);
     if (info.shiny) {
-      parts.push(scene.add.text(-W / 2 + 40, -Hh / 2 + 40, '★ SHINY', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffd34d' }).setStroke('#8a6d1a', 4));
+      parts.push(addIcon(scene, -W / 2 + 50, -Hh / 2 + 50, 'star', 1.5), scene.add.text(-W / 2 + 66, -Hh / 2 + 40, 'SHINY', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffd34d' }).setStroke('#8a6d1a', 4));
     }
 
     // Datos (derecha)

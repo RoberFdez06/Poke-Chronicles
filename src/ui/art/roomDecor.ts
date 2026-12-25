@@ -3,8 +3,10 @@
 //  - en el suelo, manchas de color y detalles sueltos (flores, matojos, piedrecitas, conchas, cristales…);
 //  - sombra de la pared sobre el suelo para dar profundidad.
 // Todo es dibujo: no choca con nada. Se repite igual en cada visita a la sala (semilla por sala).
-import Phaser from 'phaser';
-import { shade, TILE, type BiomeLook } from './tiles';
+import { isPaintedFloor } from './floorArt';
+import { OUT_TILE, type Outside, outsidePixels } from './outsideArt';
+import { tileTexture } from './pixTexture';
+import { shade, type BiomeLook } from './tiles';
 import { lowFx } from '../theme';
 
 type G = Phaser.GameObjects.Graphics;
@@ -40,17 +42,17 @@ const PEBBLE_ICE: Decal = { rows: PEBBLE_ROWS, pal: { d: 0x5a6a7c, R: 0x9aa8b8, 
 const PEBBLE_BASALT: Decal = { rows: PEBBLE_ROWS, pal: { d: 0x1e1414, R: 0x4a3a38, r: 0x34282a, W: 0x7a6662 } };
 const PEBBLE_LILAC: Decal = { rows: PEBBLE_ROWS, pal: { d: 0x4a3a6a, R: 0x8a7aae, r: 0x6a5a8e, W: 0xd8ccf0 } };
 const CRYSTAL: Decal = { rows: ['....k...', '...kCk..', '..kCWk..', '..kCCk.k', '.k.kCkkC', 'kCk.kkCC', 'kCCkkCCk', '.kkkkkk.'], pal: { k: K, C: 0x8fd8ff, W: 0xffffff } };
-const SHELL: Decal = { rows: ['........', '...kkk..', '..kPWPk.', '.kPpPpPk', '.kPpPpPk', '..kPPPk.', '...kkk..', '........'], pal: { k: K, P: 0xf4b8c8, p: 0xd88aa0, W: 0xffffff } };
+const SHELL: Decal = { rows: ['..kkkk..', '.kWPpPk.', 'kWpPpPpk', 'kPpPpPpk', 'kpPpPpPk', '.kpPpPk.', '..kpPk..', '.kPkkPk.'], pal: { k: 0x5a3040, P: 0xf8c0cc, p: 0xdc8aa4, W: 0xffffff } };
 const STAR: Decal = { rows: ['...k....', '..kOk...', 'kkkOOkkk', 'kOOOOOOk', '.kOOOOk.', '.kOkkOk.', 'kOk..kOk', 'kk....kk'], pal: { k: K, O: 0xf08a3a } };
 const EMBER: Decal = { rows: ['........', '..k..k..', '.kRk.kk.', '..kOk...', '.kOYOk..', '..kOk.k.', '...k.kRk', '......k.'], pal: { k: 0x3a1a14, R: 0xe0402a, O: 0xffa030, Y: 0xffe066 } };
 const CRACK: Decal = { rows: ['........', '..k.....', '...k....', '...kk...', '.....k..', '....k.k.', '...k...k', '........'], pal: { k: 0x00000 } };
 const SNOWPILE: Decal = { rows: ['........', '........', '...WW...', '..WWWW..', '.WWWWBW.', 'WWWWBBWW', 'BBBBBBBB', '........'], pal: { W: 0xffffff, B: 0xb8d0e4 } };
 const MUSHROOM: Decal = { rows: ['........', '..kkkk..', '.kRWRRk.', 'kRRRRWRk', 'kkkkkkkk', '...kWk..', '...kWk..', '...kkk..'], pal: { k: K, R: 0xc8402a, W: 0xffffff } };
 const LILY: Decal = { rows: ['........', '..kkkk..', '.kGGgGk.', 'kGGGG.Gk', 'kGgGG..k', '.kGGGGk.', '..kkkk..', '........'], pal: { k: 0x1d3a1a, G: 0x58b848, g: 0x2f7a2a } };
-// Hojas secas de arce (con puntas, nervio y rabito; antes era un palito naranja que parecía una zanahoria)
-const LEAF_ROWS = ['...k....', '.k.Ok.k.', 'kOkOOkOk', '.kOOvOk.', 'kOOOvOOk', '.kkkvkk.', '....v...', '....v...'];
-const LEAF: Decal = { rows: LEAF_ROWS, pal: { k: 0x6a2e12, O: 0xe08a3a, v: 0xb05a20 } };
-const LEAF_Y: Decal = { rows: LEAF_ROWS, pal: { k: 0x6a4a12, O: 0xe0b848, v: 0xb08a28 } };
+// Hojas secas caídas, de lado: con su nervio y su rabito
+const LEAF_ROWS = ['.....kk.', '...kkLOk', '..kLOvOk', '.kLOvOOk', '.kOvOOk.', '.kvOOk..', 'kvkkk...', 'v.......'];
+const LEAF: Decal = { rows: LEAF_ROWS, pal: { k: 0x6a2e12, O: 0xe08a3a, L: 0xffb860, v: 0xa85018 } };
+const LEAF_Y: Decal = { rows: LEAF_ROWS, pal: { k: 0x6a4a12, O: 0xe0b848, L: 0xffe48a, v: 0xa87c20 } };
 const RUNE: Decal = { rows: ['..PPPP..', '.P....P.', 'P..PP..P', 'P.P..P.P', 'P.P..P.P', 'P..PP..P', '.P....P.', '..PPPP..'], pal: { P: 0x8a6fc8 } };
 
 /** Detalles que a tamaño entero parecen un obstáculo (y no lo son): ver decorateRoom. */
@@ -69,289 +71,67 @@ const DECALS: Record<string, Decal[]> = {
 };
 
 /** Qué hay fuera de la sala en cada bioma. */
-type Outside = 'trees' | 'pines' | 'swamp' | 'rocks' | 'lava' | 'water' | 'roofs' | 'stars';
 const OUTSIDE: Record<string, Outside> = {
-  bosque: 'trees', pantano: 'swamp', nieve: 'pines', cueva: 'rocks', cumbre: 'rocks', volcan: 'lava', mar: 'water', ciudad: 'roofs', torre: 'stars',
+  bosque: 'trees', pantano: 'swamp', nieve: 'pines', cueva: 'rocks', cumbre: 'peaks', volcan: 'lava', mar: 'water', ciudad: 'roofs', torre: 'stars',
 };
 
-/** Lado de la textura del paisaje de fuera (se repite cada 192 px en pantalla). */
-const OUT_TEX = 64;
-/** Escala del paisaje de fuera: 160 px por repetición, que caben justos en una casilla (960 × 640) y casan de una a otra. */
-export const OUTSIDE_SCALE = 2.5;
+/** Tamaño de un píxel del paisaje de fuera: el mismo que el de las baldosas del suelo. */
+const OUTSIDE_SCALE = 2;
+/** Baldosas (a lo ancho y a lo alto) que lleva la textura: una casilla entera del mapa, 960 × 640. */
+const OUTSIDE_TILES = [3, 2] as const;
+/** Lo de fuera va algo apagado, para que mande la sala. */
+const OUTSIDE_DIM = 0.16;
 
-/** Paisaje de fuera (64x64, se repite): copas, pinos nevados, rocas, lava, olas, tejados o cielo. */
-function drawOutside(g: G, b: BiomeLook, kind: Outside) {
-  const S = OUT_TEX;
-  const w = b.colors.wall;
-  const r = rng(kind.length * 977 + b.id.charCodeAt(0));
-  const fill = (c: number) => g.fillStyle(c, 1).fillRect(0, 0, S, S);
-  // Cada forma se dibuja también desplazada S para que la textura se repita sin cortes
-  const wrap = (fn: (ox: number, oy: number) => void) => {
-    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) fn(ox, oy);
-  };
-  const blob = (x: number, y: number, rad: number, base: number, top: number, hi?: number) =>
-    wrap((ox, oy) => {
-      g.fillStyle(K, 1).fillCircle(x + ox, y + oy + 1, rad + 1);
-      g.fillStyle(shade(base, -0.25), 1).fillCircle(x + ox, y + oy, rad);
-      g.fillStyle(base, 1).fillCircle(x + ox - 1, y + oy - 1, rad - 1);
-      g.fillStyle(top, 1).fillCircle(x + ox - rad * 0.3, y + oy - rad * 0.35, rad * 0.45);
-      if (hi !== undefined) g.fillStyle(hi, 1).fillRect(x + ox - rad * 0.45, y + oy - rad * 0.55, 2, 2);
-    });
-  // Un píxel que da la vuelta por los bordes de la textura (para dibujar a mano píxel a píxel sin cortes)
-  const dotW = (x: number, y: number, c: number, a = 1) =>
-    g.fillStyle(c, a).fillRect((((Math.floor(x) % S) + S) % S), (((Math.floor(y) % S) + S) % S), 1, 1);
-  // Trama 4x4 para pasar de un tono a otro sin escalón (como el sombreado a mano de las rocas de GBA)
-  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-  /**
-   * Peñasco natural: silueta abultada (radio con ruido de varias ondas, base aplastada contra el suelo), luz píxel a
-   * píxel como una piedra redondeada (arriba a la izquierda), tonos tramados, grietas y motas. Nada de aristas rectas.
-   */
-  const boulder = (x: number, y: number, rw: number, rh: number, base: number, top: number, seed: number, moss?: number) => {
-    const rr = rng(seed);
-    const ph = [rr() * 6.28, rr() * 6.28, rr() * 6.28];
-    const am = [0.07 + rr() * 0.05, 0.05 + rr() * 0.04, 0.03 + rr() * 0.02];
-    const rad = (a: number) => 1 + am[0] * Math.sin(2 * a + ph[0]) + am[1] * Math.sin(3 * a + ph[1]) + am[2] * Math.sin(5 * a + ph[2]);
-    const tones = [shade(base, -0.5), shade(base, -0.3), shade(base, -0.1), base, top, shade(top, 0.25)];
-    const inside = (dx: number, dy: number) => dy < 0.62 && Math.hypot(dx, dy) < rad(Math.atan2(dy, dx));
-    // Bultos sueltos en la superficie: la luz se tuerce un poco en cada uno
-    const lumps = Array.from({ length: 3 }, () => [(rr() - 0.5) * 1.1, (rr() - 0.7) * 0.9, 0.25 + rr() * 0.2]);
-    // Sombra en el suelo
-    for (let yy = -2; yy <= 2; yy++) {
-      const half = Math.round(rw * 1.05 * Math.sqrt(1 - (yy / 2.6) ** 2));
-      for (let xx = -half; xx <= half; xx++) dotW(x + xx + 2, y + rh * 0.62 + yy + 1, 0x000000, 0.28);
-    }
-    const x0 = Math.floor(x - rw * 1.3);
-    const y0 = Math.floor(y - rh * 1.3);
-    for (let py = y0; py < y + rh * 1.3; py++) for (let px2 = x0; px2 < x + rw * 1.3; px2++) {
-      const dx = (px2 + 0.5 - x) / rw;
-      const dy = (py + 0.5 - y) / rh;
-      if (!inside(dx, dy)) continue;
-      const edge = !inside(dx + 1 / rw, dy) || !inside(dx - 1 / rw, dy) || !inside(dx, dy + 1 / rh) || !inside(dx, dy - 1 / rh);
-      if (edge) {
-        dotW(px2, py, K);
-        continue;
-      }
-      // Normal de una piedra redondeada con bultos
-      let nx = dx;
-      let ny = dy;
-      for (const [lx, ly, lr] of lumps) {
-        const d = Math.hypot(dx - lx, dy - ly);
-        if (d < lr) {
-          nx += ((dx - lx) / lr) * 0.3;
-          ny += ((dy - ly) / lr) * 0.3;
-        }
-      }
-      const nz = Math.sqrt(Math.max(0.05, 1 - Math.min(1, nx * nx + ny * ny)));
-      const l = (-0.55 * nx - 0.7 * ny + 0.5 * nz) / Math.hypot(nx, ny, nz);
-      // La cara de abajo (la que toca el suelo) más oscura
-      const v = (l + 0.3) * 3.6 - (dy > 0.35 ? (dy - 0.35) * 4 : 0);
-      const i0 = Math.floor(v);
-      const frac = v - i0;
-      const idx = Math.max(0, Math.min(tones.length - 1, frac * 16 > BAYER[(py & 3) * 4 + (px2 & 3)] ? i0 + 1 : i0));
-      let c = tones[idx];
-      if (moss !== undefined && ny < -0.35 && rr() < 0.55) c = moss;
-      dotW(px2, py, c);
-    }
-    // Grietas: una o dos líneas quebradas oscuras con su labio claro
-    for (let n = 0; n < 2; n++) {
-      let cx = x + (rr() - 0.5) * rw * 0.9;
-      let cy = y - rh * 0.4 + rr() * rh * 0.3;
-      for (let s = 0; s < 3 + Math.floor(rr() * 3); s++) {
-        if (!inside((cx - x) / rw, (cy - y) / rh) || !inside((cx + 1 - x) / rw, (cy + 1 - y) / rh)) break;
-        dotW(cx, cy, tones[0]);
-        dotW(cx - 1, cy, tones[4]);
-        cx += rr() < 0.5 ? 1 : 0;
-        cy += 1;
-      }
-    }
-    // Motas claras y oscuras
-    for (let n = 0; n < (rw * rh) / 30; n++) {
-      const mx = x + (rr() - 0.5) * rw * 1.4;
-      const my = y + (rr() - 0.5) * rh * 1.2;
-      if (inside((mx - x) / rw, (my - y) / rh) && inside((mx + 1 - x) / rw, (my + 1 - y) / rh)) dotW(mx, my, rr() < 0.5 ? tones[1] : tones[5]);
-    }
-  };
-  /**
-   * Racimo de cristales que salen de entre las rocas: prismas inclinados que se estrechan hacia una punta torcida, con
-   * una cara clara, otra oscura y una veta de brillo. [inclinación (rad), alto, ancho, color, desplazamiento de la base]
-   */
-  const shards = (bx: number, y: number, list: [number, number, number, number, number][]) => {
-    for (const [ang, sh, sw, c, off] of list) {
-      const x = bx + off;
-      const ux = Math.sin(ang);
-      const uy = -Math.cos(ang);
-      // Contorno: base ancha, hombros a 3/4 y punta descentrada
-      const tipOff = ang > 0 ? 0.25 : -0.25;
-      const prof = (t: number) => (t < 0.72 ? sw / 2 - t * sw * 0.08 : (sw / 2) * (1 - (t - 0.72) / 0.28) * 0.95);
-      const local = (px2: number, py: number) => {
-        const rx = px2 + 0.5 - x;
-        const ry = py + 0.5 - y;
-        const t = (rx * ux + ry * uy) / sh;
-        const s = rx * -uy + ry * ux - (t > 0.72 ? tipOff * sw * ((t - 0.72) / 0.28) : 0);
-        return { t, s, inside: t >= 0 && t <= 1 && Math.abs(s) <= prof(t) };
-      };
-      const lo = Math.floor(Math.min(x, x + ux * sh) - sw - 1);
-      const hi = Math.ceil(Math.max(x, x + ux * sh) + sw + 1);
-      for (let py = Math.floor(y - sh - 2); py <= y + 1; py++) for (let px2 = lo; px2 <= hi; px2++) {
-        const p = local(px2, py);
-        if (!p.inside) continue;
-        const out = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b2]) => !local(px2 + a, py + b2).inside);
-        if (out) {
-          dotW(px2, py, K);
-          continue;
-        }
-        // Cara izquierda clara, derecha oscura, veta blanca junto a la arista central
-        const f = p.s / prof(p.t);
-        let col = f < -0.15 ? shade(c, 0.35) : f > 0.25 ? shade(c, -0.3) : c;
-        if (f > -0.15 && f < 0.05 && p.t > 0.15 && p.t < 0.8) col = shade(c, 0.6);
-        if (p.t > 0.86 && f < 0.2) col = 0xffffff;
-        dotW(px2, py, col);
-      }
-    }
-    // Brillo en la punta del más alto
-    const [ang0, sh0, , , off0] = list.reduce((m, s) => (s[1] > m[1] ? s : m), list[0]);
-    dotW(bx + off0 + Math.sin(ang0) * (sh0 + 2), y - Math.cos(ang0) * (sh0 + 2), 0xffffff, 0.8);
-  };
-  switch (kind) {
-    case 'trees':
-    case 'swamp': {
-      // Copas apretadas de varios tamaños y tonos, con sombra entre ellas
-      const base = kind === 'swamp' ? 0x4a6a3a : 0x3a8a3a;
-      const top = kind === 'swamp' ? 0x7a9a5a : 0x6ccf5a;
-      fill(shade(base, -0.55));
-      const spots: [number, number, number][] = [[10, 10, 11], [34, 6, 9], [54, 14, 10], [22, 30, 12], [46, 36, 11], [6, 46, 10], [30, 54, 10], [58, 56, 9], [0, 28, 7]];
-      for (const [x, y, rad] of spots) {
-        const t = r() < 0.3 ? 0.12 : r() < 0.5 ? -0.08 : 0;
-        blob(x, y, rad, shade(base, t), shade(top, t), shade(top, 0.4));
-      }
-      if (kind === 'swamp') wrap((ox, oy) => g.fillStyle(0x6a5a8a, 0.8).fillRect(40 + ox, 22 + oy, 6, 2));
-      else for (const [x, y] of [[14, 6], [50, 32]] as const) g.fillStyle(0xff7aa8, 1).fillRect(x, y, 2, 2);
-      break;
-    }
-    case 'pines': {
-      // Pinos nevados en hileras (triángulos con nieve en las ramas) sobre nieve
-      fill(0xd8e6f0);
-      for (let i = 0; i < 40; i++) g.fillStyle(0xffffff, 1).fillRect(Math.floor(r() * S), Math.floor(r() * S), 2, 2);
-      const pine = (x: number, y: number, s: number) =>
-        wrap((ox, oy) => {
-          const cx = x + ox;
-          const cy = y + oy;
-          g.fillStyle(0x000000, 0.18).fillEllipse(cx + 2, cy + s * 2 + 1, s * 2.4, 5);
-          g.fillStyle(0x4a3020, 1).fillRect(cx - 1, cy + s * 2 - 3, 3, 4);
-          for (let k = 0; k < 3; k++) {
-            const ty = cy + k * s * 0.6;
-            const half = s * 0.45 + k * s * 0.28;
-            g.fillStyle(K, 1).fillTriangle(cx, ty - 2, cx - half - 1, ty + s * 0.8 + 1, cx + half + 1, ty + s * 0.8 + 1);
-            g.fillStyle(0x2e5a4a, 1).fillTriangle(cx, ty - 1, cx - half, ty + s * 0.8, cx + half, ty + s * 0.8);
-            g.fillStyle(0x3f7a60, 1).fillTriangle(cx, ty - 1, cx - half * 0.5, ty + s * 0.8, cx, ty + s * 0.8);
-            g.fillStyle(0xffffff, 1).fillRect(cx - half + 1, ty + s * 0.8 - 2, half * 0.9, 2);
-            g.fillStyle(0xffffff, 1).fillRect(cx - 1, ty - 1, 3, 2);
-          }
-        });
-      for (const [x, y, s] of [[10, 2, 10], [42, 0, 12], [26, 30, 11], [56, 34, 9], [4, 40, 9], [38, 52, 8]] as const) pine(x, y, s);
-      break;
-    }
-    case 'rocks':
-    case 'lava': {
-      fill(kind === 'lava' ? 0x2a0e0a : shade(w, -0.35));
-      for (let i = 0; i < 30; i++) g.fillStyle(kind === 'lava' ? 0x4a1a12 : shade(w, -0.15), 1).fillRect(Math.floor(r() * S), Math.floor(r() * S), 2, 2);
-      if (kind === 'lava') {
-        // Río de lava serpenteante entre las rocas, con orilla oscura
-        for (let x = -4; x < S + 4; x += 2) {
-          const y = 32 + Math.round(Math.sin((x / S) * Math.PI * 2) * 8);
-          g.fillStyle(0x7a1a0a, 1).fillRect(x, y - 7, 2, 14);
-          g.fillStyle(0xe0402a, 1).fillRect(x, y - 5, 2, 10);
-          g.fillStyle(0xffa030, 1).fillRect(x, y - 2, 2, 4);
-          if (x % 12 === 0) g.fillStyle(0xffe08a, 1).fillRect(x, y - 1, 2, 2);
-        }
-        for (const [x, y, rad] of [[8, 8, 3], [52, 58, 3]] as const) {
-          g.fillStyle(0xe0402a, 1).fillCircle(x, y, rad);
-          g.fillStyle(0xffa030, 1).fillCircle(x - 1, y - 1, rad - 1);
-        }
-      }
-      // Peñascos redondeados con luz arriba a la izquierda (sin aristas rectas: que no parezcan tejados); en la
-      // cumbre, además, racimos de cristal inclinados
-      const rock = kind === 'lava' ? 0x3a2a28 : b.colors.rock;
-      const top = kind === 'lava' ? 0x5e4a46 : b.colors.rockTop;
-      const crags: [number, number, number, number][] =
-        kind === 'lava'
-          ? [[20, 12, 18, 14], [50, 14, 15, 12], [8, 56, 16, 13], [38, 60, 20, 15]]
-          : b.id === 'cumbre'
-            ? [[14, 16, 22, 18], [52, 38, 20, 17], [24, 52, 18, 15], [2, 62, 14, 11]]
-            : [[14, 16, 22, 18], [44, 12, 18, 15], [54, 40, 20, 17], [22, 46, 24, 20], [42, 62, 16, 12], [2, 60, 14, 11]];
-      crags.sort((a, c) => a[1] - c[1]);
-      crags.forEach(([x, y, cw, chh], n) => boulder(x, y, cw / 2, chh / 2, rock, top, n * 131 + b.id.length * 17));
-      if (b.id === 'cumbre') {
-        shards(42, 32, [[-0.55, 13, 7, 0xc8a8ff, -6], [0.65, 11, 7, 0xc8a8ff, 6], [0.08, 19, 9, 0x9fd8ff, 0], [-0.2, 8, 5, 0xe0c8ff, -2]]);
-        shards(10, 46, [[-0.45, 10, 6, 0x9fd8ff, -4], [0.3, 14, 8, 0xc8a8ff, 2]]);
-      }
-      break;
-    }
-    case 'water': {
-      // Mar con bandas de profundidad y crestas de ola escalonadas
-      fill(0x2a6cb8);
-      for (let y = 0; y < S; y += 16) {
-        g.fillStyle(0x2e78c8, 1).fillRect(0, y + 8, S, 8);
-        const off = (y / 16) % 2 ? 16 : 0;
-        for (let x = off; x < S; x += 32) {
-          g.fillStyle(0x5aa0e8, 1).fillRect(x + 2, y + 5, 12, 2).fillRect(x + 6, y + 3, 6, 2);
-          g.fillStyle(0xd8f0ff, 1).fillRect(x + 6, y + 3, 4, 1).fillRect(x + 2, y + 5, 3, 1);
-        }
-      }
-      for (let i = 0; i < 12; i++) g.fillStyle(0x1f5aa0, 1).fillRect(Math.floor(r() * S), Math.floor(r() * S), 4, 1);
-      break;
-    }
-    case 'roofs': {
-      // Tejados de dos colores con caballete, chimenea y calle entre manzanas
-      fill(0x4a4e5a);
-      const roof = (x0: number, y0: number, ww: number, hh: number, c: number) => {
-        g.fillStyle(K, 1).fillRect(x0, y0, ww, hh);
-        for (let y = y0 + 1; y < y0 + hh - 1; y += 6) {
-          g.fillStyle(c, 1).fillRect(x0 + 1, y, ww - 2, 4);
-          g.fillStyle(shade(c, -0.35), 1).fillRect(x0 + 1, y + 4, ww - 2, 2);
-          for (let x = x0 + ((y / 6) % 2 ? 4 : 1); x < x0 + ww - 2; x += 7) g.fillStyle(shade(c, -0.35), 1).fillRect(x, y, 1, 4);
-        }
-        g.fillStyle(shade(c, 0.3), 1).fillRect(x0 + 1, y0 + 1, ww - 2, 2);
-      };
-      roof(1, 1, 30, 28, 0xb85050);
-      roof(33, 1, 30, 28, 0x4a7ab0);
-      roof(1, 33, 30, 28, 0x4a7ab0);
-      roof(33, 33, 30, 28, 0xb85050);
-      for (const [x, y] of [[22, 4], [40, 38]] as const) {
-        g.fillStyle(K, 1).fillRect(x, y, 6, 8);
-        g.fillStyle(0x8a8a90, 1).fillRect(x + 1, y + 1, 4, 6);
-      }
-      g.fillStyle(0xf2c230, 1).fillRect(8, 31, 6, 1).fillRect(40, 31, 6, 1).fillRect(31, 8, 1, 6).fillRect(31, 40, 1, 6);
-      break;
-    }
-    case 'stars': {
-      // Cielo nocturno con nubes de niebla y estrellas de varios tamaños
-      fill(0x140e28);
-      for (const [x, y, rx] of [[16, 20, 14], [48, 50, 16]] as const) wrap((ox, oy) => {
-        g.fillStyle(0x221a40, 1).fillEllipse(x + ox, y + oy, rx * 2, 8);
-        g.fillStyle(0x2c2250, 1).fillEllipse(x + ox - 2, y + oy - 1, rx * 1.3, 4);
-      });
-      for (let i = 0; i < 14; i++) g.fillStyle(r() < 0.3 ? 0xb9a6d8 : 0xffffff, r() < 0.5 ? 0.6 : 1).fillRect(Math.floor(r() * S), Math.floor(r() * S), 1, 1);
-      g.fillStyle(0xb9a6d8, 1).fillRect(36, 12, 2, 2);
-      g.fillStyle(0xffffff, 1).fillRect(10, 44, 2, 2);
-      break;
+/** Textura del paisaje de fuera del bioma (se hace una vez). */
+function outsideKey(scene: Phaser.Scene, b: BiomeLook): string {
+  const paint = () => outsidePixels(OUTSIDE[b.id] ?? 'trees', b.colors).map((c) => mixC(c, 0x0c1024, OUTSIDE_DIM));
+  return tileTexture(scene, `outside-${b.id}`, OUT_TILE, paint, ...OUTSIDE_TILES);
+}
+
+/**
+ * Cubre un rectángulo con el paisaje de fuera. `from`: esquina de la casilla del mapa desde la que se repite, para que
+ * los trozos sueltos (los recortes de una sala en L) casen con lo que tienen alrededor.
+ */
+export function addOutside(
+  scene: Phaser.Scene, b: BiomeLook, x: number, y: number, w: number, h: number, depth: number, from: { x: number; y: number } = { x, y },
+): Phaser.GameObjects.Image[] {
+  const key = outsideKey(scene, b);
+  const cw = OUT_TILE * OUTSIDE_TILES[0] * OUTSIDE_SCALE;
+  const ch = OUT_TILE * OUTSIDE_TILES[1] * OUTSIDE_SCALE;
+  const out: Phaser.GameObjects.Image[] = [];
+  for (let ix = from.x + Math.floor((x - from.x) / cw) * cw; ix < x + w; ix += cw) {
+    for (let iy = from.y + Math.floor((y - from.y) / ch) * ch; iy < y + h; iy += ch) {
+      const x0 = Math.max(x, ix);
+      const y0 = Math.max(y, iy);
+      const cut = [x0 - ix, y0 - iy, Math.min(x + w, ix + cw) - x0, Math.min(y + h, iy + ch) - y0].map((v) => v / OUTSIDE_SCALE) as [number, number, number, number];
+      out.push(scene.add.image(ix, iy, key).setOrigin(0).setScale(OUTSIDE_SCALE).setDepth(depth).setCrop(...cut));
     }
   }
+  return out;
 }
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
 type Pt = [number, number];
 
-/** Mancha en escalones de píxel gordo `q` (no un óvalo liso). */
-function stepBlob(g: G, c: number, a: number, cx: number, cy: number, rx: number, ry: number, q: number) {
+/** Mancha en escalones de píxel gordo `q` (no un óvalo liso), recortada a `clip` si se da. */
+function stepBlob(g: G, c: number, a: number, cx: number, cy: number, rx: number, ry: number, q: number, clip?: Rect) {
+  g.fillStyle(c, a);
   for (let yy = -ry; yy < ry; yy += q) {
     const half = Math.round((rx * Math.sqrt(Math.max(0, 1 - ((yy + q / 2) / ry) ** 2))) / q) * q;
-    if (half > 0) g.fillStyle(c, a).fillRect(Math.round((cx - half) / q) * q, Math.round((cy + yy) / q) * q, half * 2, q);
+    let x0 = Math.round((cx - half) / q) * q;
+    let x1 = x0 + half * 2;
+    const y = Math.round((cy + yy) / q) * q;
+    if (clip) {
+      if (y < clip.y0 || y + q > clip.y1) continue;
+      x0 = Math.max(x0, clip.x0);
+      x1 = Math.min(x1, clip.x1);
+    }
+    if (x1 > x0) g.fillRect(x0, y, x1 - x0, q);
   }
 }
 
 /** Camino serpenteante de puerta a puerta (horizontal o vertical), con borde más oscuro. */
-function drawPath(g: G, room: Rect, r: () => number, q: number, fillC: number, edgeC: number, width: number, alpha = 1) {
+function drawPath(g: G, room: Rect, r: () => number, q: number, fillC: number, edgeC: number, width: number, clip: Rect, alpha = 1) {
   const horiz = r() < 0.5;
   const len = horiz ? room.x1 - room.x0 : room.y1 - room.y0;
   const ph = r() * Math.PI * 2;
@@ -361,8 +141,8 @@ function drawPath(g: G, room: Rect, r: () => number, q: number, fillC: number, e
     const off = Math.sin(t / 110 + ph) * amp * Math.sin((Math.PI * Math.max(0, Math.min(len, t))) / len);
     pts.push(horiz ? [room.x0 + t, (room.y0 + room.y1) / 2 + off] : [(room.x0 + room.x1) / 2 + off, room.y0 + t]);
   }
-  for (const [x, y] of pts) stepBlob(g, edgeC, alpha, x, y, width / 2 + q * 2, width / 2.6 + q, q);
-  for (const [x, y] of pts) stepBlob(g, fillC, alpha, x, y, width / 2, width / 2.6, q);
+  for (const [x, y] of pts) stepBlob(g, edgeC, alpha, x, y, width / 2 + q * 2, width / 2.6 + q, q, clip);
+  for (const [x, y] of pts) stepBlob(g, fillC, alpha, x, y, width / 2, width / 2.6, q, clip);
   return pts;
 }
 
@@ -406,30 +186,38 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
   const f = b.colors.floor;
   const w = room.x1 - room.x0;
   const h = room.y1 - room.y0;
+  // Nada se sale por encima de la pared (sin puerta, el camino asomaba por los ladrillos); a la otra mitad de una sala grande, sí
+  const clip = { x0: open.left ? -Infinity : room.x0, y0: open.up ? -Infinity : room.y0, x1: open.right ? Infinity : room.x1, y1: open.down ? Infinity : room.y1 };
+  const blob = (c: number, a: number, cx: number, cy: number, brx: number, bry: number) => stepBlob(g, c, a, cx, cy, brx, bry, q, clip);
   const rx = () => room.x0 + 30 + r() * (w - 60);
   const ry = () => room.y0 + 30 + r() * (h - 60);
   switch (b.id) {
     case 'bosque': {
-      drawPath(g, room, r, q, 0xc8b07a, 0x9a8a5a, 54);
-      // Tierra pisada con piedrecitas en el camino y matas de flores en grupo
-      for (let i = 0; i < 4; i++) {
+      drawPath(g, room, r, q, 0xc8b07a, 0x9a8a5a, 54, clip);
+      // Florecillas en corros
+      for (let i = 0; i < 5; i++) {
         const cx = rx();
         const cy = ry();
-        stepBlob(g, shade(f, -0.12), 0.6, cx, cy, 30 + r() * 20, 16 + r() * 8, q);
-        for (let k = 0; k < 5; k++) g.fillStyle([0xff7aa8, 0xffe066, 0xffffff][k % 3], 1).fillRect(Math.round((cx - 24 + r() * 48) / q) * q, Math.round((cy - 10 + r() * 20) / q) * q, q, q);
+        const c = [0xff8ab4, 0xffe066, 0xffffff][i % 3];
+        for (let k = 0; k < 6; k++) {
+          const x = Math.round((cx - 26 + r() * 52) / q) * q;
+          const y = Math.round((cy - 12 + r() * 24) / q) * q;
+          g.fillStyle(shade(f, -0.3), 1).fillRect(x, y + q, q, q);
+          g.fillStyle(c, 1).fillRect(x, y, q, q);
+        }
       }
       break;
     }
     case 'pantano': {
-      drawPath(g, room, r, q, 0x8a7a50, 0x6a5a3a, 48, 0.8);
+      drawPath(g, room, r, q, 0x8a7a50, 0x6a5a3a, 48, clip, 0.8);
       // Charcas de lodo con orilla húmeda: burbujean
       for (let i = 0; i < 3; i++) {
         const cx = rx();
         const cy = ry();
         const rr = 26 + r() * 18;
-        stepBlob(g, 0x5a5a34, 1, cx, cy, rr + q * 2, rr * 0.5 + q, q);
-        stepBlob(g, 0x4a3e28, 1, cx, cy, rr, rr * 0.5, q);
-        stepBlob(g, 0x5e4a30, 1, cx - q * 2, cy - q, rr * 0.6, rr * 0.25, q);
+        blob(0x5a5a34, 1, cx, cy, rr + q * 2, rr * 0.5 + q);
+        blob(0x4a3e28, 1, cx, cy, rr, rr * 0.5);
+        blob(0x5e4a30, 1, cx - q * 2, cy - q, rr * 0.6, rr * 0.25);
         hot.push([cx, cy]);
         for (let k = 0; k < 3; k++) {
           const x = cx - rr + r() * rr * 2;
@@ -462,7 +250,7 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
     }
     case 'volcan': {
       // Grietas de lava que brillan (palpitan) y manchas de ceniza
-      for (let i = 0; i < 5; i++) stepBlob(g, 0x6a4a44, 0.35, rx(), ry(), 30 + r() * 30, 12 + r() * 10, q);
+      for (let i = 0; i < 5; i++) blob(0x6a4a44, 0.35, rx(), ry(), 30 + r() * 30, 12 + r() * 10);
       for (let i = 0; i < 4; i++) {
         const pts = drawCrack(g, rx(), ry(), 10 + Math.floor(r() * 10), q, r, 0x3a1410, 0xff6a1a);
         for (let k = 1; k < pts.length; k += 4) hot.push(pts[k]);
@@ -508,7 +296,7 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
       for (let i = 0; i < 4; i++) {
         const x = vert ? ax + r() * aw : room.x0 + r() * w;
         const y = vert ? room.y0 + r() * h : ay + r() * ah;
-        stepBlob(g, b.colors.floor, 1, x, y, q * 2, q * 2, q);
+        blob(b.colors.floor, 1, x, y, q * 2, q * 2);
       }
       break;
     }
@@ -518,8 +306,8 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
       for (let x = room.x0 + 20; x < room.x1 - 20; x += 48) g.fillStyle(0xf2c230, 0.8).fillRect(x, y - q, 24, q * 2);
       const mx = room.x0 + w * (0.2 + r() * 0.6);
       const my = room.y0 + h * (0.2 + r() * 0.2);
-      stepBlob(g, K, 1, mx, my, 22, 22, q);
-      stepBlob(g, 0x5a6070, 1, mx, my, 19, 19, q);
+      blob(K, 1, mx, my, 22, 22);
+      blob(0x5a6070, 1, mx, my, 19, 19);
       for (let k = -12; k <= 12; k += 6) g.fillStyle(0x3a4050, 1).fillRect(mx - 14, my + k, 28, q);
       g.fillStyle(0x8a90a0, 1).fillRect(mx - 15, my - 16, 30, q);
       for (const gx of [room.x0 + 60, room.x1 - 90]) {
@@ -531,9 +319,9 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
         const cy = ry();
         // Mancha de aceite: borde difuso, centro más negro descentrado, gotas sueltas y un arco tornasolado
         const rr = 18 + r() * 14;
-        stepBlob(g, 0x2a2e3a, 0.22, cx, cy, rr + q * 2, rr * 0.45 + q, q);
-        stepBlob(g, 0x2a2e3a, 0.3, cx + q, cy, rr * 0.75, rr * 0.33, q);
-        stepBlob(g, 0x14161c, 0.35, cx - q * 2, cy - q, rr * 0.4, rr * 0.18, q);
+        blob(0x2a2e3a, 0.22, cx, cy, rr + q * 2, rr * 0.45 + q);
+        blob(0x2a2e3a, 0.3, cx + q, cy, rr * 0.75, rr * 0.33);
+        blob(0x14161c, 0.35, cx - q * 2, cy - q, rr * 0.4, rr * 0.18);
         for (let k = 0; k < 3; k++) g.fillStyle(0x2a2e3a, 0.4).fillRect(Math.round((cx + (r() < 0.5 ? -1 : 1) * (rr + q * 3 + r() * 8)) / q) * q, Math.round((cy + (r() - 0.5) * rr * 0.6) / q) * q, q, q);
         const sx = Math.round((cx - rr * 0.5) / q) * q;
         const sy = Math.round((cy - rr * 0.12) / q) * q;
@@ -547,9 +335,9 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
     case 'nieve': {
       // Ventisqueros junto a las paredes y placas de hielo que brillan
       const drift = (x: number, y: number, rr: number) => {
-        stepBlob(g, 0xb8cce0, 1, x, y + q * 2, rr, rr * 0.4, q);
-        stepBlob(g, 0xffffff, 1, x, y, rr, rr * 0.38, q);
-        stepBlob(g, 0xf4faff, 1, x - q * 2, y - q, rr * 0.5, rr * 0.18, q);
+        blob(0xb8cce0, 1, x, y + q * 2, rr, rr * 0.4);
+        blob(0xffffff, 1, x, y, rr, rr * 0.38);
+        blob(0xf4faff, 1, x - q * 2, y - q, rr * 0.5, rr * 0.18);
       };
       for (let x = room.x0 + 40; x < room.x1 - 20; x += 90 + r() * 90) {
         if (!open.up && Math.abs(x - (room.x0 + room.x1) / 2) > 80) drift(x, room.y0 + 14, 30 + r() * 20);
@@ -559,8 +347,8 @@ function drawFloorFeatures(g: G, b: BiomeLook, room: Rect, r: () => number, q: n
         const cx = rx();
         const cy = ry();
         const rr = 34 + r() * 20;
-        stepBlob(g, 0x8ec4e4, 1, cx, cy, rr + q, rr * 0.45 + q, q);
-        stepBlob(g, 0xbfe2f6, 1, cx, cy, rr, rr * 0.45, q);
+        blob(0x8ec4e4, 1, cx, cy, rr + q, rr * 0.45 + q);
+        blob(0xbfe2f6, 1, cx, cy, rr, rr * 0.45);
         g.fillStyle(0xffffff, 1).fillRect(cx - rr * 0.5, cy - q * 2, q * 4, q).fillRect(cx + q * 3, cy + q, q * 2, q);
         g.fillStyle(0x8ec4e4, 1).fillRect(cx - q * 2, cy - q * 3, q, q * 5);
         shiny.push([cx, cy]);
@@ -827,14 +615,7 @@ function shadeFloorDrip(g: G, x: number, y: number, q: number) {
 
 /** Crea (una vez por bioma) las texturas del decorado. */
 export function bakeRoomDecor(scene: Phaser.Scene, b: BiomeLook) {
-  const outKey = `outside-${b.id}`;
-  if (!scene.textures.exists(outKey)) {
-    const g = scene.make.graphics({}, false);
-    drawOutside(g, b, OUTSIDE[b.id] ?? 'trees');
-    g.generateTexture(outKey, OUT_TEX, OUT_TEX);
-    g.destroy();
-    scene.textures.get(outKey).setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
+  outsideKey(scene, b);
   (DECALS[b.id] ?? DECALS.bosque).forEach((d, i) => {
     const key = `decal-${b.id}-${i}`;
     if (scene.textures.exists(key)) return;
@@ -876,7 +657,7 @@ export function decorateRoom(
   bakeRoomDecor(scene, b);
   const r = rng(seed * 7919 + 13);
   // Paisaje de fuera, detrás de todo
-  scene.add.tileSprite(cell.x, cell.y, cell.w, cell.h, `outside-${b.id}`).setOrigin(0).setTileScale(OUTSIDE_SCALE).setDepth(-1);
+  addOutside(scene, b, cell.x, cell.y, cell.w, cell.h, -1);
 
   const w = room.x1 - room.x0;
   const h = room.y1 - room.y0;
@@ -893,7 +674,8 @@ export function decorateRoom(
   }
   // Las losas grandes (cueva, volcán, cumbre) ya cambian de tono una a una: una mancha encima corta las losas
   const slabs = b.id === 'cueva' || b.id === 'volcan' || b.id === 'cumbre';
-  for (let i = 0; i < (tileGrid || slabs ? 0 : 7); i++) {
+  // …y la hierba, la nieve y la arena traen sus propios claros (floorArt.ts)
+  for (let i = 0; i < (tileGrid || slabs || isPaintedFloor(b.id) ? 0 : 7); i++) {
     const c = shade(b.colors.floor, r() < 0.5 ? -0.07 : 0.08);
     const px = room.x0 + 40 + r() * (w - 80);
     const py = room.y0 + 40 + r() * (h - 80);
@@ -968,7 +750,6 @@ export function decorateRoom(
   const ox0 = room.x0 - wall;
   const oy0 = room.y0 - wall;
   const ow = W2 + wall * 2;
-  const oh = H2 + wall * 2;
   const cap = (x: number, y: number, cw: number, ch: number, horiz: boolean) => {
     relief.fillStyle(capC, 1).fillRect(x, y, cw, ch);
     // Motas para que la piedra no sea plana

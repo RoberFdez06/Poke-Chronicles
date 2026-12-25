@@ -1,7 +1,7 @@
 // Arte de los easter eggs (supervisor): el camión de la sala secreta, la figura glitch de MissingNo. (un bloque de
 // ruido de colores, dibujo propio) y el destello de "error" de pantalla. Todo pixel art hecho con rectángulos.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval } from '../theme';
 
 const K = 0x18202c;
 
@@ -12,7 +12,7 @@ export function drawTruck(sc: Phaser.Scene, x: number, y: number) {
   const P = 5;
   const r = (cx: number, cy: number, w: number, h: number, col: number) => g.fillStyle(col, 1).fillRect(cx * P, cy * P, w * P, h * P);
   // Sombra
-  g.fillStyle(0x000000, 0.28).fillEllipse(0, 2, 32 * P, 7 * P);
+  pixOval(g.fillStyle(0x000000, 0.28), 0, 2, 32 * P, 7 * P, P);
   // Caja (detrás) y cabina (delante, a la derecha)
   r(-15, -12, 18, 11, K);
   r(-14, -11, 16, 9, 0xf4f4f0);
@@ -74,7 +74,7 @@ export function drawGlitchFigure(sc: Phaser.Scene, x: number, y: number) {
   const draw = () => {
     if (!c.active) return ev.remove();
     g.clear();
-    g.fillStyle(0x000000, 0.25).fillEllipse(0, 4, cols * P * 1.2, 16);
+    pixOval(g.fillStyle(0x000000, 0.25), 0, 4, cols * P * 1.2, 16, P);
     for (let j = 0; j < rows; j++) {
       // Forma irregular que cambia: más ancha abajo, con huecos
       const w = Math.max(2, Math.min(cols, 2 + Math.floor(Math.random() * 5)));

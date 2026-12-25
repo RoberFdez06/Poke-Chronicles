@@ -3,7 +3,7 @@
 // telaraña), enlaces de sinergia entre torres (y el Dúo, más vistoso) y las marcas de los enemigos con truco. Con
 // pocos efectos (lowFx) queda quieto. Solo dibujo: la partida es src/data/towerDefense/engine.ts.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval, strokePixelOval } from '../theme';
 import { darkOf, lightOf } from './pixelFx';
 import type { MapGeom } from './tdArt';
 import type { TerrainCell } from '../../data/towerDefense/variants';
@@ -99,7 +99,8 @@ export function drawTrap(g: G, cx: number, cy: number, kind: TrapKind, uses: num
     const a = (i / 4) * Math.PI;
     for (let r = -14; r <= 14; r += 3) px(g, c, cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.6, 2, 2, 0.85);
   }
-  g.lineStyle(1, c, 0.7).strokeEllipse(cx, cy, 16, 10).strokeEllipse(cx, cy, 26, 16);
+  g.fillStyle(c, 0.7);
+  strokePixelOval(strokePixelOval(g, cx, cy, 16, 10), cx, cy, 26, 16);
   for (let i = 0; i < uses; i++) g.fillStyle(OUT, 1).fillRect(cx - 10 + i * 6, cy + 10, 5, 5).fillStyle(c, 1).fillRect(cx - 9 + i * 6, cy + 11, 3, 3);
 }
 
@@ -118,7 +119,7 @@ export function drawLink(g: G, x1: number, y1: number, x2: number, y2: number, c
   }
   if (duo && !still) {
     const p = (Math.sin(t / 200) + 1) / 2;
-    g.fillStyle(0xffd34d, 0.15 + 0.15 * p).fillCircle((x1 + x2) / 2, (y1 + y2) / 2, 8 + p * 4);
+    pixOval(g.fillStyle(0xffd34d, 0.15 + 0.15 * p), (x1 + x2) / 2, (y1 + y2) / 2, 16 + p * 8, undefined, P);
   }
 }
 
@@ -151,7 +152,7 @@ export function drawTrickMark(g: G, kind: string, x: number, y: number, sprX: nu
   } else if (kind === 'adapter') {
     // Anillo del color del tipo que resiste
     const p = still ? 0.6 : 0.45 + 0.35 * Math.sin(t / 180);
-    g.lineStyle(2, color, p).strokeEllipse(sprX, sprY + 6, 38, 16);
+    strokePixelOval(g.fillStyle(color, p), sprX, sprY + 6, 38, 16);
     g.fillStyle(OUT, 1).fillRect(x - 12, y - 3, 10, 10);
     g.fillStyle(color, 1).fillRect(x - 11, y - 2, 8, 8);
     g.fillStyle(darkOf(color), 1).fillRect(x - 11, y + 4, 8, 2);

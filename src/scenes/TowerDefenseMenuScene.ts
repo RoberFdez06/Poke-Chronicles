@@ -7,7 +7,6 @@ import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
 import { playTdMenuMusic, releaseMusic } from '../ui/audio';
 import { fitDesign } from '../ui/layout';
-import { touchOnlyDevice } from '../data/controls';
 import { gridCell, levelsLayout, mapsLayout, menuFrame, menuUnits, teamLayout, type GridFit, type TeamTouchLayout } from '../data/towerDefense/touchMenu';
 import type { Rect } from '../data/towerDefense/touchTd';
 import { fitTextIn, tdTouchView, useTdTouchWidth } from '../ui/tdTouchScene';
@@ -44,6 +43,7 @@ import { classifyRarity, RARITY_LABEL, type Rarity, type SpeciesFact } from '../
 import { typeNameEs } from '../data/types';
 import { activeStorage } from '../data/storage';
 import { accountInfo } from '../net/cloud';
+import { addIcon } from '../ui/art/icons';
 
 /** Lo que se pasa a la partida de cada Pokémon del equipo (las estadísticas se piden allí). */
 export interface TdPick {
@@ -70,7 +70,6 @@ export const tdMonKey = (id: number) => `tdmon-${id}`;
 const NAVY = '#2b3a67';
 const COLS = 6;
 const ROWS = 4;
-const PER_PAGE = COLS * ROWS;
 const GRID = { cols: COLS, rows: ROWS };
 /** Lado del sprite en la casilla y lo máximo que crece al enfocarlo (sin salirse de la baldosa de 72). */
 const SPRITE_BOX = 50;
@@ -869,7 +868,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
         const parts: Phaser.GameObjects.GameObject[] = [g, img, icon];
         if (canHitAir(p)) parts.push(this.add.image(x + 24 * ck, y + 7 * ck, classIconKey('air')).setOrigin(0).setScale(1.5 * ck));
         parts.push(this.add.text(x + inner / 2, y + inner - 9 * ck, `${towerCost(p)} $`, { fontFamily: UI.FONT, fontSize: `${u ? u.fontMin : 12}px`, fontStyle: 'bold', color: '#ffe082' }).setOrigin(0.5, 1).setStroke('#18202c', 3));
-        if (inTeam) parts.push(this.add.text(x + inner - 4 * ck, y + 3 * ck, '✓', { fontFamily: UI.FONT, fontSize: `${Math.round(16 * ck)}px`, color: '#7cf07a' }).setOrigin(1, 0).setStroke('#18202c', 3));
+        if (inTeam) parts.push(addIcon(this, x + inner - 11 * ck, y + 11 * ck, 'check', 1.1 * ck));
         const z = this.add.zone(x, y, inner, inner).setOrigin(0).setInteractive({ useHandCursor: true });
         z.on('pointerover', () => {
           this.zone = 'grid';

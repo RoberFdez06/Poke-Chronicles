@@ -4,7 +4,7 @@
 // niebla, brasas, copos, burbujas, chispas, hojas…). Colores de TYPE_COLORS y TYPE_FX. Con pocos efectos (lowFx)
 // queda quieto. Solo dibujo: la lógica es src/data/towerDefense/themes.ts y variants.ts.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval, strokePixelOval } from '../theme';
 import { darkOf, lightOf, mixColor } from './pixelFx';
 import { TYPE_FX } from './typeFx';
 import { typeColor } from '../../data/types';
@@ -23,7 +23,8 @@ export const TYPE_GLYPH: Readonly<Record<string, readonly string[]>> = {
   normal: ['..WWW..', '.W...W.', 'W.....W', 'W..D..W', 'W.....W', '.W...W.', '..WWW..'],
   fire: ['...W...', '..WW...', '..WWW.W', '.WWDWW.', 'WWDDDWW', 'WWDDDWW', '.WWWWW.'],
   water: ['...W...', '..WWW..', '.WWWWW.', '.WDWWW.', 'WWDWWWW', 'WWWWWWW', '.WWWWW.'],
-  electric: ['....WW.', '...WW..', '..WW...', '.WWWWW.', '...WW..', '..WW...', '.WW....'],
+  // Un enchufe: el rayo de siempre parecía un emoji
+  electric: ['..W.W..', '..W.W..', '.WWWWW.', '.WWWWW.', '.WDDDW.', '..WWW..', '...W...'],
   grass: ['....WWW', '..WWWWW', '.WWWDWW', '.WWDWW.', 'WWDWW..', 'WDWW...', 'D......'],
   ice: ['...W...', '.W.W.W.', '..WWW..', 'WWWDWWW', '..WWW..', '.W.W.W.', '...W...'],
   fighting: ['.WWWW..', 'WWWWWW.', 'WDWDWDW', 'WWWWWWW', 'WWWWWW.', '.WWWW..', '.WWW...'],
@@ -269,7 +270,8 @@ export function drawThemeTerrain(g: G, q: TerrainCell, geo: MapGeom) {
       break;
     case 'arenas':
       g.fillStyle(0xc89850, 1).fillRect(X + P, Y + P, S - P * 2, S - P * 2);
-      g.lineStyle(P - 1, 0x8a6030, 0.8).strokeCircle(X + S / 2, Y + S / 2, S / 4).strokeCircle(X + S / 2, Y + S / 2, S / 8);
+      g.fillStyle(0x8a6030, 0.8);
+      strokePixelOval(strokePixelOval(g, X + S / 2, Y + S / 2, S / 2, S / 2, P, P), X + S / 2, Y + S / 2, S / 4, S / 4, P, P);
       px(g, 0xf0d898, X + P * 4, Y + P * 3, P * 2, P);
       break;
     case 'seda': {
@@ -280,7 +282,8 @@ export function drawThemeTerrain(g: G, q: TerrainCell, geo: MapGeom) {
         const a = (k * Math.PI) / 4;
         g.lineBetween(cx - Math.cos(a) * 20, cy - Math.sin(a) * 20, cx + Math.cos(a) * 20, cy + Math.sin(a) * 20);
       }
-      g.strokeCircle(cx, cy, 8).strokeCircle(cx, cy, 15);
+      g.fillStyle(0xffffff, 0.85);
+      strokePixelOval(strokePixelOval(g, cx, cy, 16), cx, cy, 30);
       break;
     }
     case 'losas':
@@ -502,5 +505,5 @@ function drawSoul(g: G, x: number, y: number, a: number) {
   px(g, 0xe8e0ff, x + P, y + P, P, P, a);
   px(g, 0x3a2a5a, x - P, y - P, P, P, a);
   px(g, 0x3a2a5a, x + P, y - P, P, P, a);
-  g.fillStyle(0xa080ff, 0.12 * a).fillCircle(x + 1, y, 9);
+  pixOval(g.fillStyle(0xa080ff, 0.12 * a), x + 1, y, 18, 18, P);
 }

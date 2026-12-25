@@ -3,6 +3,7 @@ import { touchOnlyDevice } from '../data/controls';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { addLogo, addSparkles } from '../ui/art/logo';
 import { addIcon } from '../ui/art/icons';
+import { addShadow, standOnFeet } from '../ui/art/shadow';
 import { FONT, fadeIn, goTo } from '../ui/theme';
 import { COVER_H, COVER_W, DCX, DCY, DH, DW, fitDesign } from '../ui/layout';
 import { audioReady, playMenuMusic, restoreMusicVolume, sfx, softMusicIn, unlockAudio } from '../ui/audio';
@@ -161,8 +162,8 @@ export class TitleScene extends Phaser.Scene {
     const y = DH * 0.9;
     const x0 = right ? -60 : DW + 60;
     const x1 = right ? DW + 60 : -60;
-    const shadow = this.add.ellipse(x0, y + 4 * u, 46 * u, 12 * u, 0x000000, 0.3).setDepth(4);
-    const img = this.add.image(x0, y, key).setOrigin(0.5, 0.9).setScale(1.2 * u).setFlipX(right).setDepth(4);
+    const shadow = addShadow(this, x0, y + 4 * u, 46 * u, 12 * u).setDepth(4);
+    const img = standOnFeet(this.add.image(x0, y + 4 * u, key)).setScale(1.2 * u).setFlipX(right).setDepth(4);
     const ms = 4200 + Math.random() * 1800;
     this.tweens.add({ targets: [img, shadow], x: x1, duration: ms, ease: 'Linear', onComplete: () => [img, shadow].forEach((o) => o.destroy()) });
     // Pasitos y, a mitad, un salto
@@ -187,7 +188,7 @@ export class TitleScene extends Phaser.Scene {
     if (ok) this.cameras.main.flash(400, 255, 236, 140);
     const u = DH / 640;
     const t = this.add
-      .text(DW / 2, DH * 0.86, ok ? '¡Código secreto! Tu próxima tirada del gacha será shiny ★' : 'El código secreto ya se ha usado hoy', {
+      .text(DW / 2, DH * 0.86, ok ? '¡Código secreto! Tu próxima tirada del gacha será shiny' : 'El código secreto ya se ha usado hoy', {
         fontFamily: FONT, fontSize: `${Math.round(20 * u)}px`, fontStyle: 'bold', color: ok ? '#ffe066' : '#f8f8f0',
       })
       .setOrigin(0.5).setDepth(30).setStroke('#2b3a67', 6);

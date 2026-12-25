@@ -2,9 +2,16 @@
 // símbolo mega; las auras (mega ligera y roja del Dinamax para las formas sin sprite propio); el icono de la Mega
 // Piedra del HUD y la barra de poder con las marcas de cada forma. Píxel gordo y redibujado a saltos, como formsFx.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval } from '../theme';
 import { dustBurst, starBurst } from './combatFx';
-import { PX, animate, darkOf, lightOf, mixColor, pixDebris, pixRing } from './pixelFx';
+import { arc, boltLine, glint, GPen, strip, TAU, TPen } from './cel';
+import { drawMotif } from './motifArt';
+import { rampFor, typeOfColor } from './pixelPalette';
+import { PX, animate, pixDebris, pixRing } from './pixelFx';
+import { stageGraphics } from './pixelStage';
+import { beacon, dot, gemstone, gloom, hoop, megaGems, megaHoop } from './strokes';
+import { darkOf, lightOf } from './tint';
+import type { Look } from '../../data/moveSignatures';
 import { POWER_FORMS, Z_MOVE_COST } from '../../data/powerForm';
 import { POWER_METER_MAX } from '../../data/powerMeter';
 import type { MegaCineFrame, MegaFxStyle } from '../../scenes/megaCinematic';
@@ -28,43 +35,34 @@ function disc(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, c
 }
 
 /** Símbolo mega: aro de tres colores con la hélice de dos hebras cruzándolo en diagonal. */
-export function drawMegaSymbol(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, t: number, a = 1, s = PX) {
-  const n = Math.max(12, Math.round((r * 6.283) / s));
-  for (let i = 0; i < n; i++) {
-    const ang = (i / n) * 6.283;
-    px(g, x + Math.cos(ang) * r, y + Math.sin(ang) * r, OUT, a, s + 4);
+export function drawMegaSymbol(g: Phaser.GameObjects.Graphics, x: number, y: number, r0: number, t: number, a = 1, _s = PX) {
+  const r = r0 * Math.min(1, 0.3 + a);
+  if (a < 0.06 || r < 3) return;
+  const p = new TPen(new GPen(g), x, y, 0, r);
+  p.ball(0, 0, 1.2, 1.2, OUT);
+  for (let i = 0; i < 3; i++) arc(p, 0, 0, 0.98, 0.98, 0.14, MEGA_COLS[i], (i / 3) * TAU, ((i + 1.02) / 3) * TAU);
+  p.ball(0, 0, 0.82, 0.82, 0x2a2450);
+  const q = new TPen(p, 0, 0, -Math.PI / 4);
+  const strand = (o: number, w: number) => Array.from({ length: 13 }, (_, i) => { const d = -0.74 + (i / 12) * 1.48; return [d, Math.sin(d * 4.2 + t * 0.006 + o) * 0.3, w] as const; });
+  for (const [o, c] of [[0, MEGA_COLS[0]], [Math.PI, MEGA_COLS[2]]] as const) {
+    strip(q, strand(o, 0.17), OUT);
+    strip(q, strand(o, 0.1), c);
   }
-  for (let i = 0; i < n; i++) {
-    const ang = (i / n) * 6.283;
-    px(g, x + Math.cos(ang) * r, y + Math.sin(ang) * r, MEGA_COLS[Math.floor((i / n) * 3)], a, s);
-  }
-  // hélice: dos hebras que se cruzan girando (la de delante blanca)
-  const L = r * 0.78;
-  for (let d = -L; d <= L; d += s * 0.75) {
-    const ph = (d / L) * Math.PI * 1.2 + t * 0.006;
-    const off = Math.sin(ph) * r * 0.32;
-    const ax = x + d * 0.7071;
-    const ay = y - d * 0.7071;
-    const front = Math.cos(ph) > 0;
-    px(g, ax + off * 0.7071, ay + off * 0.7071, front ? 0xffffff : MEGA_COLS[0], a, s);
-    px(g, ax - off * 0.7071, ay - off * 0.7071, front ? MEGA_COLS[2] : 0xffffff, a, s);
-  }
+  for (const d of [-0.5, 0, 0.5]) { const o = Math.sin(d * 4.2 + t * 0.006) * 0.3; strip(q, [[d, -o, 0.045], [d, o, 0.045]], 0xffffff); }
 }
 
-/** Mega Piedra: esfera de cristal con la hélice dentro y un brillo (la usan el efecto y el HUD). */
-export function drawMegaStone(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, base: number, t: number, a = 1, s = PX) {
-  disc(g, x, y, r + s * 0.7, OUT, a, s);
-  disc(g, x, y, r, darkOf(base), a, s);
-  disc(g, x - s * 0.5, y - s * 0.5, r * 0.78, base, a, s);
-  disc(g, x - r * 0.3, y - r * 0.3, r * 0.4, lightOf(base), a, s);
-  // hélice interior (dos hebras de colores que giran)
-  for (let d = -r * 0.6; d <= r * 0.6; d += s) {
-    const ph = (d / r) * 4 + t * 0.005;
-    const off = Math.sin(ph) * r * 0.28;
-    px(g, x + d * 0.7 + off * 0.7, y - d * 0.7 + off * 0.7, Math.cos(ph) > 0 ? MEGA_COLS[0] : MEGA_COLS[1], a, s);
-    px(g, x + d * 0.7 - off * 0.7, y - d * 0.7 - off * 0.7, Math.cos(ph) > 0 ? MEGA_COLS[2] : 0xffffff, a, s);
-  }
-  px(g, x - r * 0.45, y - r * 0.5, 0xffffff, a, s);
+/** Mega Piedra: esfera de cristal con la hélice dentro y un brillo. */
+export function drawMegaStone(g: Phaser.GameObjects.Graphics, x: number, y: number, r0: number, base: number, t: number, a = 1, _s = PX) {
+  const r = r0 * Math.min(1, 0.3 + a);
+  if (a < 0.06 || r < 3) return;
+  const p = new TPen(new GPen(g), x, y, 0, r);
+  p.ball(0, 0, 1.18, 1.18, OUT);
+  p.ball(0, 0, 1, 1, darkOf(base));
+  p.ball(-0.06, -0.08, 0.86, 0.86, base);
+  p.ball(-0.26, -0.3, 0.42, 0.42, lightOf(base));
+  const q = new TPen(p, 0, 0, -Math.PI / 4);
+  for (const [o, c] of [[0, MEGA_COLS[0]], [2.1, MEGA_COLS[1]], [4.2, MEGA_COLS[2]]] as const) strip(q, Array.from({ length: 9 }, (_, i) => { const d = -0.62 + (i / 8) * 1.24; return [d, Math.sin(d * 4 + t * 0.005 + o) * 0.3, 0.1 * (1 - (d / 0.75) ** 2) + 0.02] as const; }), c);
+  p.ball(-0.42, -0.48, 0.18, 0.14, 0xffffff);
 }
 
 /**
@@ -89,7 +87,7 @@ export function playerMegaFx(scene: Phaser.Scene, x: number, y: number, feetY: n
       for (let i = 0; i < 10; i++) {
         const ang = (i / 10) * 6.283 + t * 0.004;
         const rr = 24 + Math.sin(t / 90 + i) * 4;
-        px(g, x + Math.cos(ang) * rr, sy + Math.sin(ang) * rr, i % 2 ? 0xffffff : MEGA_COLS[i % 3], sa * 0.85);
+        dot(g, x + Math.cos(ang) * rr, sy + Math.sin(ang) * rr, i % 2 ? 0xffffff : MEGA_COLS[i % 3], sa * 0.85);
       }
       drawMegaStone(g, x, sy, 14, 0x9ad8ff, t, sa);
       // 2) rayos de luz de la piedra al Pokémon
@@ -99,7 +97,7 @@ export function playerMegaFx(scene: Phaser.Scene, x: number, y: number, feetY: n
           for (let d = 0; d < 1; d += 0.06) {
             const bx = Phaser.Math.Linear(x, x + side * 34, d) + Math.sin(d * 9 + t / 60) * 3;
             const by = Phaser.Math.Linear(sy + 14, y, d);
-            px(g, bx, by, d * 17 % 2 < 1 ? 0xffffff : light, ba, PX);
+            dot(g, bx, by, d * 17 % 2 < 1 ? 0xffffff : light, ba, PX);
           }
         }
       }
@@ -110,26 +108,17 @@ export function playerMegaFx(scene: Phaser.Scene, x: number, y: number, feetY: n
       const ca = k > 0.72 ? 1 - (k - 0.72) / 0.06 : 1;
       const h = (feetY - top + 24) * grow;
       const cy = feetY - h / 2;
-      const rx = 34;
-      const ry = Math.max(PX, h / 2);
-      for (let yy = -ry; yy <= ry; yy += PX) {
-        const half = rx * Math.sqrt(Math.max(0, 1 - (yy / ry) ** 2));
-        const yi = Math.round((cy + yy) / PX);
-        for (let xx = -half; xx <= half; xx += PX) {
-          const edge = Math.abs(xx) > half - PX;
-          // franjas que suben (luz que se mueve por la crisálida)
-          const band = (yi + Math.floor(t / 70)) % 4 === 0;
-          const c = edge ? OUT : band ? 0xffffff : Math.abs(xx) > half * 0.6 ? color : light;
-          px(g, x + xx, cy + yy, c, ca * (edge ? 0.9 : 0.8));
-        }
-      }
+      const rx = 36 * ca;
+      const ry = Math.max(6, (h / 2) * ca);
+      const R = rampFor(color);
+      const p = new GPen(g);
+      // Crisálida: huevo de luz con franjas que suben
+      for (const [q, c] of [[1.08, R[1]], [1, R[3]], [0.86, R[4]], [0.62, R[5]], [0.36, 0xffffff]] as const) p.ball(x, cy, rx * q, ry * q, c);
+      for (let i = 0; i < 5; i++) { const f = ((t * 0.0011 + i / 5) % 1) * 2 - 1; const half = Math.sqrt(Math.max(0, 1 - f * f)); if (half > 0.2) arc(p, x, cy - f * ry, rx * half, rx * half * 0.3, 2.4, i % 2 ? 0xffffff : R[3], 0.15, Math.PI - 0.15, true); }
       // grietas blancas al final
       if (k > 0.58) {
-        const crack = (k - 0.58) / 0.14;
-        for (let i = 0; i < 5; i++) {
-          const ang = i * 1.3 + 0.4;
-          for (let d = 0; d < crack * rx; d += PX) px(g, x + Math.cos(ang) * d + (d % 12 ? 0 : PX), cy + Math.sin(ang) * d * 1.4, 0xffffff, ca);
-        }
+        const crack = Math.min(1, (k - 0.58) / 0.12);
+        for (let i = 0; i < 6; i++) { const b = i * 1.05 + 0.4; strip(p, boltLine(x, cy, x + Math.cos(b) * crack * rx, cy + Math.sin(b) * crack * ry, 5, i, 3, 0.2), 0xffffff); }
       }
     }
     // 4) símbolo mega grande que aparece al romperse y se desvanece subiendo
@@ -167,7 +156,7 @@ export function playerFormAura(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite
   }
   const now = scene.time.now;
   if (!st) {
-    st = { g: scene.add.graphics(), at: 0 };
+    st = { g: stageGraphics(scene, s.depth - 0.05), at: 0 };
     auras.set(s, st);
   }
   st.g.setDepth(s.depth - 0.05);
@@ -182,8 +171,9 @@ export function playerFormAura(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite
   // silueta de luz más grande (formas sin sprite): capas de óvalo que laten
   if (big) {
     const pulse = 1 + 0.05 * Math.sin(t / 220);
-    disc(g, s.x, cy, half * 1.3 * pulse, darkOf(main), 0.35, PX, (hgt / (half * 2)) * 0.95);
-    disc(g, s.x, cy, half * 1.12 * pulse, lightOf(main), 0.3, PX, (hgt / (half * 2)) * 0.95);
+    const p = new GPen(g);
+    p.ball(s.x, cy, half * 1.3 * pulse, hgt * 0.62 * pulse, main, 0.14);
+    p.ball(s.x, cy, half * 1.05 * pulse, hgt * 0.52 * pulse, lightOf(main), 0.32);
   }
   if (kind === 'max') {
     // Dinamax (rediseño): nubes rojas de píxel opacas pegadas a lo que mide el dibujo, por detrás (formCineFx.ts).
@@ -192,37 +182,17 @@ export function playerFormAura(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite
   }
   if (kind === 'tera') return drawTeraAura(g, s.x, feetY, half, hgt, color, t);
   // aro a los pies (perspectiva): en la mega de tres colores que giran, en el Dinamax rojo y blanco
-  const n = 18;
-  for (let i = 0; i < n; i++) {
-    const ang = (i / n) * 6.283 + t * 0.0016;
-    const col = MEGA_COLS[i % 3];
-    if ((i + Math.floor(t / 160)) % 6 === 0) continue;
-    px(g, s.x + Math.cos(ang) * half * 1.15, feetY + Math.sin(ang) * half * 0.38, col, 0.75);
-  }
+  megaHoop(g, s.x, feetY, half * 1.15, t);
   if (kind === 'mega') {
-    // chispas del tipo que suben por los lados haciendo hélice
-    for (let i = 0; i < 8; i++) {
-      const rise = (t * 0.07 + i * 31) % (hgt * 1.1);
-      const sx = s.x + Math.sin(rise * 0.06 + i * 3.1) * half * 0.95;
-      px(g, sx, feetY - rise, i % 2 ? lightOf(color) : 0xffffff, 0.85 * (1 - rise / (hgt * 1.1)));
-    }
+    megaGems(g, s.x, feetY, half * 0.95, hgt, 8, t, 6);
     // símbolo mega pequeño que asoma sobre la cabeza de vez en cuando
     const cyc = (t % 3000) / 3000;
     if (cyc < 0.3) drawMegaSymbol(g, s.x, feetY - hgt - 14 - cyc * 20, 10, t, Math.sin((cyc / 0.3) * Math.PI) * 0.9, 4);
   }
 }
 
-/** Gema de cristal (rombo con facetas: arriba a la izquierda clara, abajo a la derecha oscura) de radio r. */
-function gemPx(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, a = 1, s = 4) {
-  for (let dy = -r; dy <= r; dy += s) {
-    const halfW = r - Math.abs(dy);
-    for (let dx = -halfW; dx <= halfW; dx += s) {
-      const edge = Math.abs(dx) >= halfW - s / 2 || Math.abs(dy) >= r - s / 2;
-      const c = edge ? OUT : dx <= 0 && dy <= 0 ? lightOf(color) : dx > 0 && dy > 0 ? darkOf(color) : color;
-      px(g, x + dx, y + dy, c, a, s);
-    }
-  }
-}
+/** Gema de cristal de radio r. */
+const gemPx = (g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, color: number, a = 1, _s = 4) => gemstone(g, x, y, r, color, a);
 
 /**
  * Teracristal: corona de cristal sobre la cabeza (cinco gemas del color del tipo, la del centro más alta), facetas que
@@ -251,9 +221,7 @@ function drawTeraAura(g: Phaser.GameObjects.Graphics, x: number, feetY: number, 
     if (cyc > 0.25) continue;
     const gx = x + Math.sin(i * 2.4 + Math.floor((t + i * 700) / 2100)) * half * 0.9;
     const gy = feetY - hgt * (0.3 + 0.25 * i);
-    const sz = 4 + Math.round(Math.sin((cyc / 0.25) * Math.PI) * 8);
-    g.fillStyle(0xffffff, 0.95).fillRect(snapTo(gx, 2) - sz / 2, snapTo(gy, 2) - 1, sz, 3);
-    g.fillStyle(0xffffff, 0.95).fillRect(snapTo(gx, 2) - 1, snapTo(gy, 2) - sz / 2, 3, sz);
+    glint(new GPen(g), gx, gy, 13 * Math.sin((cyc / 0.25) * Math.PI), 0xffffff);
   }
 }
 
@@ -263,7 +231,7 @@ function drawTeraAura(g: Phaser.GameObjects.Graphics, x: number, feetY: number, 
  */
 export function drawPowerSelHud(g: Phaser.GameObjects.Graphics, x: number, y: number, state: 'used' | 'idle' | 'ready' | 'on', fill: number, t: number, color: number) {
   const anim = !lowFx();
-  g.fillStyle(0x101828, 1).fillCircle(x, y, 18);
+  pixOval(g.fillStyle(0x101828, 1), x, y, 36, 36, 3);
   const n = 24;
   for (let i = 0; i < n; i++) {
     const ang = -Math.PI / 2 + (i / n) * 6.283;
@@ -277,6 +245,22 @@ export function drawPowerSelHud(g: Phaser.GameObjects.Graphics, x: number, y: nu
   }
 }
 
+/** La Mega Piedra del HUD, en cuadros de lado `s` (el HUD no pasa por el escenario de píxel). */
+function stoneHud(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, base: number, t: number, a = 1, s = PX) {
+  disc(g, x, y, r + s * 0.7, OUT, a, s);
+  disc(g, x, y, r, darkOf(base), a, s);
+  disc(g, x - s * 0.5, y - s * 0.5, r * 0.78, base, a, s);
+  disc(g, x - r * 0.3, y - r * 0.3, r * 0.4, lightOf(base), a, s);
+  // hélice interior (dos hebras de colores que giran)
+  for (let d = -r * 0.6; d <= r * 0.6; d += s) {
+    const ph = (d / r) * 4 + t * 0.005;
+    const off = Math.sin(ph) * r * 0.28;
+    px(g, x + d * 0.7 + off * 0.7, y - d * 0.7 + off * 0.7, Math.cos(ph) > 0 ? MEGA_COLS[0] : MEGA_COLS[1], a, s);
+    px(g, x + d * 0.7 - off * 0.7, y - d * 0.7 - off * 0.7, Math.cos(ph) > 0 ? MEGA_COLS[2] : 0xffffff, a, s);
+  }
+  px(g, x - r * 0.45, y - r * 0.5, 0xffffff, a, s);
+}
+
 /**
  * Icono de la Mega Piedra / botón de poder en el HUD. `state`: 'used' (gastada este piso), 'idle', 'ready' (brilla y
  * le orbitan chispas) u 'on' (forma activa: aro dorado que se vacía según `fill`). Píxel pequeño (3 px) para el HUD.
@@ -285,8 +269,8 @@ export function drawMegaStoneHud(g: Phaser.GameObjects.Graphics, x: number, y: n
   const anim = !lowFx();
   const base = state === 'used' ? 0x4a5468 : state === 'ready' ? 0x8fd3ff : state === 'on' ? 0xb8a0ff : 0x5a7a98;
   const tt = anim && state !== 'used' ? t : 0;
-  g.fillStyle(0x101828, 1).fillCircle(x, y, 18);
-  drawMegaStone(g, x, y, 12, base, tt, state === 'used' ? 0.7 : 1, 3);
+  pixOval(g.fillStyle(0x101828, 1), x, y, 36, 36, 3);
+  stoneHud(g, x, y, 12, base, tt, state === 'used' ? 0.7 : 1, 3);
   if (state === 'on') {
     const n = 28;
     for (let i = 0; i < n; i++) {
@@ -357,61 +341,10 @@ export function drawPowerMeterFill(g: Phaser.GameObjects.Graphics, x: number, y:
   }
 }
 
-/** Una partícula de la carga con la forma de su tipo (ascuas, gotas, chispas, cristales, hojas, humo, escamas, rocas, estrellas). */
-function typeMote(g: Phaser.GameObjects.Graphics, style: MegaFxStyle, x: number, y: number, c: number, light: number, t: number, i: number, a: number) {
-  switch (style) {
-    case 'embers':
-      px(g, x, y, light, a);
-      px(g, x, y + PX, c, a * 0.8);
-      px(g, x, y + PX * 2, 0xff5a1e, a * 0.4);
-      break;
-    case 'drops':
-      px(g, x, y - PX, 0xffffff, a * 0.9);
-      px(g, x - PX / 2, y, light, a);
-      px(g, x + PX / 2, y, c, a);
-      break;
-    case 'sparks': {
-      const z = (Math.floor(t / 60) + i) % 2 ? PX : -PX;
-      px(g, x, y, 0xffffff, a);
-      px(g, x + z, y + PX, light, a);
-      px(g, x, y + PX * 2, c, a * 0.8);
-      break;
-    }
-    case 'crystals':
-      px(g, x, y - PX, 0xffffff, a);
-      px(g, x - PX, y, light, a);
-      px(g, x + PX, y, light, a);
-      px(g, x, y + PX, c, a);
-      break;
-    case 'leaves': {
-      const d = Math.sin(t / 90 + i) > 0 ? 1 : -1;
-      px(g, x, y, light, a);
-      px(g, x + PX * d, y + PX, c, a);
-      break;
-    }
-    case 'smoke':
-      px(g, x, y, c, a * 0.6, PX * 2);
-      px(g, x + PX, y - PX, light, a * 0.5);
-      break;
-    case 'scales':
-      px(g, x, y, light, a);
-      px(g, x + PX, y, c, a);
-      px(g, x + PX / 2, y + PX, darkOf(c), a);
-      break;
-    case 'rocks':
-      px(g, x, y, c, a, PX * 2);
-      px(g, x - PX / 2, y - PX / 2, light, a);
-      break;
-    default:
-      px(g, x, y, 0xffffff, a);
-      if ((Math.floor(t / 80) + i) % 2) {
-        px(g, x - PX, y, light, a * 0.7);
-        px(g, x + PX, y, light, a * 0.7);
-        px(g, x, y - PX, light, a * 0.7);
-        px(g, x, y + PX, light, a * 0.7);
-      }
-  }
-}
+/** Con qué se carga cada estilo: el motivo que cae en espiral hacia el Pokémon. */
+const CHARGE: Readonly<Record<MegaFxStyle, Look>> = {
+  embers: 'llamas', drops: 'gotas', sparks: 'chispas', crystals: 'rombo', leaves: 'hojas', smoke: 'espectros', scales: 'rombo', rocks: 'rocas', stars: 'estrellas',
+};
 
 /**
  * Cinemática de megaevolución del jugador, un fotograma (GameScene la redibuja cada ~33 ms con megaCineFrame):
@@ -420,22 +353,15 @@ function typeMote(g: Phaser.GameObjects.Graphics, style: MegaFxStyle, x: number,
  * sprite (silueta blanca, mezcla base → mega y pulso) lo mueve GameScene; esto es solo lo de alrededor.
  */
 export function drawMegaCine(g: Phaser.GameObjects.Graphics, f: MegaCineFrame, x: number, y: number, feetY: number, color: number, style: MegaFxStyle, t: number, low: boolean) {
-  const light = lightOf(color);
+  const R = rampFor(color);
+  const pen = new GPen(g);
   const top = Math.min(y - 46, feetY - 90);
   const stoneY = top - 30;
   const ph = f.phase;
   if (ph === 'done') return;
-  // 1) viñeta de píxeles: el resto de la pantalla se oscurece y se cierra hacia el Pokémon
+  // 1) sombra que se cierra: el resto de la sala se oscurece hacia el Pokémon
   const dim = ph === 'zoom' ? f.k : ph === 'release' ? 1 - f.k : 1;
-  if (!low && dim > 0) {
-    for (let r = 120; r <= 260; r += PX * 4) {
-      const n = Math.round((r * 6.283) / (PX * 4));
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * 6.283;
-        px(g, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, OUT, dim * 0.18 * ((r - 100) / 160), PX * 4);
-      }
-    }
-  }
+  if (!low) gloom(g, x, y, dim, OUT);
   // 2) carga: partículas del tipo en espiral hacia dentro y anillos que se cierran
   if (ph === 'zoom' || ph === 'charge') {
     const ck = ph === 'zoom' ? 0 : f.k;
@@ -444,17 +370,13 @@ export function drawMegaCine(g: Phaser.GameObjects.Graphics, f: MegaCineFrame, x
       const life = ((t / 700 + i / n) % 1);
       const r = (1 - life) * (110 - ck * 30) + 10;
       const a = i * 2.39996 + life * 3.2;
-      typeMote(g, style, x + Math.cos(a) * r, y + Math.sin(a) * r * 0.75, color, light, t, i, Math.min(1, life * 3) * (0.4 + ck * 0.6));
+      drawMotif(pen, CHARGE[style], typeOfColor(color) ?? 'normal', x + Math.cos(a) * r, y + Math.sin(a) * r * 0.75, 7.5 * Math.min(1, life * 3) * (0.5 + ck * 0.5), a + 2.2, Math.floor(t / 80) + i, i, R);
     }
     if (!low) {
       for (let j = 0; j < 3; j++) {
         const rk = ((t / 520 + j / 3) % 1);
         const rr = (1 - rk) * 90 + 12;
-        const m = Math.round((rr * 6.283) / (PX * 2));
-        for (let i = 0; i < m; i += 2) {
-          const a = (i / m) * 6.283;
-          px(g, x + Math.cos(a) * rr, feetY - 6 + Math.sin(a) * rr * 0.4, j === 1 ? 0xffffff : light, rk * 0.7 * (0.3 + ck));
-        }
+        hoop(g, x, feetY - 6, rr, j === 1 ? 0xffffff : color, rk * (0.3 + ck * 0.7), 0.4, 3.4);
       }
     }
   }
@@ -467,25 +389,18 @@ export function drawMegaCine(g: Phaser.GameObjects.Graphics, f: MegaCineFrame, x
     drawMegaStone(g, x, sy, 12, 0x9ad8ff, t, sa);
     if (ph === 'charge' && f.k > 0.55) {
       const ba = (f.k - 0.55) / 0.45;
-      for (let yy = sy + 14; yy < y; yy += PX) {
-        const w = PX * (1 + Math.round(ba * 2)) + (Math.floor((yy + t / 20) / PX) % 3 === 0 ? PX : 0);
-        g.fillStyle(yy % (PX * 3) === 0 ? 0xffffff : light, ba * 0.9).fillRect(snapTo(x, PX) - w / 2, snapTo(yy, PX) - PX / 2, w, PX);
-      }
+      for (const [q, c] of [[9, R[2]], [6, R[4]], [2.6, 0xffffff]] as const) strip(pen, [[x, sy + 12, q * ba * 0.7], [x, y, q * ba * (1 + 0.15 * Math.sin(t / 40))]], c);
     }
   }
   // 4) destello: columna de luz y aro de símbolos mega alrededor de la silueta
   if (ph === 'morph' || (ph === 'burst' && f.k < 0.5)) {
     const a = ph === 'morph' ? 1 : 1 - f.k * 2;
     const w = PX * (low ? 6 : 10) + Math.abs(Math.sin(t / 50)) * PX * 2;
-    for (let yy = feetY; yy > feetY - 260; yy -= PX) {
-      const wob = Math.sin(yy * 0.15 + t * 0.03) * PX;
-      g.fillStyle(yy % (PX * 4) === 0 ? 0xffffff : light, a * 0.5 * (1 - (feetY - yy) / 300)).fillRect(snapTo(x + wob, PX) - w / 2, snapTo(yy, PX) - PX / 2, w, PX);
-    }
+    beacon(g, x, feetY, 270, w * 1.2, color, t, a);
     if (!low) {
       for (let i = 0; i < 6; i++) {
         const ang = (i / 6) * 6.283 + t * 0.006;
-        px(g, x + Math.cos(ang) * 48, y + Math.sin(ang) * 30, MEGA_COLS[i % 3], a, PX * 2);
-        px(g, x + Math.cos(ang) * 48, y + Math.sin(ang) * 30 - PX * 2, 0xffffff, a);
+        gemstone(g, x + Math.cos(ang) * 50, y + Math.sin(ang) * 31, 11, MEGA_COLS[i % 3], a);
       }
     }
   }
@@ -493,19 +408,9 @@ export function drawMegaCine(g: Phaser.GameObjects.Graphics, f: MegaCineFrame, x
   if (ph === 'burst' || ph === 'release') {
     const wk = ph === 'burst' ? f.k * 0.5 : 0.5 + f.k * 0.5;
     const rr = 20 + wk * (low ? 120 : 220);
-    const m = Math.round((rr * 6.283) / PX);
-    for (let i = 0; i < m; i++) {
-      const a = (i / m) * 6.283;
-      const c = i % 5 === 0 ? 0xffffff : i % 2 ? light : color;
-      px(g, x + Math.cos(a) * rr, feetY + Math.sin(a) * rr * 0.45, c, 1 - wk);
-      if (!low) px(g, x + Math.cos(a) * rr * 0.8, feetY + Math.sin(a) * rr * 0.36, light, (1 - wk) * 0.5);
-    }
-    if (!low && ph === 'burst') {
-      const len = 30 + f.k * 50;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
-        for (let d = 8; d < len; d += PX) px(g, x + dx * d, y + dy * d * 0.8, d % (PX * 3) === 0 ? 0xffffff : light, 1 - f.k);
-      }
-    }
+    hoop(g, x, feetY, rr, color, 1 - wk, 0.45, 9);
+    if (!low) hoop(g, x, feetY, rr * 0.76, color, (1 - wk) * 0.7, 0.45, 5);
+    if (!low && ph === 'burst') glint(pen, x, y, (40 + f.k * 60) * (1 - f.k * 0.6), 0xffffff, 0, 0.1);
   }
 }
 
@@ -517,7 +422,7 @@ export function megaCineBurst(scene: Phaser.Scene, x: number, y: number, feetY: 
   dustBurst(scene, x, feetY, 1.8, 16, depth - 1);
   pixDebris(scene, x, feetY - 10, color, 14, 1.6, depth);
   starBurst(scene, x, y, lightOf(color), 10, 1.6, depth + 1);
-  const g = scene.add.graphics().setDepth(depth + 1);
+  const g = stageGraphics(scene, depth + 1);
   drawMegaSymbol(g, x, y - 60, 26, scene.time.now, 1);
   scene.tweens.add({ targets: g, alpha: 0, y: -16, duration: 700, ease: 'Quad.easeOut', onComplete: () => g.destroy() });
 }

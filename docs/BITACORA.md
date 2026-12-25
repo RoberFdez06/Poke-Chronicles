@@ -3079,19 +3079,50 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - La forja del descanso de la Torre conserva su dibujo: allí comparte sala con el Centro.
 - **Comprobado**: fotos de las 18 salas, gacha entero con ratón, teclado y táctil, tests y pruebas de navegador.
 
-## 25/12/2026 · Habilidades, objetos y pantalla de cambio con dibujo nuevo (rama `rediseno`)
+## 25/12/2026 · Todos los ataques, iconos y objetos en pixel art trabajado (rama `rediseno`)
 
-- **Efectos en alta definición** (`ui/art/hdFx.ts`): luz suave y degradados en vez de cuadros de píxel. `pixelFx.ts` y
-  `flowFx.ts` conservan sus nombres y firmas, así que cambian a la vez los ataques propios, los de los enemigos y las fusiones.
-- **Materia de cada tipo** (`elementArt.ts`): llama, gota, plasma, hoja, cristal, roca… pintadas con volumen. De ahí salen los
-  proyectiles, las partículas y las firmas. El **icono de cada poder** (`skillPaint.ts`) es una ilustración del ataque.
-- **Eléctrico** (`zapFx.ts`): relámpagos con ramas que saltan de forma; Trueno es un rayo que cae de una nube.
-- Las texturas suaves guardan 5-8 puntos por unidad, pero miden lo mismo para el juego (`hdTexture`): los cuerpos de
-  colisión no cambian. El daño, el alcance y las recargas tampoco.
-- Los poderes legendarios (potencia 100 o más) lanzan además un pilar de luz con onda y temblor corto.
-- **Objetos y poderes en el suelo**: en un altar de piedra con paño y gema del color de la rareza. Se siguen cogiendo al pisarlos; el
-  Pokémon los alza con rayos detrás y vuelan al HUD (`skillArt.ts`). Igual con lo comprado o ganado en un evento.
-- **HUD**: icono en cada ranura (grande, clásico y móvil); en el grande la recarga se vacía como un reloj sobre el icono.
+- **Escenario de píxel** (`ui/art/pixelStage.ts`): lo que se dibuja en él sale en la rejilla del mundo, con el mismo tamaño de
+  píxel que los Pokémon, los colores de una paleta común y contorno oscuro. Es un filtro que se aplica a cinco capas (suelo,
+  entre los enemigos y tú, por encima de todos…), así que se puede dibujar con formas normales y el resultado siempre es
+  píxel limpio. Lo que tiene alfa menor de 0,5 se queda en luz o sombra sobre el suelo, en dos tonos.
+- **Que no pese**: la capa se pinta a baja resolución (unos dos píxeles por casilla), el filtro trabaja una vez por casilla y
+  no por píxel de pantalla, los lienzos son compartidos y las capas vacías se apagan solas. Sin ataques en pantalla no cuesta
+  nada, y con ellos el procesador trabaja lo mismo o menos que antes.
+- **Paleta** (`pixelPalette.ts`): 19 rampas de seis tonos hechas a mano. Un color de tipo (`typeColor`) lleva a su rampa y a
+  su materia: por eso `pixBlast`, `drawPixBeam` y compañía conservan sus firmas y aun así dibujan fuego, agua o roca.
+- **Pincel** (`cel.ts`): formas por capas de color plano. El mismo dibujo vale para el escenario (`GPen`) y para texturas
+  hechas casilla a casilla (`RasterPen`).
+- **Dibujos**: 27 motivos con 4 fotogramas (`motifArt.ts`), una explosión por tipo (`burstArt.ts`), chorros y rayos por tipo
+  (`beamArt.ts`), muros, tornados, terremotos, erupciones y minas (`fieldArt.ts`) y los avisos de peligro (`warnArt.ts`).
+  Lo animado avanza a saltos de 48 ms, como los sprites.
+- Con eso están rehechos los 115 estilos de ataque, todos los de los jefes, reacciones, sinergias, fusiones, bombas, parry,
+  megaevolución, Dinamax, Teracristal, movimiento Z, captura, sombras de los oscuros y auras de las torres.
+- **Estelas** (`drawWake`, `drawTrail`): cada forma deja la suya. Lo redondo, cola de cometa; los cortes, su filo repetido y
+  tenue; llamas y fantasmas, una cola que ondea; las rocas, polvo y chinas; lo que da vueltas, un remolino.
+- **Humo y explosiones** (`cloud`): las bolas grandes llevan bultos y siempre tres tonos como poco, para que no parezcan pompas.
+- **Disparos enemigos**: eran círculos de color; ahora son la materia de su tipo con su estela. El cuerpo que hace daño sigue
+  midiendo 18 px y el cerco rojo es el mismo para todos.
+- **Icono de cada poder** (`skillPaint.ts`): 32 × 32, el ataque de verdad en miniatura. El HUD, los altares y la pantalla de
+  cambiar poder van con marco de metal en píxel (`metalPanel`).
+- **Objetos y poderes en el suelo**: en un altar de piedra con paño y gema del color de la rareza. Se siguen cogiendo al
+  pisarlos; el Pokémon los alza con rayos detrás y vuelan al HUD (`skillArt.ts`). Igual con lo comprado o ganado en un evento.
 - **Cambiar poder**: ficha grande del nuevo (potencia, rapidez, forma) y, en cada ranura, lo que ganas o pierdes.
-- Coste medido: menos de 1 ms más por fotograma con un ataque en pantalla. Con «reducir efectos» sigue la versión simple.
-- También los patrones de los jefes, las reacciones, las sinergias, las bombas y el parry. Las zonas de daño miden lo mismo.
+- Los avisos de los jefes ya no tienen versión pobre con «reducir efectos»: son información, no adorno.
+- Las capas se crean antes de montar las salas (`openStages`): si no, contaban como cosa de una sala y se apagaban al salir.
+- **Repaso de pantallas**: habilidades de la Defensa de torres con iconos como los de los poderes y persiana de recarga;
+  medallas de gimnasio dibujadas (antes, una letra); destellos de shiny en píxel (eran símbolos de texto); insignias de tipo en
+  el Registro de combate; en Mejoras, el candado y el precio ya no pisan el nombre ni el borde. El tipo Eléctrico se marca con
+  un enchufe: el rayo de siempre parecía un emoji.
+- **Paisaje de fuera de la sala** (`outsideArt.ts`): rehecho entero. Copas de árboles, ciénaga, pinos nevados, peñascos,
+  cristales, ríos de lava, mar, una ciudad con sus casas y el cielo de noche, cada uno en una baldosa de 160 × 160 pintada
+  píxel a píxel (`board.ts`, un lienzo que casa por los cuatro lados). Antes el bosque eran bolas verdes. Va en una sola
+  imagen de 960 × 640 por bioma (`addOutside`), sin `tileSprite`: con medidas que no son potencia de dos Phaser la estira y
+  sale borrosa. Está algo apagado a propósito, para que mande la sala.
+- **Suelos de hierba, ciénaga, nieve y arena** (`floorArt.ts`): sin manchas ovaladas que se repetían. Tonos muy juntos: hay
+  una prueba que comprueba que casi todo el suelo queda cerca del color del bioma. El camino ya no asoma por la pared.
+- **Nada de curvas lisas**: esquinas, círculos, óvalos y anillos van a escalones (`pixRound`, `pixOval`, `strokePixelOval`).
+  Las sombras de los Pokémon son una textura pequeña de dos tonos (`shadow.ts`) y, en la Pokédex, la ficha y el resumen, cada
+  uno pisa el suelo con sus pies de verdad (`standOnFeet`): antes unos flotaban.
+- Los destellos de pantalla completa van a media fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
+- Fuera lo que ya no usaba nadie: `hdFx.ts`, `elementArt.ts`, las texturas de círculos y las importaciones sueltas.
+- El daño, el alcance, las recargas y los cuerpos de colisión no cambian.

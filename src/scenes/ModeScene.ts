@@ -15,7 +15,7 @@ import { DIFFICULTIES, DIFFICULTY_DESC, DIFFICULTY_LABEL, type Difficulty } from
 import { type RunPlan } from '../data/runPlan';
 import { NavInput, PadButtons, UI } from '../ui/nav';
 import { addBackButton } from '../ui/cards';
-import { COLORS, drawBox, fadeIn, goTo } from '../ui/theme';
+import { COLORS, drawBox, fadeIn, goTo, strokePixelFrame } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { addModeIcon } from '../ui/art/modeIcons';
 import { sfx } from '../ui/audio';
@@ -164,13 +164,13 @@ export class ModeScene extends Phaser.Scene {
     const minPx = mobileUi() ? 15 : 10;
     fitTextLine(name, w - 16, minPx);
     const desc = this.add.text(w / 2, 92, def.desc, { fontFamily: UI.FONT, fontSize: '12px', color: '#4a5578', align: 'center', wordWrap: { width: w - 20 } }).setOrigin(0.5, 0);
-    const record = this.add.text(w / 2, h - 36, '', { fontFamily: UI.FONT, fontSize: '13px', fontStyle: 'bold', color: '#b8860b', align: 'center' }).setOrigin(0.5);
-    const next = this.add.text(w / 2, h - 14, def.next, { fontFamily: UI.FONT, fontSize: '12px', color: '#7a849e' }).setOrigin(0.5);
+    const record = this.add.text(w / 2, h - 38, '', { fontFamily: UI.FONT, fontSize: '13px', fontStyle: 'bold', color: '#b8860b', align: 'center' }).setOrigin(0.5);
+    const next = this.add.text(w / 2, h - 18, def.next, { fontFamily: UI.FONT, fontSize: '12px', color: '#7a849e' }).setOrigin(0.5);
     fitTextLine(next, w - 16, minPx);
-    // Con la letra de móvil, «Luego: …» tocaba el borde de abajo: siempre con 7 px de aire
-    next.setY(Math.min(h - 14, h - 7 - next.displayHeight / 2));
-    // Hueco de la descripción: de y = 92 hasta encima del récord (centrado en h − 36), con 4 px de aire
-    fitTextBox(desc, w - 20, h - 36 - record.height / 2 - 4 - 92, minPx);
+    // El borde mide 8 px: «Luego: …» se queda siempre 2 por encima, también con la letra de móvil
+    next.setY(Math.min(h - 18, h - 10 - next.displayHeight / 2));
+    // Hueco de la descripción: de y = 92 hasta encima del récord (centrado en h − 38), con 4 px de aire
+    fitTextBox(desc, w - 20, h - 38 - record.height / 2 - 4 - 92, minPx);
     const box = this.add.container(cardX(i), cardY(i), [bg, frame, icon, name, desc, record, next]).setSize(w, h);
     // La tarjeta se dibuja desde su esquina (0..w) y Phaser centra la zona de un contenedor: hay que correrla medio
     // tamaño (antes el ratón en la mitad derecha o de abajo seleccionaba la tarjeta vecina)
@@ -199,7 +199,7 @@ export class ModeScene extends Phaser.Scene {
     this.cards.forEach((c, k) => {
       const on = k === i;
       c.frame.clear();
-      if (on) c.frame.lineStyle(5, UI.GOLD, 1).strokeRoundedRect(-3, -3, CARD.w + 6, CARD.h + 6, 18);
+      if (on) strokePixelFrame(c.frame, -6, -6, CARD.w + 12, CARD.h + 12, UI.GOLD);
       c.box.setScale(on ? 1.04 : 1).setDepth(on ? 2 : 1);
       // Al crecer desde la esquina se descoloca: se corrige para que crezca desde el centro
       c.box.setPosition(cardX(k) - (on ? CARD.w * 0.02 : 0), cardY(k) - (on ? CARD.h * 0.02 : 0));
@@ -289,7 +289,7 @@ export class ModeScene extends Phaser.Scene {
       if (c.record.width > CARD.w - 16) c.record.setScale((CARD.w - 16) / c.record.width);
       // Encima de «Luego: …» y la descripción, encima del récord (con la letra de móvil se pisaban)
       const nextTop = c.next.y - c.next.displayHeight / 2;
-      c.record.setY(Math.min(CARD.h - 36, nextTop - 1 - c.record.displayHeight / 2));
+      c.record.setY(Math.min(CARD.h - 38, nextTop - 1 - c.record.displayHeight / 2));
       const recTop = c.record.y - c.record.displayHeight / 2;
       if (c.desc.y + c.desc.displayHeight > recTop - 3) fitTextBox(c.desc, CARD.w - 20, recTop - 3 - c.desc.y, mobileUi() ? 14 : 9);
     });

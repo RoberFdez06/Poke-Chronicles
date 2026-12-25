@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { CARD_H, CARD_W, type ShareCard } from '../data/shareCard';
 import { COLORS, FONT, HEX, hex } from '../ui/theme';
 import { iconKey } from '../ui/art/icons';
+import { standOnFeet } from '../ui/art/shadow';
 import { cardLook, drawCardBase, drawCardTicket } from '../ui/art/cardArt';
 
 /** Dibuja la tarjeta y devuelve el PNG (o null si el navegador no deja sacar la imagen). */
@@ -25,7 +26,7 @@ export function renderShareCard(
   rt.draw(g);
 
   if (opts.portraitKey && scene.textures.exists(opts.portraitKey)) {
-    const img = keep(scene.make.image({ x: 250, y: 196, key: opts.portraitKey }, false)).setOrigin(0.5, 0.9);
+    const img = standOnFeet(keep(scene.make.image({ x: 250, y: 200, key: opts.portraitKey }, false)));
     img.setScale(150 / Math.max(img.width, img.height, 1));
     if (!card.won) img.setTint(0x8890a8);
     rt.draw(img);

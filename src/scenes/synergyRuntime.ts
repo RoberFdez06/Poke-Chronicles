@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import { emptyFx, type SynergyFxState } from '../data/synergyFx';
 import { drawAura, drawTransformLook, flameTexture, iceTexture, orbTexture } from '../ui/art/synergyArt';
 import { pixBolt } from '../ui/art/pixelFx';
+import { stageGraphics } from '../ui/art/pixelStage';
 
 type Sprite = Phaser.Physics.Arcade.Sprite;
 
@@ -68,9 +69,9 @@ export class SynergyRuntime {
       const tex = orbTexture(sc, fx.orbitals.color);
       for (let i = 0; i < fx.orbitals.count; i++) this.orbs.push(sc.add.image(0, -9999, tex).setScale(3.5).setDepth(5.5));
     }
-    if (fx.aura && !this.auraG) this.auraG = sc.add.graphics().setDepth(1.7);
+    if (fx.aura && !this.auraG) this.auraG = stageGraphics(sc, 1.7);
     if (!fx.aura && this.auraG) this.auraG = (this.auraG.destroy(), undefined);
-    if (fx.transform && !this.lookG) this.lookG = sc.add.graphics().setDepth(4.8);
+    if (fx.transform && !this.lookG) this.lookG = stageGraphics(sc, 4.8);
     if (!fx.transform && this.lookG) this.lookG = (this.lookG.destroy(), undefined);
   }
 
@@ -180,7 +181,7 @@ export class SynergyRuntime {
       const sx = cur.x;
       const sy = cur.y;
       if (this.host.low()) {
-        const g = this.host.scene.add.graphics().setDepth(9);
+        const g = stageGraphics(this.host.scene, 9);
         g.lineStyle(3, 0xffe14a, 1).lineBetween(sx, sy, best.x, best.y);
         this.host.scene.time.delayedCall(120, () => g.destroy());
       } else pixBolt(this.host.scene, sx, sy, best.x, best.y, 0xffe14a);

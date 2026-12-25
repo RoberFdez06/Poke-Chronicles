@@ -8,8 +8,10 @@ import { MenuList, NavInput } from '../ui/nav';
 import { FONT, lowFx } from '../ui/theme';
 import { fitTextLine } from '../ui/fitText';
 import { mobileUi } from '../ui/uiScale';
-import { bakeHdFx, HD, lightOf } from '../ui/art/hdFx';
-import { chip, glassPanel, moveIcon, raysTexture } from '../ui/art/skillArt';
+import { rampFor } from '../ui/art/pixelPalette';
+import { stageCell, stageGraphics } from '../ui/art/pixelStage';
+import { chip, metalPanel, moveIcon, statBar } from '../ui/art/skillArt';
+import { drawRays } from '../ui/art/strokes';
 import { sfx } from '../ui/audio';
 import { typeColor, typeNameEs } from '../data/types';
 import type { MovePower } from '../data/items';
@@ -78,7 +80,7 @@ export class SlotSwapScene extends Phaser.Scene {
         if (i >= slots.length || !s) {
           const fuse = i === this.fuseAt;
           add(text(0, 0, labels[i], 19, fuse ? '#ffe07a' : '#d8dcf4').setOrigin(0.5));
-          return (sel) => glassPanel(bg, L, -H / 2, W, H, fuse ? 0xf8c030 : 0x7a84b8, sel);
+          return (sel) => metalPanel(bg, L, -H / 2, W, H, fuse ? 0xf8c030 : 0x7a84b8, sel);
         }
         add(this.add.image(L + 38, 0, moveIcon(this, s)).setDisplaySize(52, 52));
         add(this.add.text(L + 74, -13, pretty(s.name), { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5));
@@ -89,7 +91,7 @@ export class SlotSwapScene extends Phaser.Scene {
         const d = m.power - s.power;
         add(text(W / 2 - 18, -13, `Potencia ${s.power}`, 15).setOrigin(1, 0.5));
         add(text(W / 2 - 18, 13, d === 0 ? 'igual' : `${d > 0 ? '+' : '−'}${Math.abs(d)}${mobileUi() ? '' : ' con el nuevo'}`, 13, d > 0 ? '#7cf08a' : d < 0 ? '#ff9a90' : '#b8c0e8').setOrigin(1, 0.5));
-        return (sel) => glassPanel(bg, L, -H / 2, W, H, typeColor(s.type), sel);
+        return (sel) => metalPanel(bg, L, -H / 2, W, H, typeColor(s.type), sel);
       },
     });
     this.input.keyboard?.on('keydown-F', () => this.fuseAt >= 0 && this.pick(this.fuseAt));
@@ -105,17 +107,19 @@ export class SlotSwapScene extends Phaser.Scene {
     const rar = moveRarity(m.power);
     const [x, y, w, h] = [40, 50, 310, 536];
     const cx = x + w / 2;
-    glassPanel(this.add.graphics(), x, y, w, h, color, true, 22);
+    metalPanel(this.add.graphics(), x, y, w, h, color, false, 4);
     const add = (dy: number, str: string, size: number, c = '#ffffff') =>
       fitTextLine(this.add.text(cx, y + dy, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: c }).setOrigin(0.5), w - 40, 13);
     add(34, 'PODER NUEVO', 18, '#ffe07a');
-    bakeHdFx(this);
-    const rays = this.add.image(cx, y + 156, raysTexture(this)).setTint(lightOf(color)).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0.75).setScale(1.05);
-    this.add.image(cx, y + 156, HD.glow).setTint(color).setBlendMode(Phaser.BlendModes.ADD).setScale(1.7);
-    const icon = this.add.image(cx, y + 156, moveIcon(this, m)).setDisplaySize(124, 124);
+    // Rayos de luz con el mismo tamaño de píxel que el icono
+    stageCell(this, 4);
+    const rays = stageGraphics(this, 1.6);
+    const spin = () => drawRays(rays.clear(), cx, y + 156, 116, color, lowFx() ? 0 : this.time.now);
+    spin();
+    const icon = this.add.image(cx, y + 156, moveIcon(this, m)).setDisplaySize(128, 128).setDepth(2);
     if (!lowFx()) {
-      this.tweens.add({ targets: rays, angle: 360, duration: 14000, repeat: -1 });
-      this.tweens.add({ targets: icon, y: icon.y - 7, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.time.addEvent({ delay: 60, loop: true, callback: spin });
+      this.tweens.add({ targets: icon, y: icon.y - 8, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     add(262, pretty(m.name), 28);
     // Tipo y rareza, centrados juntos
@@ -127,9 +131,7 @@ export class SlotSwapScene extends Phaser.Scene {
       const o = { fontFamily: FONT, fontSize: '16px', color: '#ffffff' };
       this.add.text(x + 28, y + dy, label, { ...o, color: '#c8d0f0' }).setOrigin(0, 0.5);
       this.add.text(x + w - 28, y + dy, value, { ...o, fontStyle: 'bold' }).setOrigin(1, 0.5);
-      const g = this.add.graphics();
-      g.fillStyle(0x05060f, 0.7).fillRoundedRect(x + 28, y + dy + 16, w - 56, 10, 5);
-      g.fillStyle(lightOf(color), 1).fillRoundedRect(x + 28, y + dy + 16, Math.max(10, (w - 56) * Math.min(1, f)), 10, 5);
+      statBar(this.add.graphics(), x + 28, y + dy + 15, w - 56, 12, f, rampFor(color));
     };
     bar(356, 'Potencia', String(m.power), m.power / 150);
     bar(410, 'Rapidez', `cada ${decimal(look.secs, 1)} s`, 0.6 / Math.max(0.6, look.secs));

@@ -1,12 +1,24 @@
-// Animación de subir de piso en la Torre (supervisor): una columna de luz de píxel gordo te eleva y el suelo se aleja;
+// Animación de subir de piso en la Torre (supervisor): una columna de luz te eleva y el suelo se aleja;
 // al llegar, un destello te deja en la sala nueva. Cada 10 pisos la columna es el doble de ancha y dura más.
 // Solo dibujo: el que la llama (GameScene) decide cuándo cargar el piso nuevo (`onDone` salta cuando termina la subida).
 import Phaser from 'phaser';
 import { starBurst } from './combatFx';
-import { animate, lightOf, PX, pixRing } from './pixelFx';
+import { GPen, glint } from './cel';
+import { animate, pixRing } from './pixelFx';
+import { RAMPS } from './pixelPalette';
+import { beacon } from './strokes';
 
-const LIGHT = 0xfff2a8;
-const snap = (v: number) => Math.round(v / PX) * PX;
+const LIGHT = 0xffe85a;
+
+/** Destellos que suben en espiral alrededor de la columna. */
+function helixUp(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, t: number, a: number) {
+  const p = new GPen(g);
+  for (let i = 0; i < 14; i++) {
+    const f = (t * 0.0008 + i / 14) % 1;
+    const b = f * 9 + i * 1.3;
+    glint(p, x + Math.cos(b) * w, y - f * 420 + Math.sin(b) * w * 0.3, (Math.sin(b) > 0 ? 13 : 8) * a * (1 - f * 0.6), i % 2 ? 0xffffff : RAMPS.voltio[5], 0, 0.24);
+  }
+}
 
 export interface AscendOptions {
   /** Sprite del jugador: sube con la luz y se desvanece. */
@@ -28,34 +40,19 @@ export function towerAscend(scene: Phaser.Scene, x: number, y: number, floor: nu
   const low = !!o.low;
   const depth = o.depth ?? 13;
   const ms = ascendMs(milestone, low);
-  const half = PX * (milestone ? 5 : 3); // media anchura de la columna
+  const wide = milestone ? 92 : 58;
   const base = y + 24; // los pies
   const top = y - 900; // se pierde por arriba de la pantalla
   if (!low) {
-    pixRing(scene, x, base, half * 3, LIGHT, 500, depth - 1);
-    if (milestone) pixRing(scene, x, base, half * 5, 0xffffff, 700, depth - 1);
+    pixRing(scene, x, base, wide * 1.6, LIGHT, 500, depth - 1);
+    if (milestone) pixRing(scene, x, base, wide * 2.6, LIGHT, 700, depth - 1);
   }
   if (o.lift) scene.tweens.add({ targets: o.lift, y: y - 240, alpha: 0, duration: ms * 0.7, delay: ms * 0.2, ease: 'Cubic.easeIn' });
-  animate(
-    scene,
-    depth,
-    ms,
-    (g, k, t) => {
-      const grow = Phaser.Math.Easing.Cubic.Out(Math.min(1, k / 0.25));
-      const fade = k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1;
-      const h = (base - top) * grow;
-      for (let yy = base; yy > base - h; yy -= PX) {
-        // Las franjas brillantes suben con el tiempo (efecto de ascensor); con efectos bajos, una columna lisa
-        const row = Math.floor((yy - t * 0.35) / PX);
-        for (let xx = -half; xx < half; xx += PX) {
-          const edge = Math.abs(xx + PX / 2) > half - PX;
-          const c = edge ? LIGHT : low ? lightOf(LIGHT) : (row + Math.floor(xx / PX)) % 3 === 0 ? 0xffffff : lightOf(LIGHT);
-          g.fillStyle(c, (edge ? 0.55 : 0.8) * fade).fillRect(snap(x + xx), snap(yy), PX, PX);
-        }
-      }
-    },
-    60,
-  );
+  animate(scene, depth, ms, (g, k, t) => {
+    const grow = Phaser.Math.Easing.Cubic.Out(Math.min(1, k / 0.25));
+    beacon(g, x, base, (base - top) * grow, wide, LIGHT, low ? 0 : t * 1.8, k > 0.75 ? 1 - (k - 0.75) / 0.25 : 1);
+    if (!low) helixUp(g, x, base, wide * 0.78, t, Math.min(1, k * 4, (1 - k) * 4));
+  });
   if (!low) {
     // Chispas que se escapan hacia arriba por los lados
     scene.time.delayedCall(ms * 0.3, () => starBurst(scene, x, y - 60, 0xffffff, milestone ? 10 : 5, milestone ? 1.4 : 1, depth + 1));
@@ -71,6 +68,6 @@ export function towerArrive(scene: Phaser.Scene, x: number, y: number, o: { lift
     scene.tweens.add({ targets: o.lift, alpha: 1, duration: 500, ease: 'Quad.Out' });
   }
   if (o.low) return;
-  pixRing(scene, x, y + 24, PX * 9, LIGHT, 420, depth - 1);
+  pixRing(scene, x, y + 24, 58, LIGHT, 420, depth - 1);
   starBurst(scene, x, y, 0xffffff, 7, 1.1, depth + 1);
 }

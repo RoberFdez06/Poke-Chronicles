@@ -2,7 +2,7 @@
 // el icono de la Poké Ball del HUD, la tierra y las plantas del huerto y la insignia de la cadena shiny.
 // Píxel gordo; con pocos efectos todo queda quieto. Solo dibujo: la lógica sigue en GameScene y las escenas.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval } from '../theme';
 import { darkOf, lightOf } from './pixelFx';
 
 const OUT = 0x18202c;
@@ -77,7 +77,7 @@ export function buildClue(scene: Phaser.Scene, x: number, y: number, kind: 'huel
     g.clear();
     const pulse = lowFx() ? 1 : 0.6 + 0.4 * Math.sin(t / 260);
     // aura dorada
-    for (let r = 3; r >= 1; r--) g.fillStyle(0xffd34d, 0.08 * pulse * (4 - r)).fillCircle(x, y, 14 + r * 7);
+    for (let r = 3; r >= 1; r--) pixOval(g.fillStyle(0xffd34d, 0.08 * pulse * (4 - r)), x, y, 28 + r * 14, undefined, PX);
     if (kind === 'huella') {
       const c = 0x8a5a2b;
       for (const [dx, dy, w, h] of [[-6, 2, 14, 12], [-14, -8, 6, 8], [-5, -14, 6, 8], [4, -14, 6, 8], [11, -8, 6, 8]] as const) {

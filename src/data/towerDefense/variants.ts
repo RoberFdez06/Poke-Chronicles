@@ -3,7 +3,7 @@
 // cierran, rocas nuevas y zonas de terreno que dan bonus o penalización a las torres (o frenan y aceleran a los
 // enemigos). Todo fijo por mapa y nivel (sin azar de la partida) para poder probarlo. Lógica pura, sin Phaser.
 import { hashStr } from './chiefs.ts';
-import { TD_COLS, TD_ROWS, buildableCells, pathCells, polyLength, pathPoints, type Cell, type TdMap } from './maps.ts';
+import { TD_COLS, buildableCells, pathCells, polyLength, pathPoints, type Cell, type TdMap } from './maps.ts';
 import { wavesInLevel } from './waves.ts';
 import { levelTheme } from './themes.ts';
 

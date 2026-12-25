@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { fitDesign } from '../ui/layout';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons } from '../ui/nav';
-import { drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { drawBox, fadeIn, FONT, goTo, HEX, pixRound } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { sfx } from '../ui/audio';
 import { clampScroll, docParagraphs, LEGAL_DOCS, stepTab } from '../data/legal';
@@ -123,7 +123,7 @@ export class LegalScene extends Phaser.Scene {
     const trackH = VIEW.h - 50;
     const thumbH = Math.max(24, (VIEW.h / this.contentH) * trackH);
     const top = VIEW.y + 25 + (this.scrollY / (this.contentH - VIEW.h)) * (trackH - thumbH);
-    this.bar.fillStyle(0x2b3a67, 0.35).fillRoundedRect(906, top, 6, thumbH, 3);
+    pixRound(this.bar.fillStyle(0x2b3a67, 0.35), 906, top, 6, thumbH, 3);
   }
 
   private switchTab(d: number) {

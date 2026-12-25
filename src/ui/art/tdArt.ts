@@ -4,8 +4,11 @@
 // habilidades con su enfriamiento y estrellas. Todo en píxel gordo; con efectos bajos (lowFx) queda quieto.
 // Solo dibujo: la partida es src/data/towerDefense/engine.ts.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
-import { darkOf, lightOf, mixColor } from './pixelFx';
+import { lowFx, pixOval, strokePixelOval } from '../theme';
+import { lick } from './beamArt';
+import { GPen, TAU } from './cel';
+import { rampFor } from './pixelPalette';
+import { darkOf, lightOf, mixColor } from './tint';
 import type { Cell, TdMap } from '../../data/towerDefense/maps';
 import { pathCells } from '../../data/towerDefense/maps';
 
@@ -41,14 +44,6 @@ const pathLook = (biome: string) => PATH_LOOK[biome] ?? PATH_LOOK.bosque;
 // --- Texturas pequeñas (iconos, estrellas, monedas) ---
 
 const ICONS: Record<string, { rows: string[]; pal: Record<string, number> }> = {
-  bomba: {
-    pal: { k: OUT, D: 0x30343c, G: 0x6a7080, W: 0xffffff, O: 0xff9a3a, Y: 0xffd34d },
-    rows: ['.......kY.', '......kOk.', '.....kk...', '...kkkkk..', '..kDDGGDk.', '.kDDDWGDDk', '.kDDDGDDDk', '.kDDDDDDDk', '.kDDDDDDDk', '..kDDDDDk.', '...kkkkk..'],
-  },
-  refuerzo: {
-    pal: { k: OUT, G: 0x2ecc71, L: 0xb8f0c8, W: 0xffffff },
-    rows: ['....kk....', '...kLGk...', '..kLGGGk..', '.kLGGGGGk.', 'kkkkGGkkkk', '...kGGk...', '..kkkkkk..', '.kWWWWWWk.', '.kkkkkkkk.'],
-  },
   pkRange: {
     pal: { k: OUT, B: 0x5ab4ff, W: 0xffffff, D: 0x2e86de },
     rows: ['..kkkkk...', '.kWBBBDk..', 'kWBkkkBDk.', 'kBk...kDk.', 'kBk...kDk.', 'kBk...kDk.', '.kDkkkDk..', '..kkkkkWk.', '.......kWk', '........kk'],
@@ -100,10 +95,6 @@ const ICONS: Record<string, { rows: string[]; pal: Record<string, number> }> = {
   chief: {
     pal: { k: OUT, Y: 0xffd34d, R: 0xe53935, W: 0xfff6b0 },
     rows: ['k..k..k..k', 'kYkYkkYkYk', 'kYYYWWYYYk', 'kYRYYYYRYk', 'kYYYYYYYYk', 'kkkkkkkkkk'],
-  },
-  rayo: {
-    pal: { k: OUT, Y: 0xffd34d, W: 0xfff6b0, O: 0xe0a800 },
-    rows: ['......kkkk', '.....kYYWk', '....kYYWk.', '...kYYWk..', '..kYYYYkkk', '.kYYYYYYWk', 'kkkkYYYWk.', '...kYYWk..', '..kYYWk...', '..kYWk....', '.kYWk.....', '.kkk......'],
   },
   ventisca: {
     pal: { k: OUT, B: 0x8fe0ff, W: 0xffffff, D: 0x3a8ac8 },
@@ -397,8 +388,8 @@ function drawCaveMouth(g: G, cx: number, cy: number, dx: number, dy: number, bio
   }
   if (biome === 'nieve') { px(g, 0xffffff, ox - 12, oy - 18, P * 3, P); px(g, 0xffffff, ox + 3, oy - 20, P * 4, P); }
   // Hueco oscuro con degradado
-  g.fillStyle(0x0c0818, 0.9).fillEllipse(ox, oy + 2, 30, 26);
-  g.fillStyle(0x000000, 0.9).fillEllipse(ox, oy + 4, 20, 16);
+  pixOval(g.fillStyle(0x0c0818, 0.9), ox, oy + 2, 30, 26, P);
+  pixOval(g.fillStyle(0x000000, 0.9), ox, oy + 4, 20, 16, P);
 }
 
 /** Baldosas donde se puede colocar: esquinas marcadas, muy suaves. */
@@ -488,7 +479,7 @@ export function drawDecor(g: G, biome: string, d: readonly Decor[], t: number) {
         px(g, 0x30343c, x, y - P * 5, P, P * 6);
         px(g, 0x30343c, x - P, y + P, P * 3, P);
         px(g, mixColor(0x806a20, 0xfff3a0, tw), x - P, y - P * 7, P * 3, P * 2);
-        if (tw > 0.5) g.fillStyle(0xfff3a0, 0.15 * tw).fillCircle(x + 1, y - P * 6, 12);
+        if (tw > 0.5) pixOval(g.fillStyle(0xfff3a0, 0.15 * tw), x + 1, y - P * 6, 24, 24, P);
         break;
       }
       case 'pantano': {
@@ -516,7 +507,7 @@ export function drawDecor(g: G, biome: string, d: readonly Decor[], t: number) {
         px(g, 0xe8e0f0, x, y - P * 3, P * 2, P * 4);
         px(g, 0xb8a8d0, x + P, y - P * 3, P, P * 4);
         px(g, tw > 0.5 ? 0xa0e0ff : 0xd8a0ff, x + (tw > 0.5 ? 0 : P), y - P * 5, P, P * 2);
-        g.fillStyle(0xa080ff, 0.12 + 0.1 * tw).fillCircle(x + P, y - P * 5, 10);
+        pixOval(g.fillStyle(0xa080ff, 0.12 + 0.1 * tw), x + P, y - P * 5, 20, 20, P);
         break;
       }
       case 'cumbre': {
@@ -566,7 +557,7 @@ export function drawFlow(g: G, map: TdMap, biome: string, geo: MapGeom, t: numbe
 /** Portal de entrada: remolino oscuro con anillo de píxeles que gira. */
 export function drawPortal(g: G, x: number, y: number, color: number, t: number) {
   const still = lowFx();
-  g.fillStyle(0x0c0818, 0.55).fillEllipse(x, y + 4, 40, 22);
+  pixOval(g.fillStyle(0x0c0818, 0.55), x, y + 4, 40, 22, P);
   const n = 12;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2 + (still ? 0 : t / 400);
@@ -606,8 +597,8 @@ export function drawBase(g: G, x: number, y: number, t: number, hpRatio: number,
   const X = snap(x - W / 2) + shake;
   const Y = snap(y - 30);
   // Halo y sombra en el suelo
-  g.fillStyle(glow, 0.1 + 0.12 * pulse).fillEllipse(x, y + 16, 84 + pulse * 8, 28);
-  g.fillStyle(0x000000, 0.3).fillEllipse(x + 3, y + 18, 60, 14);
+  pixOval(g.fillStyle(glow, 0.1 + 0.12 * pulse), x, y + 16, 84 + pulse * 8, 28, P);
+  pixOval(g.fillStyle(0x000000, 0.3), x + 3, y + 18, 60, 14, P);
   // Escalón / cimientos
   g.fillStyle(OUT, 1).fillRect(X - P * 2, Y + 42, W + P * 4, P * 3);
   g.fillStyle(L.stone ? 0x5a5260 : 0xb8b0a4, 1).fillRect(X - P, Y + 42, W + P * 2, P * 2);
@@ -661,7 +652,7 @@ export function drawBase(g: G, x: number, y: number, t: number, hpRatio: number,
   const lamp = still ? glow : mixColor(glow, 0xffffff, pulse * 0.6);
   g.fillStyle(OUT, 1).fillRect(sx - 3, Y - 5, 6, 5);
   g.fillStyle(lamp, 1).fillRect(sx - 2, Y - 4, 4, 3);
-  if (!still) g.fillStyle(lamp, 0.18 * pulse + 0.06).fillCircle(sx, Y - 3, 7);
+  if (!still) pixOval(g.fillStyle(lamp, 0.18 * pulse + 0.06), sx, Y - 3, 18, 18, P);
   // Bandera ondeando
   const fx = X + W + P;
   g.fillStyle(OUT, 1).fillRect(fx, Y - 14, 2, 30);
@@ -728,11 +719,11 @@ export function bakeLayer(scene: Phaser.Scene, g: G, x: number, y: number, w: nu
 export function drawPedestal(g: G, x: number, y: number, rarity: number, level: number, branch: 'a' | 'b' | null, selected: boolean, t: number) {
   const w = 38;
   const h = 14;
-  g.fillStyle(0x000000, 0.25).fillEllipse(x, y + 3, w + 6, h + 4);
-  g.fillStyle(OUT, 1).fillEllipse(x, y, w + 4, h + 4);
-  g.fillStyle(selected ? lightOf(rarity) : rarity, 1).fillEllipse(x, y, w, h);
-  g.fillStyle(0x8a8f9a, 1).fillEllipse(x, y - 2, w - 8, h - 6);
-  g.fillStyle(0xb8bcc6, 1).fillEllipse(x, y - 3, w - 14, h - 9);
+  pixOval(g.fillStyle(0x000000, 0.25), x, y + 3, w + 8, h + 6);
+  pixOval(g.fillStyle(OUT, 1), x, y, w + 6, h + 6);
+  pixOval(g.fillStyle(selected ? lightOf(rarity) : rarity, 1), x, y, w + 2, h + 2);
+  pixOval(g.fillStyle(0x8a8f9a, 1), x, y - 2, w - 6, h - 6);
+  pixOval(g.fillStyle(0xb8bcc6, 1), x, y - 4, w - 14, h - 10);
   // Niveles
   for (let i = 0; i < level; i++) {
     const lx = x - (level - 1) * 3.5 + i * 7;
@@ -750,29 +741,27 @@ export function drawPedestal(g: G, x: number, y: number, rarity: number, level: 
   }
   if (selected && !lowFx()) {
     const k = (Math.sin(t / 150) + 1) / 2;
-    g.lineStyle(2, 0xffffff, 0.4 + 0.5 * k).strokeEllipse(x, y, w + 10, h + 8);
+    strokePixelOval(g.fillStyle(0xffffff, 0.4 + 0.5 * k), x, y, w + 12, h + 12);
   }
 }
 
-/** Aura del nivel final: anillo de píxeles que gira con el color del tipo (más llamativo si ha evolucionado). */
-export function drawAura(g: G, x: number, y: number, color: number, t: number, evolved: boolean) {
-  const still = lowFx();
-  const n = evolved ? 14 : 10;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + (still ? 0 : t / 600);
-    const up = still ? 0 : ((t / 900 + i / n) % 1);
-    px(g, i % 2 ? color : lightOf(color), x + Math.cos(a) * 22, y + Math.sin(a) * 9 - up * (evolved ? 26 : 14), P, P, 1 - up * 0.8);
-  }
-  if (evolved && !still) {
-    const k = (Math.sin(t / 220) + 1) / 2;
-    g.fillStyle(color, 0.1 + 0.12 * k).fillEllipse(x, y - 14, 46, 46);
-  }
+/** Aura del nivel final: llamas de su tipo que giran a los pies (más altas si ha evolucionado). `g` va en el escenario de píxel. */
+export function drawAura(g: G, x: number, y: number, color: number, t0: number, evolved: boolean) {
+  const t = lowFx() ? 0 : t0;
+  const R = rampFor(color);
+  const p = new GPen(g);
+  const n = evolved ? 9 : 7;
+  p.ball(x, y, 25, 10, R[4], 0.3);
+  // Llamitas de su tipo alrededor de los pies: las de atrás primero
+  const at = Array.from({ length: n }, (_, i) => ({ a: (i / n) * TAU + t / 900, i })).sort((u, v) => Math.sin(u.a) - Math.sin(v.a));
+  for (const q of at) lick(p, x + Math.cos(q.a) * 22, y + Math.sin(q.a) * 9 + 2, -Math.PI / 2 + Math.cos(q.a) * 0.2, (evolved ? 15 : 10) + 3 * Math.sin(t / 110 + q.i * 2.1), evolved ? 3.4 : 2.8, R, t * 0.016 + q.i, 4);
+  if (evolved) for (let i = 0; i < 4; i++) { const f = (t / 1000 + i / 4) % 1; const r = 2.6 * (1 - f) + 0.6; p.ball(x + Math.sin(i * 2.6 + f * 4) * 20, y - 8 - f * 40, r, r, i % 2 ? R[5] : R[4]); }
 }
 
 /** Anillo de alcance de píxeles, con un brillo que da vueltas. Rojo si no se puede colocar. */
 export function drawRange(g: G, x: number, y: number, r: number, ok: boolean, t: number) {
   const c = ok ? 0xffffff : 0xff5a4a;
-  g.fillStyle(ok ? 0xffffff : 0xff5a4a, 0.08).fillCircle(x, y, r);
+  pixOval(g.fillStyle(ok ? 0xffffff : 0xff5a4a, 0.08), x, y, r * 2, r * 2, P);
   const n = Math.max(24, Math.round((r * Math.PI * 2) / (P * 3)));
   const head = lowFx() ? -1 : Math.floor((t / 30) % n);
   for (let i = 0; i < n; i++) {
@@ -796,25 +785,18 @@ export function drawCursor(g: G, x: number, y: number, s: number, color: number,
   }
 }
 
-/** Botón cuadrado de habilidad con su enfriamiento: se va llenando de abajo arriba en escalones de píxel. */
+/** Encima del icono de una habilidad: la persiana de su recarga, el destello del borde cuando está lista y el foco. */
 export function drawAbilityFrame(g: G, x: number, y: number, s: number, color: number, ready: number, focused: boolean, t: number) {
-  g.fillStyle(OUT, 1).fillRect(x - 2, y - 2, s + 4, s + 4);
-  g.fillStyle(darkOf(darkOf(color)), 1).fillRect(x, y, s, s);
-  const fill = Math.floor((s * Math.min(1, ready)) / P) * P;
-  g.fillStyle(darkOf(color), 1).fillRect(x, y + s - fill, s, fill);
-  if (ready >= 1) {
-    g.fillStyle(color, 1).fillRect(x, y, s, s);
-    g.fillStyle(lightOf(color), 1).fillRect(x, y, s, P);
-    if (!lowFx()) {
-      // Destello que recorre el borde cuando está lista
-      const per = s * 4;
-      const p = (t / 6) % per;
-      const pos = (q: number): [number, number] => (q < s ? [x + q, y] : q < 2 * s ? [x + s - P, y + q - s] : q < 3 * s ? [x + 3 * s - q, y + s - P] : [x, y + 4 * s - q]);
-      const [hx, hy] = pos(p);
-      g.fillStyle(0xffffff, 1).fillRect(hx, hy, P, P);
-    }
+  if (ready < 1) {
+    const drop = Math.round(((s - 2 * P) * (1 - ready)) / P) * P;
+    g.fillStyle(0x05060f, 0.66).fillRect(x + P, y + P, s - 2 * P, drop);
+    g.fillStyle(lightOf(color), 1).fillRect(x + P, y + Math.max(P, drop), s - 2 * P, P);
+  } else if (!lowFx()) {
+    const p = (t / 6) % (s * 4);
+    const pos = (q: number): [number, number] => (q < s ? [x + q, y] : q < 2 * s ? [x + s - P, y + q - s] : q < 3 * s ? [x + 3 * s - q, y + s - P] : [x, y + 4 * s - q]);
+    const [hx, hy] = pos(p);
+    g.fillStyle(0xffffff, 1).fillRect(hx, hy, P, P);
   }
-  g.fillStyle(darkOf(color), 1).fillRect(x, y + s - P, s, P);
   if (focused) g.lineStyle(3, 0xffffff, 1).strokeRect(x - 4, y - 4, s + 8, s + 8);
 }
 
@@ -860,8 +842,8 @@ export function confetti(scene: Phaser.Scene, x0: number, x1: number, y: number,
 /** Zona avisada (habilidad de jefe, rayo de la tormenta, zona de una habilidad al apuntar): anillo de píxeles que late y se llena hasta que pasa. */
 export function drawWarnZone(g: G, x: number, y: number, r: number, color: number, progress: number, t: number) {
   const pulse = lowFx() ? 0.5 : (Math.sin(t / 90) + 1) / 2;
-  g.fillStyle(color, 0.1 + 0.08 * pulse).fillCircle(x, y, r);
-  g.fillStyle(color, 0.22).fillCircle(x, y, Math.max(P, r * Math.min(1, Math.max(0, progress))));
+  pixOval(g.fillStyle(color, 0.1 + 0.08 * pulse), x, y, r * 2, r * 2, P);
+  pixOval(g.fillStyle(color, 0.22), x, y, Math.max(P, r * Math.min(1, Math.max(0, progress))) * 2, undefined, P);
   const n = Math.max(20, Math.round((r * Math.PI * 2) / (P * 2.5)));
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;

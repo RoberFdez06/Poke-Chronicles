@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import type { FallTheme } from '../../level/arenaPhase';
 import { mulberry32 } from '../../level/floorGen';
 import { darkOf, lightOf } from './pixelFx';
+import { pixOval } from '../theme';
 
 type G = Phaser.GameObjects.Graphics;
 const OUT = 0x101828;
@@ -25,7 +26,7 @@ function prop(g: G, th: FallTheme, x: number, y: number, q: number, t: number, k
   const tw = 0.5 + 0.5 * Math.sin(t / 300 + k);
   const r = (dx: number, dy: number, w: number, h: number, c: number, al = 1) => g.fillStyle(c, al).fillRect(sn(x + dx * q, 2), sn(y + dy * q, 2), w * q, h * q);
   // Sombra común
-  g.fillStyle(0x000000, 0.18).fillEllipse(x, y + 3 * q, 9 * q, 3 * q);
+  pixOval(g.fillStyle(0x000000, 0.18), x, y + 3 * q, 9 * q, 3 * q, q / 2);
   switch (th) {
     case 'lava': case 'magma': // roca volcánica con grieta incandescente y brasa
       r(-4, -3, 8, 6, OUT); r(-3, -2, 6, 4, b); r(-1, -2, 1, 4, l, 0.6 + 0.4 * tw); r(1, 0, 2, 1, a, tw);
@@ -40,7 +41,7 @@ function prop(g: G, th: FallTheme, x: number, y: number, q: number, t: number, k
     case 'ruinas': // columna rota con musgo
       r(-3, -7, 6, 9, OUT); r(-2, -6, 4, 8, l); r(-2, -6, 1, 8, b); r(-3, -8, 3, 1, l); r(1, 1, 2, 1, 0x5a8a3a); break;
     case 'tiempo': { // engranaje-reloj que gira
-      g.fillStyle(OUT, 1).fillCircle(x, y - 3 * q, 4 * q); g.fillStyle(b, 1).fillCircle(x, y - 3 * q, 3 * q);
+      pixOval(g.fillStyle(OUT, 1), x, y - 3 * q, 8 * q, 8 * q, q / 2); pixOval(g.fillStyle(b, 1), x, y - 3 * q, 6 * q, 6 * q, q / 2);
       for (let i = 0; i < 6; i++) { const an = t / 900 + (i / 6) * Math.PI * 2; g.fillStyle(l, 1).fillRect(sn(x + Math.cos(an) * 4 * q) - q / 2, sn(y - 3 * q + Math.sin(an) * 4 * q) - q / 2, q, q); }
       const h = t / 400; g.lineStyle(2, a, 1).lineBetween(x, y - 3 * q, x + Math.cos(h) * 2.4 * q, y - 3 * q + Math.sin(h) * 2.4 * q); break;
     }
@@ -57,7 +58,7 @@ function prop(g: G, th: FallTheme, x: number, y: number, q: number, t: number, k
     case 'tormenta': // pararrayos con chispa
       r(-1, -9, 2, 11, OUT); r(0, -8, 1, 9, 0x8a94a8); r(-2, 1, 4, 1, b); if (tw > 0.7) { r(1, -10, 1, 1, l); r(2, -11, 1, 1, a); } break;
     case 'psique': // orbe psíquico flotante
-      { const fy = Math.sin(t / 420 + k) * 2; g.fillStyle(OUT, 1).fillCircle(x, y - 5 * q + fy * q, 3 * q); g.fillStyle(l, 0.8).fillCircle(x, y - 5 * q + fy * q, 2.2 * q); g.fillStyle(a, tw).fillRect(x - q, y - 6 * q + fy * q, q, q); } break;
+      { const fy = Math.sin(t / 420 + k) * 2; pixOval(g.fillStyle(OUT, 1), x, y - 5 * q + fy * q, 6 * q, 6 * q, q / 2); pixOval(g.fillStyle(l, 0.8), x, y - 5 * q + fy * q, 4 * q, 4 * q, q / 2); g.fillStyle(a, tw).fillRect(x - q, y - 6 * q + fy * q, q, q); } break;
   }
 }
 

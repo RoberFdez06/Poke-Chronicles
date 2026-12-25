@@ -4,7 +4,8 @@
 // Solo dibujo: las reglas están en level/gymPuzzles.ts.
 import type Phaser from 'phaser';
 import { lightOf, darkOf, mixColor } from './pixelFx';
-import { OUT, live, once, stamp, twinkle, bolt, boltIcon } from './menuArt';
+import { pixOval } from '../theme';
+import { OUT, live, once, stamp, twinkle, bolt, plugIcon } from './menuArt';
 
 const P = 4;
 const hash = (x: number, y: number) => ((x * 73856093) ^ (y * 19349663)) >>> 0;
@@ -53,7 +54,7 @@ function iceTile(g: Phaser.GameObjects.Graphics, x: number, y: number, s: number
 function boulder(g: Phaser.GameObjects.Graphics, cx: number, cy: number, s: number, h: number, ice: boolean) {
   const base = ice ? 0x6f7f96 : 0x8a7458;
   const r = s / 2 - 6;
-  g.fillStyle(0x000000, 0.3).fillEllipse(cx + 2, cy + r - 2, r * 2, r * 0.7);
+  pixOval(g.fillStyle(0x000000, 0.3), cx + 2, cy + r - 2, r * 2, r * 0.7, P);
   // Silueta escalonada
   const rows = 12;
   for (let i = 0; i < rows; i++) {
@@ -137,7 +138,7 @@ const TRAINER = [
 ];
 const TRAINER_PAL = { k: OUT, R: 0xe04848, W: 0xffffff, S: 0xf6d2b0, H: 0x5a3a2a, B: 0x3b6fd0 };
 export function drawGymTrainer(g: Phaser.GameObjects.Graphics, bob = 0) {
-  g.fillStyle(0x000000, 0.3).fillEllipse(0, 22, 36, 10);
+  pixOval(g.fillStyle(0x000000, 0.3), 0, 22, 40, 8, P);
   stamp(g, -24, -24 + bob, TRAINER, TRAINER_PAL, P);
 }
 
@@ -171,7 +172,7 @@ export function addGymSwitch(scene: Phaser.Scene, cx: number, cy: number, w: num
     g.fillStyle(darkOf(top), 1).fillRect(cx - bw / 2 + 2, by - lift + bh - 10, bw - 4, 8 + lift);
     g.fillStyle(top, 1).fillRect(cx - bw / 2 + 2, by - lift + 2, bw - 4, bh - 12);
     g.fillStyle(lightOf(top), 1).fillRect(cx - bw / 2 + 2, by - lift + 2, bw - 4, P);
-    boltIcon(g, cx, by - lift + bh / 2 - 6, o.lit ? 0xffffff : 0xffd34d, 3);
+    plugIcon(g, cx, by - lift + bh / 2 - 2, o.lit ? 0xfff3b0 : 0xffd34d);
     // Cable hacia arriba
     g.fillStyle(OUT, 1).fillRect(cx - 3, y - 18, 6, 18);
     g.fillStyle(o.lit ? 0xffe066 : 0x6a7286, 1).fillRect(cx - 1, y - 18, 2, 18);
@@ -247,7 +248,7 @@ export function addGymDoor(scene: Phaser.Scene, cx: number, cy: number, w: numbe
     }
     // Farolillo de fuego fatuo encima
     const fl = Math.sin(t / 110) * 0.5 + 0.5;
-    g.fillStyle(0x9b7ff0, 0.18 + 0.15 * fl).fillCircle(cx, y - 16, 16);
+    pixOval(g.fillStyle(0x9b7ff0, 0.18 + 0.15 * fl), cx, y - 16, 32, 32, P);
     g.fillStyle(OUT, 1).fillRect(cx - 6, y - 26, 12, 16);
     g.fillStyle(0x9b7ff0, 1).fillRect(cx - 4, y - 22 - Math.round(fl * 2) * 2, 8, 10 + Math.round(fl * 2) * 2);
     g.fillStyle(0xe8dcff, 1).fillRect(cx - 2, y - 18, 4, 6);

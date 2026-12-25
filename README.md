@@ -152,6 +152,7 @@ que crear un proyecto de Firebase y poner sus claves en un `.env.local` (que no 
 - **Lógica separada de la pantalla.** Las reglas y los datos (objetos, modos, gacha, ataques) viven en `src/data` como código puro, sin Phaser, para poder probarlas con `node --test` sin abrir el navegador.
 - **TypeScript en modo estricto.** Los errores de tipos salen al compilar, no mientras se juega.
 - **Arte y sonido generados por código.** El pixel art y la música se crean en tiempo de ejecución (Canvas y Web Audio), así el juego no depende de archivos de imagen ni de audio y carga rápido.
+- **Pixel art con un shader propio.** Los ataques se dibujan con formas normales y un filtro WebGL los pasa a la rejilla del mundo, con una paleta común y contorno. Así 115 ataques animados tienen el mismo tamaño de píxel y el mismo estilo que los personajes.
 - **Invitado primero, cuenta opcional.** El juego funciona sin registrarse. Firebase (Auth y Firestore) solo guarda el progreso en la nube si el jugador lo quiere, y las reglas de Firestore limitan cada jugador a sus propios datos.
 - **Despliegue automático con pruebas.** Cada `push` a `main` pasa `npm test` y `npm run build` antes de publicar en GitHub Pages, de modo que una versión rota no llega a la web.
 

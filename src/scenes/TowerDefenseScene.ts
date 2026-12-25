@@ -21,7 +21,8 @@ import { TdTouchMap } from '../ui/tdTouchMap';
 import { fitTextIn, tdTouchBox, useTdTouchWidth } from '../ui/tdTouchScene';
 import { NavInput, PadButtons, UI, MenuList } from '../ui/nav';
 import { mobileUi } from '../ui/uiScale';
-import { drawBox, fadeIn, goTo, lowFx, RARITY_COLORS, shorten } from '../ui/theme';
+import { drawBox, fadeIn, goTo, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
+import { addShadow, sizeShadow } from '../ui/art/shadow';
 import { ToastStack } from '../ui/toast';
 import { playTdChief, playTdMusic, releaseMusic, sfx } from '../ui/audio';
 import { currentInput } from '../ui/inputMode';
@@ -36,7 +37,9 @@ import { addCandies, addTickets, CANDY_PER_TICKET, claimFirstWin, loadUpgrades }
 import { levelsFor } from '../data/upgrades';
 import { typeColor, typeNameEs } from '../data/types';
 import { bakeBiomeTiles } from '../ui/art/tiles';
-import { bakeProjectiles, bakeTypeFx, projKey, projRotation, typeImpact, typeTrail } from '../ui/art/typeFx';
+import { bakeProjectiles, flap, projKey, projRotation, typeImpact, typeTrail } from '../ui/art/typeFx';
+import { onStage, stageGraphics } from '../ui/art/pixelStage';
+import { towerSkillIcon } from '../ui/art/skillPaint';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkWarning } from '../data/darkMon';
 import { bakeCombatFx, bossAura, damageNumber, evolveBurst, evolveGlow, hitSpark, phaseShock, starBurst } from '../ui/art/combatFx';
@@ -47,7 +50,7 @@ import {
 } from '../ui/art/tdArt';
 import { biomeById } from '../level/biomes';
 import { TD_COLS, TD_MAPS, TD_ROWS, baseCell, buildableCells, entryCells, type TdMap } from '../data/towerDefense/maps';
-import { BASE_HP, TARGETING_LABEL, TdGame, type TdEnemy, type TdEvent, type TdTower, type TeamMon } from '../data/towerDefense/engine';
+import { TARGETING_LABEL, TdGame, type TdEnemy, type TdEvent, type TdTower, type TeamMon } from '../data/towerDefense/engine';
 import { ABILITIES, ABILITY_INFO, isZoneAbility, type AbilityId } from '../data/towerDefense/abilities';
 import { CHIEF_NAMES, CHIEF_SKILL_INFO, bigMonLabel } from '../data/towerDefense/chiefs';
 import { STORM_RADIUS, STORM_WARN, WAVE_EVENT_INFO, type WaveEventId } from '../data/towerDefense/events';
@@ -60,7 +63,6 @@ import { levelTheme, themeBanner, themeHint, type ThemeBoost } from '../data/tow
 import { bakeTypeIcons, drawThemeAmbient, drawThemeGround, drawThemeProp, hasThemeProp, pickMotes, typeIcon, type Mote } from '../ui/art/tdThemeArt';
 import { TRAP_INFO, TRAP_KINDS, type TrapKind } from '../data/towerDefense/live';
 import { TRICK_INFO } from '../data/towerDefense/tricks';
-import { comboById } from '../data/towerDefense/synergy';
 import { TRICK_KINDS, type TrickKind } from '../data/towerDefense/species';
 import { ENEMY_KIND_LABEL, MAP_FOES, TRIAL_TEAM, type EnemyKind } from '../data/towerDefense/species';
 import { levelSpeciesIds, waveSpawns } from '../data/towerDefense/waves';
@@ -102,7 +104,9 @@ interface Btn {
 
 interface EnemyView {
   spr: Phaser.GameObjects.Sprite;
-  shadow: Phaser.GameObjects.Ellipse;
+  shadow: Phaser.GameObjects.Image;
+  /** Ancho y alto de la sombra con el Pokémon a su altura normal. */
+  shadowSize: [number, number];
   row: number;
   pmd: boolean;
   bob: number;
@@ -137,8 +141,12 @@ export class TowerDefenseScene extends Phaser.Scene {
   // Dibujo
   private ambient!: Phaser.GameObjects.Graphics;
   private towerG!: Phaser.GameObjects.Graphics;
+  /** Auras de las torres, en el escenario de píxel. */
+  private auraG!: Phaser.GameObjects.Graphics;
   private overG!: Phaser.GameObjects.Graphics;
   private uiG!: Phaser.GameObjects.Graphics;
+  /** Recarga y foco de las habilidades, encima de sus iconos. */
+  private skillG!: Phaser.GameObjects.Graphics;
   private decor: Decor[] = [];
   /** Ambiente del tipo tema: motas y casillas de niebla de almas (para que suban almas). */
   private motes: Mote[] = [];
@@ -274,7 +282,6 @@ export class TowerDefenseScene extends Phaser.Scene {
     }
     this.cameras.main.setBackgroundColor(0x18202c);
     bakeTdArt(this);
-    bakeTypeFx(this);
     bakeProjectiles(this);
     bakeCombatFx(this);
     bakeTypeIcons(this);
@@ -424,8 +431,10 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.decor = pickDecor(this.map, this.freeCells, GEO);
     this.ambient = this.add.graphics().setDepth(0.3);
     this.towerG = this.add.graphics().setDepth(0.6);
+    this.auraG = stageGraphics(this, 1.6);
     this.overG = this.add.graphics().setDepth(40);
     this.uiG = this.add.graphics().setDepth(60);
+    this.skillG = this.add.graphics().setDepth(63);
 
     // Zona del mapa: ratón
     const zone = this.add.zone(OX, OY, W, H).setOrigin(0).setInteractive().setDepth(1);
@@ -688,7 +697,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     drawBox(bottom, 4, 596, 952, 42, { radius: 10 });
     // Arriba a la derecha del mapa: barra del jefe y aviso del evento (nunca en el centro)
     this.bossName = this.add.text(EV_X + EV_W, 86, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(1, 0).setStroke('#18202c', 4).setDepth(62);
-    this.eventIcon = tdIcon(this, EV_X + 16, 0, 'rayo', 2).setDepth(62).setVisible(false);
+    this.eventIcon = tdIcon(this, EV_X + 16, 0, 'chief', 2).setDepth(62).setVisible(false);
     this.eventText = this.add
       .text(EV_X + 32, 0, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff', wordWrap: { width: EV_W - 40 }, lineSpacing: 1 })
       .setStroke('#18202c', 4)
@@ -741,7 +750,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.ev = { x: L.map.x + L.map.w - evW - L.pad, y: L.map.y + L.pad, w: evW, s: L.fontMin / 12 };
     const e = this.ev;
     this.bossName = this.add.text(e.x + e.w, e.y + 18 * e.s, '', { fontFamily: UI.FONT, fontSize: `${L.fontMin}px`, fontStyle: 'bold', color: '#ffffff' }).setOrigin(1, 0).setStroke('#18202c', 4).setDepth(62);
-    this.eventIcon = tdIcon(this, e.x + 16 * e.s, 0, 'rayo', 2 * e.s).setDepth(62).setVisible(false);
+    this.eventIcon = tdIcon(this, e.x + 16 * e.s, 0, 'chief', 2 * e.s).setDepth(62).setVisible(false);
     this.eventText = this.add
       .text(e.x + 32 * e.s, 0, '', { fontFamily: UI.FONT, fontSize: `${L.fontMin}px`, fontStyle: 'bold', color: '#ffffff', wordWrap: { width: e.w - 40 * e.s }, lineSpacing: 1 })
       .setStroke('#18202c', 4)
@@ -750,11 +759,10 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   /** Táctil: habilidades, oleada, velocidad y pausa en la columna izquierda; Confirmar y Cancelar abajo a la derecha. */
   private buildBarTouch(L: TdTouchLayout) {
-    const k = L.btn / 32;
     ABILITIES.forEach((id, i) => {
       const r = L.abilities[i];
       const b = this.makeBtn(r.x, r.y, r.w, r.h, '', () => this.useAbility(id));
-      b.icon = tdIcon(this, r.x + r.w / 2, r.y + r.h / 2, id, 2.2 * k * 0.8).setDepth(62);
+      b.icon = this.add.image(r.x + r.w / 2, r.y + r.h / 2, towerSkillIcon(this, id)).setDisplaySize(r.w, r.h).setDepth(62);
       b.color = ABILITY_INFO[id].color;
       this.cdTexts.push(this.add.text(r.x + r.w / 2, r.y + r.h / 2, '', { fontFamily: UI.FONT, fontSize: `${L.fontBig}px`, fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 4).setDepth(64));
       this.barBtns.push(b);
@@ -790,7 +798,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       // Cada habilidad: su botón cuadrado y, al lado, la tecla o el botón del mando que la lanza
       const b = this.makeBtn(12 + i * 50, 601, 32, 32, '', () => this.useAbility(id));
       b.zone.setSize(48, 32);
-      b.icon = tdIcon(this, b.x + 16, b.y + 16, id, 2.2).setDepth(62);
+      b.icon = this.add.image(b.x + 16, b.y + 16, towerSkillIcon(this, id)).setDisplaySize(b.w, b.h).setDepth(62);
       b.color = ABILITY_INFO[id].color;
       this.cdTexts.push(this.add.text(b.x + 16, b.y + 16, '', { fontFamily: UI.FONT, fontSize: '14px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 4).setDepth(64));
       keyText(b.x + 35, id, 0, 11);
@@ -1828,7 +1836,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       v.spr.setPosition(p.x, p.y + bob).setDepth(10 + e.y + (e.def.air ? 20 : 0));
       if (e.def.air) v.spr.setRotation(lowFx() ? 0 : Math.sin(time / 330 + v.bob) * 0.08);
       v.shadow.setPosition(p.x, OY + e.y * CELL + 10).setDepth(2);
-      if (e.def.air) v.shadow.setScale(1 + fly * 0.12).setAlpha(0.85 + fly * 0.15);
+      if (e.def.air) sizeShadow(v.shadow, v.shadowSize[0] * (1 + fly * 0.12), v.shadowSize[1] * (1 + fly * 0.12)).setAlpha(0.5 + fly * 0.1);
       const row = dir8Row(e.dx, e.dy, v.row);
       if (row !== v.row && v.pmd) {
         v.row = row;
@@ -1873,7 +1881,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       spr.setScale((size / Math.max(1, spr.width)) * (key === tdIconKey('ball') ? 0.7 : 1.4));
     }
     spr.setOrigin(0.5, 0.62);
-    const shadow = this.add.ellipse(0, 0, size * (e.def.air ? 0.45 : 0.7), size * 0.22, 0x000000, e.def.air ? 0.18 : 0.3);
+    const shadowSize: [number, number] = [size * (e.def.air ? 0.45 : 0.7), size * 0.22];
+    const shadow = addShadow(this, 0, 0, ...shadowSize).setAlpha(e.def.air ? 0.6 : 1);
     if (boss) {
       bossAura(this, spr, typeColor(e.def.types[0]), () => OY + e.y * CELL + 8, 3);
       phaseShock(this, OX + e.x * CELL, OY + e.y * CELL, typeColor(e.def.types[0]), 1.2, 30);
@@ -1890,7 +1899,7 @@ export class TowerDefenseScene extends Phaser.Scene {
         this.toast(darkWarning(boss ? (e.def.kind === 'boss' ? 'boss' : 'miniboss') : 'enemy').split('\n')[0], 'danger');
       }
     }
-    return { spr, shadow, row, pmd: !!sheet, bob: Math.random() * 6 };
+    return { spr, shadow, shadowSize, row, pmd: !!sheet, bob: Math.random() * 6 };
   }
 
   private setTowerSprite(v: TowerView, id: number) {
@@ -1954,12 +1963,13 @@ export class TowerDefenseScene extends Phaser.Scene {
       alive.add(s.id);
       let img = this.shotViews.get(s.id);
       if (!img) {
-        img = this.add.image(0, 0, projKey(s.type)).setScale(s.special ? 4.2 : 2.6).setDepth(36);
+        img = onStage(this.add.image(0, 0, projKey(s.type)).setScale(s.special ? 4.2 : 2.6).setDepth(36));
         this.shotViews.set(s.id, img);
       }
       const x = OX + s.x * CELL;
       const y = OY + s.y * CELL - 10;
       img.setPosition(x, y).setRotation(projRotation(s.type, Math.atan2(s.ty - s.y, s.tx - s.x)));
+      flap(img, this.time.now);
       if (!lowFx() && !this.paused && (s.special || Math.random() < 0.3)) typeTrail(this, x, y, s.type, s.special ? 1.2 : 0.7, 35);
     }
     for (const [id, img] of this.shotViews) {
@@ -2000,6 +2010,7 @@ export class TowerDefenseScene extends Phaser.Scene {
   private drawTowersLayer(t: number) {
     const g = this.towerG;
     g.clear();
+    this.auraG.clear();
     // Rutas selladas (se abren más adelante) o cerradas con barricada
     const wave = Math.max(1, this.td.phase === 'prep' ? this.td.wave + 1 : this.td.wave);
     this.td.map.routes.forEach((r, i) => {
@@ -2014,8 +2025,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       const cx = sx(tw.x) + CELL / 2;
       const cy = sy(tw.y) + CELL / 2 + 10;
       drawPedestal(g, cx, cy, RARITY_COLORS[tw.mon.rarity], tw.level, tw.branch, tw.id === this.selected, t);
-      if (tw.level >= MEGA_LEVEL) drawMegaAura(g, cx, cy - 2, typeColor(tw.mon.types[0]), t);
-      else if (tw.level >= MAX_TOWER_LEVEL) drawAura(g, cx, cy - 2, typeColor(tw.mon.types[0]), t, tw.evolved !== null);
+      if (tw.level >= MEGA_LEVEL) drawMegaAura(this.auraG, cx, cy - 2, t);
+      else if (tw.level >= MAX_TOWER_LEVEL) drawAura(this.auraG, cx, cy - 2, typeColor(tw.mon.types[0]), t, tw.evolved !== null);
     }
     // Sinergias: enlaces entre torres vecinas y una gema en cada torre con combo
     const byId = new Map(this.td.towers.map((q) => [q.id, q]));
@@ -2052,14 +2063,14 @@ export class TowerDefenseScene extends Phaser.Scene {
         const pulse = still ? 1 : (Math.sin(t / 200 + e.id) + 1) / 2;
         g.fillStyle(0x18202c, 1).fillRect(x + w + 2, y - 4, 9, 9);
         g.fillStyle(0x7cf07a, 0.6 + 0.4 * pulse).fillRect(x + w + 5, y - 3, 3, 7).fillRect(x + w + 3, y - 1, 7, 3);
-        if (!still) g.lineStyle(2, 0x7cf07a, 0.22 * pulse).strokeCircle(v.spr.x, v.spr.y + 6, 2.2 * CELL * (0.55 + 0.45 * pulse));
+        if (!still) strokePixelOval(g.fillStyle(0x7cf07a, 0.22 * pulse), v.spr.x, v.spr.y + 6, 4.4 * CELL * (0.55 + 0.45 * pulse), undefined, P, P);
       } else if (k === 'hastener' && !still) {
         for (let i = 0; i < 3; i++) {
           const a = t / 300 + (i * Math.PI * 2) / 3;
           g.fillStyle(0xffd34d, 0.85).fillRect(Math.round(v.spr.x + Math.cos(a) * 20) - 2, Math.round(v.spr.y + 10 + Math.sin(a) * 7) - 2, P + 1, P + 1);
         }
       } else if (k === 'shielded' && e.shield > 0) {
-        g.lineStyle(2, 0x8fd0ff, 0.5 + (still ? 0 : 0.3 * Math.sin(t / 150))).strokeEllipse(v.spr.x, v.spr.y - 2, 40, 44);
+        strokePixelOval(g.fillStyle(0x8fd0ff, 0.5 + (still ? 0 : 0.3 * Math.sin(t / 150))), v.spr.x, v.spr.y - 2, 40, 44);
       } else if ((TRICK_KINDS as readonly string[]).includes(k) && k !== 'soarer') {
         const color = k === 'adapter' && e.def.resist ? typeColor(e.def.resist) : TRICK_INFO[k as TrickKind].color;
         drawTrickMark(g, k, x + w + 14, y, v.spr.x, v.spr.y, t, color);
@@ -2143,7 +2154,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       const info = ABILITY_INFO[this.aiming];
       const cx = sx(target.x) + CELL / 2;
       const cy = sy(target.y) + CELL / 2;
-      g.fillStyle(info.color, 0.16).fillCircle(cx, cy, info.radius * CELL);
+      pixOval(g.fillStyle(info.color, 0.16), cx, cy, info.radius * CELL * 2, undefined, P);
       drawRange(g, cx, cy, info.radius * CELL, true, t);
     }
     // Táctil: anillo de confirmación (≥ 56 px CSS) alrededor de la casilla elegida
@@ -2154,8 +2165,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       const cx = sx(this.pending.x) + CELL / 2;
       const cy = sy(this.pending.y) + CELL / 2;
       const pulse = still ? 1 : 0.75 + 0.25 * Math.sin(t / 160);
-      g.lineStyle(lw * 2.2, 0x18202c, 0.8).strokeCircle(cx, cy, r);
-      g.lineStyle(lw, this.aiming ? ABILITY_INFO[this.aiming].color : 0xffd34d, pulse).strokeCircle(cx, cy, r);
+      strokePixelOval(g.fillStyle(0x18202c, 0.8), cx, cy, r * 2, r * 2, lw * 2.2, lw);
+      strokePixelOval(g.fillStyle(this.aiming ? ABILITY_INFO[this.aiming].color : 0xffd34d, pulse), cx, cy, r * 2, r * 2, lw, lw);
       g.lineStyle(lw, 0xffffff, 0.9).strokeRect(sx(this.pending.x) + 1, sy(this.pending.y) + 1, CELL - 2, CELL - 2);
     }
     if (!touch && this.focus.zone === 'grid' && !this.overlay && !this.ended) drawCursor(g, sx(this.cursor.x), sy(this.cursor.y), CELL, this.aiming ? ABILITY_INFO[this.aiming].color : this.moving !== null ? 0x8fd0ff : this.placing !== null ? 0x7cf07a : 0xffd34d, t);
@@ -2164,6 +2175,7 @@ export class TowerDefenseScene extends Phaser.Scene {
   private drawUi(t: number) {
     const g = this.uiG;
     g.clear();
+    this.skillG.clear();
     const game = this.td;
     const dev = currentInput() as TdDevice;
     const hr = game.hp / game.maxHp;
@@ -2206,9 +2218,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       if (i < NA) {
         const id = ABILITIES[i];
         const left = game.cooldowns[id];
-        drawAbilityFrame(g, b.x, b.y, b.w, ABILITY_INFO[id].color, 1 - left / Math.max(1, game.abilityCooldown(id)), this.aiming === id, t);
+        drawAbilityFrame(this.skillG, b.x, b.y, b.w, ABILITY_INFO[id].color, 1 - left / Math.max(1, game.abilityCooldown(id)), this.aiming === id, t);
         this.cdTexts[i].setText(left > 0 ? `${Math.ceil(left)}` : '');
-        b.icon?.setAlpha(left > 0 ? 0.45 : 1);
       } else {
         const en = b.enabled();
         g.fillStyle(0x18202c, 1).fillRect(b.x - 2, b.y - 2, b.w + 4, b.h + 4);
@@ -2326,7 +2337,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     const icon = ev ? EVENT_ICON[ev] : 'chief';
     if (icon !== this.eventIconKey) {
       this.eventIconKey = icon;
-      this.eventIcon.setTexture(tdIconKey(icon));
+      if (icon === 'rayo') this.eventIcon.setTexture(towerSkillIcon(this, icon)).setDisplaySize(26 * E.s, 26 * E.s);
+      else this.eventIcon.setTexture(tdIconKey(icon)).setScale(2 * E.s);
     }
     const q = 4 * E.s;
     this.eventText.setText(line).setPosition(E.x + 34 * E.s, y + 5 * E.s).setVisible(true);

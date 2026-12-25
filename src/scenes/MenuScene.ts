@@ -2,7 +2,7 @@ import { clearCheatRun } from '../data/admin';
 import Phaser from 'phaser';
 import { fitTextLine } from '../ui/fitText';
 import { addHelpBar } from '../ui/helpBar';
-import { fitDesign, COVER_H, COVER_W, DCX, DCY } from '../ui/layout';
+import { fitDesign, COVER_W, DCX } from '../ui/layout';
 import { fetchPokemonCard } from '../data/pokeapi';
 import { loadRecords, loadUnlocked } from '../data/save';
 import { RUN_MODES, MODE_LABEL } from '../data/modes';

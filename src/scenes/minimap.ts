@@ -17,9 +17,6 @@ const GAP = 6;
 const PAD = 8;
 
 const INK = 0x101828;
-const FRAME = 0x3a4560;
-const FRAME_HI = 0x6a7898;
-const PANEL = 0x161f36;
 
 /** Iconos de 7×7 (cada letra es un color de la paleta del icono; '.' vacío). */
 const ICONS: Record<string, { rows: string[]; pal: Record<string, number> }> = {

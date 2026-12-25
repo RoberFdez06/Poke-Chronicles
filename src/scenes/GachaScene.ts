@@ -25,7 +25,7 @@ import { ARROW, addTypeChip, fadeIn, FONT, goTo, hex, lowFx, RARITY_COLORS } fro
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { mobileUi } from '../ui/uiScale';
 import { addGachaHall, addMarquee, addPoster, BTN_LOOK, drawPanel, drawPixButton, type PixButtonLook } from '../ui/art/gachaHall';
-import { iconKey } from '../ui/art/icons';
+import { addIcon, iconKey } from '../ui/art/icons';
 import { NavInput, PadButtons } from '../ui/nav';
 import { bakeBannerArt, bannerKey } from '../ui/art/bannerArt';
 import { BANNER_COLORS } from '../ui/art/bannerEmblems';
@@ -467,7 +467,7 @@ export class GachaScene extends Phaser.Scene {
       const x = 508 + i * 44;
       const y = HIST.y + HIST.h / 2 + 2;
       parts.push(this.add.image(x, y, ballKey(e.rarity)).setScale(2));
-      if (e.shiny) parts.push(this.add.text(x + 12, y - 16, '★', { fontFamily: FONT, fontSize: '14px', color: '#ffd34d' }).setStroke('#2b3a67', 3));
+      if (e.shiny) parts.push(addIcon(this, x + 17, y - 12, 'star', 1));
       // El sprite tapa la bola cuando carga (si ya estaba en caché, al momento)
       void fetchPokemonCard(e.id)
         .then((card) => this.loadSprite(card, e.shiny))
@@ -711,14 +711,20 @@ export class GachaScene extends Phaser.Scene {
     const parts: Phaser.GameObjects.GameObject[] = [poster, bg];
     if (r.key) parts.push(this.add.image(0, imgY, r.key).setDisplaySize(imgSize, imgSize));
     else parts.push(this.add.image(0, imgY, ballKey(rarity)).setScale(imgSize / 24));
-    const name = (r.shiny ? '★ ' : '') + (r.card ? capitalize(r.card.name) : `#${r.res.speciesId}`);
+    const name = r.card ? capitalize(r.card.name) : `#${r.res.speciesId}`;
     const fs = (n: number) => `${Math.round(n * (0.55 + 0.45 * k))}px`;
     // Cada línea se encoge si no cabe (nombres largos, letra de móvil); en la pequeña el aviso va algo más arriba del borde
     const line = (y: number, text: string, size: number, color: string, bold = true) =>
       fitTextLine(this.add.text(0, h * y, text, { fontFamily: FONT, fontSize: fs(size), fontStyle: bold ? 'bold' : '', color }).setOrigin(0.5), w - 18, 9);
     const small = k < 1;
+    const title = line(small ? 0.17 : 0.2, name, 26, r.shiny ? '#ffd34d' : '#ffffff');
+    if (r.shiny) {
+      const s = small ? 1 : 1.5;
+      title.setScale(title.scale * Math.min(1, (w - 18 - 20 * s) / title.displayWidth)).x += 9 * s;
+      parts.push(addIcon(this, title.x - title.displayWidth / 2 - 10 * s, title.y - 1, 'star', s));
+    }
     parts.push(
-      line(small ? 0.17 : 0.2, name, 26, r.shiny ? '#ffd34d' : '#ffffff'),
+      title,
       line(small ? 0.285 : 0.32, RARITY_LABEL[rarity], 20, hex(LIGHT_RARITY[rarity])),
       line(small ? 0.39 : 0.43, r.note, 16, r.duplicate ? '#b8a8e0' : '#8af07a', false),
     );

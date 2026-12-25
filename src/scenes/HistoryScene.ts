@@ -7,6 +7,7 @@ import { addBackButton } from '../ui/cards';
 import { NavInput } from '../ui/nav';
 import { drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
+import { addIcon } from '../ui/art/icons';
 
 /** Historial de las últimas partidas (T28). Solo se consulta: Esc, B o "Volver" para salir. */
 export class HistoryScene extends Phaser.Scene {
@@ -51,7 +52,9 @@ export class HistoryScene extends Phaser.Scene {
       t(COLS[0], y, date, HEX.textSoft);
       t(COLS[1], y, r.starterName.slice(0, 14), color, true);
       t(COLS[2], y, MODE_LABEL[r.mode], color);
-      t(COLS[3], y, `${r.won ? '✔ ' : ''}${progressText(r.mode, r.floor)}${r.newRecord ? ' ★' : ''}`, color);
+      if (r.won) addIcon(this, COLS[3] + 8, y, 'check', 1);
+      const until = t(COLS[3] + (r.won ? 20 : 0), y, progressText(r.mode, r.floor), color);
+      if (r.newRecord) addIcon(this, until.x + until.width + 12, y - 1, 'star', 1);
       t(COLS[4], y, formatDuration(r.seconds), color);
       t(COLS[5], y, `${r.kills}`, color);
       t(COLS[6], y, `${r.damage}`, color);
@@ -59,7 +62,7 @@ export class HistoryScene extends Phaser.Scene {
     });
 
     this.add
-      .text(480, 616, `Tus últimas ${HISTORY_SIZE} partidas · ★ récord · Esc, B o "Volver" para salir`, { fontFamily: FONT, fontSize: '14px', color: '#ffffff' })
+      .text(480, 616, `Tus últimas ${HISTORY_SIZE} partidas · estrella: récord · Esc, B o "Volver" para salir`, { fontFamily: FONT, fontSize: '14px', color: '#ffffff' })
       .setOrigin(0.5).setAlpha(0.7);
   }
 

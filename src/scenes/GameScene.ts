@@ -79,7 +79,6 @@ import { applyRegionalForms, regionalForm } from '../data/regionalForms';
 import {
   bossTicketsFor,
   difficultyFor,
-  pickBoss,
   roomTicketsFor,
   minibossTicketsFor,
   roomCountFor,
@@ -109,7 +108,6 @@ import { currentInput } from '../ui/inputMode';
 import { ACHIEVEMENTS, lockedItems, rewardText, type MissionEvent } from '../data/missions';
 import {
   attackInterval,
-  bossAttacks,
   bossPhase,
   mixBehaviors,
   pickAttack,
@@ -161,7 +159,7 @@ import { FUSION_TYPES, fusableSlots, fusionStyleOf, moveHasType, moveTypes, powe
 import { SLOT_SWAP_FUSE } from './SlotSwapScene';
 import { castFusion } from './fusionCast';
 import { moveSignatureFx } from '../ui/art/moveFx2';
-import { motifFor, motifTone } from '../data/moveSignatures';
+import { type Look, motifFor, motifTone, thrownFor } from '../data/moveSignatures';
 import { debugFusionMove, debugStyleList, debugStyleMove } from '../data/moveDebug';
 import { drawFusedSlotFrame, fusionFlash } from '../ui/art/fusionArt';
 import type { FusionData } from './FusionScene';
@@ -174,7 +172,7 @@ import { BOSS_PHASE2_AT, BOSS_ATTACK_LABEL as PATTERN_LABEL, isPatternAttack, pa
 import { shotSfx } from '../data/sounds';
 import { forceMood, initialMood, stepMood, type MoodState, type MusicMood } from '../audio/musicState';
 import { drawHudFrame, drawSlotFrame } from '../ui/art/hud';
-import { bakeProjectiles, bakeTypeFx, projKey, projMode, projRotation, statusPuff, typeImpact, typeTrail } from '../ui/art/typeFx';
+import { bakeProjectile, bakeProjectiles, projMode, projOf, projRotation, statusPuff, typeImpact, typeTrail } from '../ui/art/typeFx';
 import { ARENA_WARN_MS, EVENT_GAP_MS, arenaFall, arenaPhase, FALL_FADE_MS, FALL_GLOW, FALL_HAZARD, FALL_HOLD_MS, FALL_LANDING, FALL_SHAKE_MS, FALL_TINT, FALL_TOTAL_MS, FALL_WARNING, nextBossEvent, type ArenaPhase } from '../level/arenaPhase';
 import { MEGA_DAMAGE_MUL, MEGA_SPEED_MUL, MEGA_WARN_MS, megaHelpersToSummon, megaInvulnerable, megaName, megaWarning, shouldMegaEvolve, legendMegaAtPhase } from '../data/megaBoss';
 import { rollTemperament, tempoCooldown, tempoShot, type Temperament } from '../data/temperament';
@@ -188,11 +186,12 @@ import { MODE_LABEL as ADMIN_MODE_LABEL, RUN_MODES, TOWER_FLOORS } from '../data
 import { bombExplosion, bombFuse } from '../ui/art/bombFx';
 import { fallConceptFx, sacredFlame } from '../ui/art/fallArt';
 import { pixBlast, pixDebris, pixRing } from '../ui/art/pixelFx';
+import { onStage, openStages, stageGraphics } from '../ui/art/pixelStage';
 import { armMuzzle, drawBossLaser, drawShockRing, hazardBlast, hazardWarn, laserWarn, patternMuzzle, patternWarn, ringWarn, shockLaunch, shockWarn, shotTrails, spiralEndBurst, spiralWarn, vortexCharge } from '../ui/art/bossPatternFx';
 import { arenaBackdrop, arenaChasm, arenaFallFx, fallStyleOf, arenaCrack, arenaLanding, arenaLetterbox, arenaQuake, arenaIce, arenaLava, arenaPuddle, arenaRubble, arenaWarnTile } from '../ui/art/arenaArt';
 import { zImpactFx, zMoveFx } from '../ui/art/formsFx';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
-import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark, type DarkWho } from '../data/darkMon';
+import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark } from '../data/darkMon';
 import { guardianReward, MEGA_DESCENT_MS, megaAltarMode, megaGuardianBeatenKey } from '../level/megaAltar';
 import { guardianKindLabel, MEGA_GUARDIAN, minibossHp, pickGuardian } from '../data/guardians';
 import { drawMegaCine, drawMegaStoneHud, drawPowerMeterFill, drawPowerSelHud, megaCineBurst, playerFormAura } from '../ui/art/megaFx';
@@ -205,8 +204,9 @@ import { exhaustedFx, finaleShiftFx, judgmentRects, judgmentStrike, judgmentWarn
 import { bossShieldAbsorb, bossShieldAmount, grantBossShield, shouldGrantBossShield } from '../data/bossShield';
 import { clampBossHp, clampSharedHp, finalePending, pendingThresholds, trackHold, type BossThresholdState, type CapHold } from '../data/bossThreshold';
 import { clampFinaleHp, FINALE_AFTER_BEAT_MS, FINALE_ATTACK_LABEL, FINALE_BEAT_MS, finaleAttacks, finaleHpFloor, finaleIntervalMul, finalePhaseText, judgmentHits, judgmentPlan, judgmentSpec, NOVA, nextFinalePhase, novaDurationMs, novaGapAt, pickFinaleAttack, type FinaleAttack, type FinalePhase } from '../data/finalePhases';
+import { chunksFx, drawBubble, goldenGlow, healWaveFx, moundFx, summonFx, swallowFx, windupFx } from '../ui/art/foeFx';
 import { chargedShotFx, chargeGlow } from '../ui/art/shotFx';
-import { mixColor } from '../ui/art/hdFx';
+import { mixColor } from '../ui/art/tint';
 import { setFitLine } from '../ui/fitText';
 import { heavyCastFx } from '../ui/art/flowFx';
 import { addPedestal, liftUp, type LiftLook, moveIcon } from '../ui/art/skillArt';
@@ -221,8 +221,8 @@ import { ballEscape, ballShake, ballSuccess, ballThrow, dayNightLayer, megaAura,
 import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAura, evolveBurst, evolveGlow, phaseShock, clawMarks, dustBurst, cheerPlayer, damageNumber, starBurst, faintBoss, faintEnemy, faintPlayer, hitSpark, muzzle, wallPop } from '../ui/art/combatFx';
 import { bakeIcons, iconKey } from '../ui/art/icons';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
-import { bakeBiomeTiles, bushKeyAt, shade, TILE as ART_TILE } from '../ui/art/tiles';
-import { decorateRoom, drawRoomRug, OUTSIDE_SCALE } from '../ui/art/roomDecor';
+import { bakeBiomeTiles, bushKeyAt, TILE as ART_TILE } from '../ui/art/tiles';
+import { addOutside, decorateRoom } from '../ui/art/roomDecor';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
 import { buildCenterArt, type CenterArt } from '../ui/art/centerArt';
 import { evolveMagikarp, GYARADOS, MAGIKARP, MAGIKARP_PRICE, MEW_CHANCE, OAK_LINE, secretVariant, sellsMagikarp } from '../data/easterEggs';
@@ -261,7 +261,6 @@ import {
   isWalkable,
   layoutFor,
   nearestWalkable,
-  stepToward,
   Cell,
   Grid,
   TILE,
@@ -299,7 +298,8 @@ import { comboBonus, comboHit, comboHurt, comboLevelIndex, newCombo, tickCombo, 
 import { DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashing, newDash, startDash, type DashState } from '../data/dash';
 import { dashBurst, dashPuff, dashSparks, dashTrail, parryBurst, parryShield, threatMark } from '../ui/art/parryFx';
 import { ComboHud } from '../ui/art/comboHud';
-import { addHpBar, addTypeChip, COLORS, drawBox, fadeIn, FONT, goTo, HEX, hpColor, lowFx, shorten } from '../ui/theme';
+import { addHpBar, COLORS, drawBox, fadeIn, FONT, goTo, HEX, hpColor, lowFx, shorten, pixOval, pixRound, strokePixelOval } from '../ui/theme';
+import { addShadow, sizeShadow } from '../ui/art/shadow';
 import {
   applyStatus,
   drainHeal,
@@ -387,8 +387,8 @@ import { clampToBounds, launchLoot, magnetRadius, restingLoot, scatterTarget, st
 import { openConfirm } from './ConfirmScene';
 import { onFocusLost } from '../ui/focusPause';
 import { confirmText } from '../data/confirm';
-import { adrenalineActive, adrenalineDamageMul, adrenalineFill, adrenalineFull, adrenalineSpeedMul, fillAdrenaline, gainAdrenaline, spendAdrenaline, newAdrenaline, tickAdrenaline, touchAdrenaline, type AdrenalineSource, type AdrenalineState } from '../data/adrenaline';
-import { MEGA_STONE_ID, MEGA_BLOCK_TEXT, megaBlock, megaDisplayName, megaFormName, megaOffered, newPowerFormState, POWER_FORMS, powerFormActive, powerFormDamageMul, powerFormFill, powerFormFromSave, powerFormMaxHpBonus, powerFormSpeedMul, powerFormToSave, startPowerForm, tickPowerForm, type PowerFormState, absorbWithShield, gmaxFormName, pickPower, pickTeraType, resolveTeraType, TERA_TYPES, TERA_GEM_ID, POWER_BLOCK_TEXT, powerCost, powerFormSizeMul, powerFormTeraType, useZMove, Z_MOVE_DAMAGE_MUL, type PowerChoice, type PowerContext, powerBlock, powerOptions, validPowerSel, cyclePowerSel, POWER_SEL_LABEL, type PowerSel, effectivePowerSel, powerPress, powerSelFromSave, POWER_SEL_ORDER, DYNAMAX_BAND_ID, Z_CRYSTAL_ID } from '../data/powerForm';
+import { adrenalineActive, adrenalineDamageMul, adrenalineFill, adrenalineSpeedMul, fillAdrenaline, gainAdrenaline, newAdrenaline, tickAdrenaline, touchAdrenaline, type AdrenalineSource, type AdrenalineState } from '../data/adrenaline';
+import { MEGA_STONE_ID, MEGA_BLOCK_TEXT, megaBlock, megaDisplayName, megaFormName, megaOffered, newPowerFormState, POWER_FORMS, powerFormActive, powerFormDamageMul, powerFormFill, powerFormFromSave, powerFormMaxHpBonus, powerFormSpeedMul, powerFormToSave, startPowerForm, tickPowerForm, type PowerFormState, absorbWithShield, gmaxFormName, pickPower, pickTeraType, resolveTeraType, TERA_TYPES, TERA_GEM_ID, POWER_BLOCK_TEXT, powerCost, powerFormSizeMul, powerFormTeraType, useZMove, Z_MOVE_DAMAGE_MUL, type PowerChoice, type PowerContext, powerBlock, powerOptions, cyclePowerSel, POWER_SEL_LABEL, type PowerSel, effectivePowerSel, powerPress, powerSelFromSave, POWER_SEL_ORDER, DYNAMAX_BAND_ID, Z_CRYSTAL_ID } from '../data/powerForm';
 import { meterOnDamage, meterOnParry, newPowerMeter, powerMeterFill, spendPowerMeter, tickPowerMeter, type PowerMeterState } from '../data/powerMeter';
 import {
   canCaptureLegend, CLUE_NAMES, clueOnFloor, finishLair, HUNT, huntText, lairOnFloor, leaveFloor, legendCaptureChance, legendPhase,
@@ -440,18 +440,6 @@ const SLOT_COUNT = 4;
 /** Separación en radianes entre los proyectiles de un abanico. */
 const SPREAD = 0.2;
 
-const DOOR_COLOR = 0x8a5a3c;
-/** Árbol pequeño de Corte (10x10, 4 px por píxel) y roca de Golpe Roca: tapan las puertas de las salas cerradas. */
-const CUT_TREE = [
-  '...kkkk...', '..kGGGGk..', '.kGgGGgGk.', 'kGGGgGGGGk', 'kGgGGGgGGk',
-  '.kGGgGGGk.', '..kkbbkk..', '....bb....', '...kbbk...', '..kkkkkk..',
-];
-const CUT_TREE_PAL: Record<string, number> = { k: 0x1d3a1a, G: 0x58b848, g: 0x2f7a2a, b: 0x7a4a24 };
-const SMASH_ROCK = [
-  '...kkkk...', '..kRRRRk..', '.kRWRRrRk.', 'kRWRRRrRRk', 'kRRRrrRRrk',
-  'kRRrRRRrRk', 'krRRRRrRRk', 'kRrRRRRrrk', '.krrrrrrk.', '..kkkkkk..',
-];
-const SMASH_ROCK_PAL: Record<string, number> = { k: 0x2a2a30, R: 0x9a8a7a, r: 0x6e6052, W: 0xd8ccb8 };
 /** Probabilidad de que un enemigo salga élite: nada en el piso 1 y cada piso más (hasta la mitad). */
 const eliteChance = (level: number) => Math.min(0.5, Math.max(0, (level - 1) * 0.1));
 
@@ -592,6 +580,8 @@ interface ShotOpts {
   status?: string;
   /** Tipo para el dibujo del proyectil (si no, el de `status`; si tampoco, normal). */
   type?: string;
+  /** Forma del proyectil si no es la de su tipo (garras, luna, corazón…). */
+  look?: Look;
   /** Movimiento y animación (catálogo de ataques). */
   motion?: Motion;
   anim?: Anim;
@@ -1720,8 +1710,9 @@ export class GameScene extends Phaser.Scene {
       const s = c as Sprite;
       const body = s.body as Body | null;
       const t = s.getData('ptype') as string | undefined;
-      if (!s.active || !body || !t || projMode(t) === 'spin' || body.velocity.lengthSq() < 1) continue;
-      s.setRotation(projRotation(t, Math.atan2(body.velocity.y, body.velocity.x)));
+      if (!s.active || !body || !t || body.velocity.lengthSq() < 1) continue;
+      const { type, look } = projOf(s.texture.key);
+      if (projMode(type, look) !== 'spin') s.setRotation(projRotation(type, Math.atan2(body.velocity.y, body.velocity.x), look));
     }
   }
 
@@ -1770,9 +1761,9 @@ export class GameScene extends Phaser.Scene {
       const body = s.body as Body | null;
       if (!body) continue;
       if (s !== this.player && s.depth < 3) s.setDepth(3);
-      let sh = s.getData('shadow') as Phaser.GameObjects.Ellipse | undefined;
+      let sh = s.getData('shadow') as Phaser.GameObjects.Image | undefined;
       if (!sh || !sh.active) {
-        sh = this.add.ellipse(0, 0, 10, 4, 0x000000, 0.28).setDepth(0.5);
+        sh = addShadow(this, 0, 0, 16).setDepth(0.5);
         s.setData('shadow', sh);
         const shadow = sh;
         s.once(Phaser.GameObjects.Events.DESTROY, () => shadow.destroy());
@@ -1812,7 +1803,7 @@ export class GameScene extends Phaser.Scene {
       const feetY = feet ? s.y + (feet.bottom - s.originY * s.frame.height) * s.scaleY - 1 : pmd ? body.bottom - body.height * 0.26 : s.y + s.displayHeight * 0.34;
       const sw = (feet ? Math.max(14, feet.span * Math.abs(s.scaleX) * 0.95) : w) * pose.shadow;
       sh.setPosition(feet ? s.x + ((s.flipX ? s.frame.width - feet.cx : feet.cx) - s.originX * s.frame.width) * s.scaleX : body.center.x, feetY);
-      sh.setSize(sw, sw * 0.3);
+      sizeShadow(sh, sw);
       // Parpadeo mientras el jugador es invulnerable tras un golpe
       if (s === this.player && !this.ended && !this.evolving && !this.megaCine) s.setAlpha(time < this.invulnUntil && Math.floor(time / 70) % 2 ? 0.35 : 1);
       sh.setVisible(s.visible).setAlpha(Math.max(0.4, s.alpha));
@@ -2910,11 +2901,12 @@ export class GameScene extends Phaser.Scene {
     if (!best) return;
     const target = best;
     const color = typeColor(a.type);
-    const ball = this.add.circle(s.x, s.y, 7, color).setStrokeStyle(2, 0xffffff, 0.9).setDepth(6);
+    const ball = onStage(this.add.sprite(s.x, s.y, bakeProjectile(this, a.type)).setScale(1.5).setDepth(6)).setRotation(projRotation(a.type, Math.atan2(target.y - s.y, target.x - s.x)));
     if (s.getData('pmd')) this.face(s, { x: target.x - s.x, y: target.y - s.y });
     else s.setFlipX(target.x > s.x);
     this.tweens.add({
       targets: ball, x: target.x, y: target.y, duration: Math.max(120, bestD * 0.9),
+      onUpdate: () => typeTrail(this, ball.x, ball.y, a.type, 0.7),
       onComplete: () => {
         ball.destroy();
         if (target.active && !this.ended) this.hitEnemy(target, Math.max(1, this.stats.damage * HELPER_DAMAGE_MUL), a.type, target.x, target.y, color);
@@ -3068,25 +3060,9 @@ export class GameScene extends Phaser.Scene {
   private startFloor() {
     this.physics.resume();
 
-    if (!this.textures.exists('shot')) {
-      const g = this.add.graphics();
-      g.fillStyle(0xffffff, 1).fillCircle(10, 10, 10);
-      g.generateTexture('shot', 20, 20);
-      g.destroy();
-    }
-    if (!this.textures.exists('foe-shot')) {
-      // Disparo enemigo: con borde oscuro (el tinte no lo aclara) para distinguirlo de los tuyos
-      const g = this.add.graphics();
-      g.fillStyle(0x1d2848, 1).fillCircle(12, 12, 12);
-      g.fillStyle(0xffffff, 1).fillCircle(12, 12, 8);
-      g.generateTexture('foe-shot', 24, 24);
-      g.destroy();
-    }
-
     this.physics.world.setBounds(0, 0, this.floor.cols * VIEW.w, this.floor.rows * VIEW.h);
     // Arte pixel del supervisor (T33): iconos y baldosas del bioma, antes de montar las salas
     bakeIcons(this);
-    bakeTypeFx(this);
     bakeProjectiles(this);
     bakeCombatFx(this);
     bakeItemIcons(this);
@@ -3094,20 +3070,19 @@ export class GameScene extends Phaser.Scene {
     // Baldosas sin suavizado: con la cámara que sigue al jugador (salas grandes, Torre) y el zoom, el filtro lineal
     // dejaba costuras y bandas claras/oscuras (moiré) cruzando el suelo
     for (const k of Object.values(this.tiles)) if (typeof k === 'string' && this.textures.exists(k)) this.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
-    if (this.textures.exists(`outside-${this.biome.id}`)) this.textures.get(`outside-${this.biome.id}`).setFilter(Phaser.Textures.FilterMode.NEAREST);
     this.walls = this.physics.add.staticGroup();
     this.bushes = this.physics.add.staticGroup();
     this.holes = this.physics.add.staticGroup();
     this.grids.clear();
     this.flow = undefined;
     this.nav = undefined;
-    this.makeObstacleTextures();
     this.doorBlocks = this.physics.add.staticGroup();
     this.pickups = this.physics.add.group();
     this.loot = this.physics.add.group();
-    this.makeLootTextures();
-    this.makeExtraTextures();
     this.roomObjs.clear();
+    openStages(this);
+    // Los destellos de pantalla, a media fuerza: en plena pelea tapaban la sala (y cansan la vista)
+    this.cameras.main.flashEffect.alpha = 0.45;
     this.floor.rooms.forEach((r) => {
       const before = this.children.list.length;
       this.buildRoom(r);
@@ -3407,7 +3382,7 @@ export class GameScene extends Phaser.Scene {
       } else this.rightDownAt = now;
     });
     // Marcas de aviso del parry (en el mundo, encima de los enemigos y proyectiles)
-    this.threatG = this.add.graphics().setDepth(12);
+    this.threatG = stageGraphics(this, 12);
     this.hudCam?.ignore(this.threatG);
 
     // Tienda: al continuar, lo que quedaba; si no, artículos nuevos para este piso
@@ -3680,7 +3655,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const curG = ghost(p.texture.key, p.frame.name);
     const oldW = p.displayWidth;
     const oldH = p.displayHeight;
-    const g = this.add.graphics().setDepth(p.depth + 0.1);
+    const g = stageGraphics(this, p.depth + 1.5);
     const t0 = this.time.now;
     let burst = false;
     let swapped = false;
@@ -4078,8 +4053,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.invulnUntil = Math.max(this.invulnUntil, this.time.now + plan.total + 500);
     cam.stopFollow();
     cam.removeBounds();
-    const back = this.add.graphics().setDepth(p.depth - 0.1);
-    const front = this.add.graphics().setDepth(p.depth + 0.1);
+    const back = stageGraphics(this, p.depth - 0.1);
+    const front = stageGraphics(this, p.depth + 1.5);
     const ghost = this.add.image(p.x, p.y, p.texture.key, p.frame.name).setDepth(p.depth + 0.05).setTintFill(0xffffff).setAlpha(0);
     // Escala «de verdad» del sprite (la que pone applyMaxLook o face); la cinemática la multiplica y la devuelve
     let target = { sx: p.scaleX, sy: p.scaleY };
@@ -4674,18 +4649,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
    */
   private covers: Phaser.GameObjects.Image[] = [];
   private coverAround(rooms: readonly Room[]) {
-    const tile = `outside-${this.biome.id}`;
-    if (!this.textures.exists(tile)) return;
-    const key = `${tile}-casilla`;
-    if (!this.textures.exists(key)) {
-      const t = this.textures.createCanvas(key, VIEW.w / OUTSIDE_SCALE, VIEW.h / OUTSIDE_SCALE);
-      if (!t) return;
-      const f = this.textures.getFrame(tile);
-      for (let x = 0; x < t.width; x += f.width) for (let y = 0; y < t.height; y += f.height) t.drawFrame(tile, undefined, x, y);
-      t.refresh();
-    }
     this.covers.forEach((c) => c.destroy());
-    this.covers = roomCovers(rooms).map((r) => this.add.image(r.x, r.y, key).setOrigin(0).setScale(OUTSIDE_SCALE).setDepth(COVER_DEPTH));
+    this.covers = roomCovers(rooms).flatMap((r) => addOutside(this, this.biome, r.x, r.y, VIEW.w, VIEW.h, COVER_DEPTH));
   }
 
   /** Botones táctiles por rehacer con el nuevo «Tamaño de la interfaz» (se hace al reanudar: con la escena en
@@ -4843,14 +4808,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Sala en L: la casilla que falta para completar el rectángulo se rellena con el paisaje de fuera (si no, se
     // veía el fondo azul oscuro al mover la cámara). Lo pinta la primera casilla del grupo.
     const ids = this.groupIds(room);
-    if (ids.length > 2 && ids[0] === room.id && this.textures.exists(`outside-${this.biome.id}`)) {
+    if (ids.length > 2 && ids[0] === room.id) {
       const cells = ids.map((id) => this.floor.rooms[id]);
       const gxs = cells.map((c) => c.gx);
       const gys = cells.map((c) => c.gy);
       for (let gx = Math.min(...gxs); gx <= Math.max(...gxs); gx++) {
         for (let gy = Math.min(...gys); gy <= Math.max(...gys); gy++) {
           if (cells.some((c) => c.gx === gx && c.gy === gy)) continue;
-          this.add.tileSprite(gx * VIEW.w, gy * VIEW.h, VIEW.w, VIEW.h, `outside-${this.biome.id}`).setOrigin(0).setTileScale(OUTSIDE_SCALE).setDepth(-1.5);
+          addOutside(this, this.biome, gx * VIEW.w, gy * VIEW.h, VIEW.w, VIEW.h, -1.5);
         }
       }
     }
@@ -4941,10 +4906,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Luz indicadora (en el lado de la pared que da a la sala)
     const lx = across ? r.x + r.w / 2 : d === 'left' ? r.x + r.w - 6 : r.x + 6;
     const ly = across ? (d === 'up' ? r.y + r.h - 6 : r.y + 6) : r.y + r.h / 2;
-    g.fillStyle(0x101828, 1).fillCircle(lx, ly, 8);
-    g.fillStyle(frame === 0x1d2848 ? 0x8fa6d8 : frame, 1).fillCircle(lx, ly, 6);
-    g.fillStyle(0xffffff, 0.8).fillCircle(lx - 2, ly - 2, 2);
-    const glow = this.add.circle(lx, ly, 14, frame === 0x1d2848 ? 0x8fa6d8 : frame, 0.25).setDepth(0.45);
+    const lamp = frame === 0x1d2848 ? 0x8fa6d8 : frame;
+    pixOval(g.fillStyle(0x101828, 1), lx, ly, 20);
+    pixOval(g.fillStyle(lamp, 1), lx, ly, 14);
+    g.fillStyle(0xffffff, 0.85).fillRect(lx - 4, ly - 4, 4, 4);
+    const glow = pixOval(this.add.graphics({ x: lx, y: ly }).setDepth(0.45).fillStyle(lamp, 0.25), 0, 0, 32);
     this.tweens.add({ targets: glow, alpha: 0.05, duration: 900, yoyo: true, repeat: -1 });
     if (kind === 'challenge') g.lineStyle(2, 0xffffff, 1).strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
     const block = this.add.rectangle(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, 0x000000, 0.25).setDepth(1);
@@ -5074,38 +5040,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.drawMap();
   }
 
-  private makeExtraTextures() {
-    const make = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => {
-      if (this.textures.exists(key)) return;
-      const g = this.add.graphics();
-      draw(g);
-      g.generateTexture(key, w, h);
-      g.destroy();
-    };
-    make('key', 22, 22, (g) => {
-      g.fillStyle(0x8a6d1a, 1).fillCircle(7, 8, 7);
-      g.fillStyle(0xffd34d, 1).fillCircle(7, 8, 5).fillRect(11, 6, 10, 4).fillRect(17, 10, 3, 5).fillRect(13, 10, 3, 4);
-      g.fillStyle(0x8a6d1a, 1).fillCircle(7, 8, 2);
-    });
-    make('bomb', 24, 24, (g) => {
-      g.fillStyle(0x1d2848, 1).fillCircle(11, 14, 10);
-      g.fillStyle(0x3d4466, 1).fillCircle(9, 12, 4);
-      g.fillStyle(0xc9a26b, 1).fillRect(14, 2, 3, 6);
-      g.fillStyle(0xff9f43, 1).fillCircle(16, 2, 2);
-    });
-    make('chest', 44, 36, (g) => {
-      g.fillStyle(0x5a3a1e, 1).fillRoundedRect(0, 4, 44, 32, 6);
-      g.fillStyle(0x9a6534, 1).fillRoundedRect(3, 7, 38, 26, 5);
-      g.fillStyle(0x5a3a1e, 1).fillRect(0, 16, 44, 4);
-      g.fillStyle(0xffd34d, 1).fillRect(18, 13, 8, 10);
-    });
-    make('chest-open', 44, 36, (g) => {
-      g.fillStyle(0x5a3a1e, 1).fillRoundedRect(0, 12, 44, 24, 6);
-      g.fillStyle(0x2b1a0c, 1).fillRect(4, 12, 36, 8);
-      g.fillStyle(0x9a6534, 1).fillRoundedRect(3, 0, 38, 12, 5);
-    });
-  }
-
   /** Cofre en una casilla libre de la parte de arriba de la sala. Se abre con una llave. */
   private buildChest(room: Room) {
     const grid = this.grids.get(room.id);
@@ -5193,6 +5127,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           const cy = i.y0 + ty * TILE + TILE / 2;
           if ((c !== 'R' && c !== 'B') || !inBlast(x, y, cx, cy, R + TILE / 2)) return;
           const k = `${room.id}:${tx},${ty}`;
+          chunksFx(this, cx, cy, c === 'R' ? [this.biome.colors.rock, this.biome.colors.rockTop, 0x746a5e] : [0x2a9040, 0x52be44, 0x14603a]);
           if (c === 'R') {
             this.rocks.get(k)?.forEach((o) => o.destroy());
             this.rocks.delete(k);
@@ -5265,18 +5200,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     });
     paintBake(this.mapBake, this.minimap, this.mapBakeRect);
     this.toasts?.setTop(bottom + 16);
-  }
-
-  /** Trozos que salen despedidos y caen (roca rota, hojas cortadas). */
-  private shatter(x: number, y: number, colors: number[]) {
-    for (let i = 0; i < 12; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const d = 20 + Math.random() * 40;
-      const size = 4 + Math.floor(Math.random() * 3) * 2;
-      const p = this.add.rectangle(x, y, size, size, colors[i % colors.length]).setDepth(7).setStrokeStyle(1, 0x101828, 0.8);
-      this.tweens.add({ targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d - 20, angle: Phaser.Math.Between(-180, 180), duration: 260, ease: 'Quad.easeOut' });
-      this.tweens.add({ targets: p, y: `+=${30 + Math.random() * 20}`, alpha: 0, duration: 380, delay: 260, ease: 'Quad.easeIn', onComplete: () => p.destroy() });
-    }
   }
 
   /** Cierra o abre las puertas de la sala. Con `animate`, los barrotes caen con un golpe o se retiran con polvo. */
@@ -5411,8 +5334,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       },
       onComplete: () => {
         img.destroy();
-        const ring = toHud(this.add.circle(tx, ty, 8).setStrokeStyle(4, 0xffd34d, 1));
-        this.tweens.add({ targets: ring, radius: 30, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
+        const ring = toHud(this.add.graphics({ x: tx, y: ty }));
+        const wave = { r: 8 };
+        this.tweens.add({ targets: wave, r: 30, duration: 260, onUpdate: () => strokePixelOval(ring.clear().fillStyle(0xffd34d, 1), 0, 0, wave.r * 2, wave.r * 2, 4) });
+        this.tweens.add({ targets: ring, alpha: 0, duration: 260, onComplete: () => ring.destroy() });
         if (bump?.active) this.tweens.add({ targets: bump, scale: 1.45, duration: 90, yoyo: true, ease: 'Quad.easeOut' });
       },
     });
@@ -6639,8 +6564,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (h.shown === key) return;
     h.shown = key;
     h.g.clear();
-    h.g.fillStyle(0x101828, 1).fillRoundedRect(h.x, h.y, h.w, h.h, 8);
-    h.g.fillStyle(open ? 0xfff2a8 : counter ? 0xff6b3d : left > 0 ? 0x3a4560 : COLORS.gold, 1).fillRoundedRect(h.x + 3, h.y + 3, h.w - 6, h.h - 6, 6);
+    pixRound(h.g.fillStyle(0x101828, 1), h.x, h.y, h.w, h.h, 8);
+    pixRound(h.g.fillStyle(open ? 0xfff2a8 : counter ? 0xff6b3d : left > 0 ? 0x3a4560 : COLORS.gold, 1), h.x + 3, h.y + 3, h.w - 6, h.h - 6, 6);
     if (left > 0 && !open) h.g.fillStyle(0x6a7898, 1).fillRect(h.x + 3, h.y + h.h - 7, (h.w - 6) * left, 4);
   }
 
@@ -6730,8 +6655,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const g = h.g.clear();
     const ready = left <= 0;
     if (this.touch) return void this.touch.setDashReady(ready);
-    g.fillStyle(0x101828, 1).fillRoundedRect(h.x, h.y, h.w, h.h, 8);
-    g.fillStyle(ready ? 0x3f8fd0 : 0x3a4560, 1).fillRoundedRect(h.x + 3, h.y + 3, h.w - 6, h.h - 6, 6);
+    pixRound(g.fillStyle(0x101828, 1), h.x, h.y, h.w, h.h, 8);
+    pixRound(g.fillStyle(ready ? 0x3f8fd0 : 0x3a4560, 1), h.x + 3, h.y + 3, h.w - 6, h.h - 6, 6);
     // Icono pixel: tres rayas de velocidad y una flecha
     const ix = h.x + h.w - 44;
     const iy = h.y + h.h / 2;
@@ -6941,7 +6866,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       return void h.text.setText('Sin objeto activo');
     }
     const ready = isCharged(this.active!.charge, a.charge);
-    g.fillStyle(0x000000, 0.35).fillCircle(x + 36, y + 40, 22);
+    pixOval(g.fillStyle(0x000000, 0.35), x + 36, y + 40, 44);
     if (!this.activeIcon || !this.activeIcon.active) {
       this.activeIcon = this.add.image(x + 36, y + 40, itemIconKey(a.id)).setScale(2.4);
       this.hudLayer.add(this.activeIcon);
@@ -6978,7 +6903,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const img = this.add.image(x, y, key);
       // El icono cabe en su círculo sea cual sea el tamaño de su textura
       img.setScale(Math.min(2.2, (HUD_ITEM_R * 2 - 6) / Math.max(1, img.width, img.height)));
-      const objs: Phaser.GameObjects.GameObject[] = [this.add.circle(x, y, HUD_ITEM_R, 0x000000, 0.35), img];
+      const objs: Phaser.GameObjects.GameObject[] = [pixOval(this.add.graphics({ x, y }).fillStyle(0x000000, 0.35), 0, 0, HUD_ITEM_R * 2), img];
       // T73: nivel de mejora de la forja («+2») arriba a la izquierda del icono
       const lv = levelOf(this.itemLevels, id);
       if (lv > 0) objs.push(this.add.text(x - 18, y - 16, `+${lv}`, { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: '#ffcc80' }).setOrigin(0, 0).setStroke('#101828', 4));
@@ -7189,16 +7114,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   // --- Obstáculos (roomLayouts.ts) ---
 
-  private makeObstacleTextures() {
-    if (this.textures.exists('bush')) return;
-    const g = this.add.graphics();
-    g.fillStyle(0x2e6b2a, 1).fillCircle(20, 22, 17);
-    g.fillStyle(0x3f8f3a, 1).fillCircle(13, 18, 11).fillCircle(27, 18, 11).fillCircle(20, 12, 11);
-    g.fillStyle(0x6cc05a, 1).fillCircle(15, 13, 4).fillCircle(25, 11, 3);
-    g.generateTexture('bush', 40, 40);
-    g.destroy();
-  }
-
   /** Dibuja y crea los cuerpos de los obstáculos de la sala. */
   private buildObstacles(room: Room) {
     // T72: la Torre decide su plantilla (towerFloorSpec) para no repetirla en dos pisos seguidos
@@ -7274,7 +7189,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Muros y fosos unidos (supervisor): se dibujan por zonas, no casilla a casilla
     const sc = TILE / ART_TILE;
     if (grid.some((row) => row.includes('X'))) {
-      drawShapedWalls(this, grid, i, TILE, WALL, this.biome, this.tiles.wall, sc, { x: room.gx * VIEW.w, y: room.gy * VIEW.h }, sc * 2.4);
+      drawShapedWalls(this, grid, i, TILE, WALL, this.biome, this.tiles.wall, sc, { x: room.gx * VIEW.w, y: room.gy * VIEW.h });
     }
     if (grid.some((row) => row.includes('H'))) drawPits(this, grid, i, TILE, this.biome);
     if (grid.some((row) => row.includes('W'))) drawPuddleLinks(this, grid, i, TILE, this.biome);
@@ -7634,13 +7549,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     let g = b.getData('protFx') as Phaser.GameObjects.Graphics | undefined;
     if (prot && !t.release) {
       if (!g) {
-        g = this.add.graphics().setDepth(b.depth + 0.1);
+        g = stageGraphics(this, 6);
         b.setData('protFx', g);
         const gg = g;
         b.once(Phaser.GameObjects.Events.DESTROY, () => gg.destroy());
       }
-      const pulse = 0.45 + 0.3 * Math.sin(this.time.now / 90);
-      g.clear().lineStyle(4, 0x8fd3ff, pulse).strokeCircle(b.x, b.y, b.displayWidth * 0.55);
+      drawBubble(g.clear(), b.x, b.y, b.displayWidth * 0.58, 1, this.time.now);
     } else if (g) {
       g.destroy();
       b.setData('protFx', undefined);
@@ -7970,13 +7884,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.tweens.add({ targets: t, scale: 1, duration: 160, ease: 'Back.easeOut' });
       this.tweens.add({ targets: t, alpha: 0, y: t.y - 20, delay: warnMs + 300, duration: 300, onComplete: () => t.destroy() });
     }
-    const ring = this.add.circle(e.x, e.y, (e.getData('size') as number) * 0.6).setStrokeStyle(4, color, 0.9).setDepth(5);
-    this.tweens.add({ targets: ring, scale: 0.4, alpha: 0.2, duration: warnMs, onComplete: () => ring.destroy() });
+    windupFx(this, () => (e.active ? e : null), (e.getData('size') as number) * 0.62, color, warnMs);
     e.setTintFill(color).setData('flashUntil', this.time.now + warnMs * 0.6);
     this.time.delayedCall(warnMs, () => {
       if (!e.active || this.ended || this.transitioning) return;
       const dir = new Phaser.Math.Vector2(this.player.x - e.x, this.player.y - e.y).normalize();
-      castPattern(this.host, 'foe', e, dir, style.pattern, dmg, type, 0.55);
+      castPattern(this.host, 'foe', e, dir, style.pattern, dmg, type, 0.55, thrownFor(style.id, type));
     });
   }
 
@@ -8135,8 +8048,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.physics.pause();
         p.setVisible(true).setPosition(p.x, y0 - 320).setScale(sx * 0.7, sy * 1.3);
         // Sombra que crece donde va a caer
-        const land = this.add.ellipse(p.x, y0 + p.displayHeight * 0.3, 8, 3, 0x000000, 0.28).setDepth(0.5);
-        this.tweens.add({ targets: land, width: 50, height: 17, duration: 420, ease: 'Quad.easeIn', onComplete: () => land.destroy() });
+        const land = addShadow(this, p.x, y0 + p.displayHeight * 0.3, 50, 17).setDepth(0.5);
+        const full = { x: land.scaleX, y: land.scaleY };
+        this.tweens.add({ targets: land.setScale(full.x * 0.16, full.y * 0.16), scaleX: full.x, scaleY: full.y, duration: 420, ease: 'Quad.easeIn', onComplete: () => land.destroy() });
         this.tweens.add({
           targets: p, y: y0, duration: 420, ease: 'Quad.easeIn',
           onComplete: () => {
@@ -8609,7 +8523,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.time.delayedCall(spec.warnMs + w * spec.everyMs, () => {
         if (!b.active || this.ended) return;
         b.setVelocity(0, 0);
-        const g = this.add.graphics().setDepth(5);
+        const g = stageGraphics(this, 6);
         const st = { r: 30 };
         this.tweens.add({
           targets: st, r: spec.maxRadius, duration: ((spec.maxRadius - 30) / spec.speed) * 1000,
@@ -8670,7 +8584,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const id = (b.getData('speciesId') as number | undefined) ?? 0;
       const name = (b.getData('bname') as string | undefined) ?? this.bossName;
       b.setData('bname', megaName(id, name));
-      const bb = b.body as Body | null;
       const stopAura = megaAura(this, b, 0xb388ff, () => { const q = b.body as Body | null; return q ? q.bottom : b.y + b.displayHeight / 2; });
       b.once(Phaser.GameObjects.Events.DESTROY, stopAura);
       b.clearTint();
@@ -9429,18 +9342,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         // Aviso: líneas finas que se van llenando (quieto mientras avisa para que no se muevan)
         ai.knockUntil = this.time.now + spec.warnMs;
         b.setVelocity(0, 0);
-        const g = this.add.graphics().setDepth(4);
         const arenaB = this.arena();
         // Cortados en el borde y en la primera estructura (rocas, muros): los rayos no atraviesan nada
         const lenOf = (a: number) => this.beamLen(cx, cy, a, spec.length, arenaB);
-        for (const a of angles) {
-          g.lineStyle(MEGA_BLAST_WIDTH * 2, color, 0.18).lineBetween(cx, cy, cx + Math.cos(a) * lenOf(a), cy + Math.sin(a) * lenOf(a));
-          g.lineStyle(2, color, 0.9).lineBetween(cx, cy, cx + Math.cos(a) * lenOf(a), cy + Math.sin(a) * lenOf(a));
-        }
-        this.tweens.add({ targets: g, alpha: 0.45, yoyo: true, repeat: 3, duration: spec.warnMs / 8 });
+        laserWarn(this, () => ({ x: cx, y: cy }), angles, lenOf, color, spec.warnMs);
         this.time.delayedCall(spec.warnMs, () => {
-          this.tweens.killTweensOf(g);
-          g.destroy();
           if (!b.active || this.ended) return;
           megaBlastFx(this, cx, cy, angles, spec.length, MEGA_BLAST_WIDTH, color, 12, lenOf);
           if (angles.some((a) => this.playerIn(megaBlastHit(cx, cy, a, lenOf(a))))) this.hurtPlayer(b, true);
@@ -9470,20 +9376,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       };
     });
     b.setData('flashUntil', this.time.now + TELEGRAPH_MS).setTintFill(color);
-    const marks = spots.map((p) => {
-      const c = this.add.circle(p.x, p.y, 10, color, 0.25).setStrokeStyle(3, color, 0.9).setDepth(3);
-      this.tweens.add({ targets: c, radius: 34, duration: TELEGRAPH_MS });
-      return c;
-    });
+    for (const p of spots) summonFx(this, p.x, p.y, color, TELEGRAPH_MS);
     this.time.delayedCall(TELEGRAPH_MS, () => {
-      // Primero su tween: si sigue vivo, en el siguiente fotograma tocaría un objeto ya destruido
-      marks.forEach((m) => {
-        this.tweens.killTweensOf(m);
-        m.destroy();
-      });
       if (!b.active || this.ended) return;
       for (const p of spots) {
-        sparkle(this, p.x, p.y);
         const kind = Phaser.Utils.Array.GetRandom(kinds) as FoeKind;
         this.spawnEnemy(kind, kind.behavior, p);
       }
@@ -9496,10 +9392,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const n = ringCount(ai.phase ?? 1);
     const offset = Math.random() * Math.PI;
     const low = lowFx();
-    if (low) {
-      const warn = this.add.circle(b.x, b.y, 30).setStrokeStyle(4, color, 0.9).setDepth(5);
-      this.tweens.add({ targets: warn, radius: 120, alpha: 0.2, duration: TELEGRAPH_MS, onComplete: () => warn.destroy() });
-    } else ringWarn(this, () => b, n, offset, color, TELEGRAPH_MS);
+    ringWarn(this, () => b, n, offset, color, TELEGRAPH_MS);
     b.setData('flashUntil', this.time.now + TELEGRAPH_MS).setTintFill(0xffffff);
     this.time.delayedCall(TELEGRAPH_MS, () => {
       if (!b.active || this.ended) return;
@@ -9516,7 +9409,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /**
    * Patrones de balas (estrella de 8, cruz y aspa, abanico, barrido): aviso con flechas pixel por donde saldrán, el
-   * jefe quieto mientras avisa y luego las olas de balas. Con pocos efectos, aviso de líneas simples. Devuelve la duración.
+   * jefe quieto mientras avisa y luego las olas de balas. Devuelve la duración.
    */
   private bossPattern(b: Sprite, ai: EnemyAI, p: PatternAttack, phase: 1 | 2): number {
     const color = typeColor(ai.type);
@@ -9528,11 +9421,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     ai.knockUntil = this.time.now + TELEGRAPH_MS;
     b.setVelocity(0, 0);
     b.setData('flashUntil', this.time.now + TELEGRAPH_MS).setTintFill(0xffffff);
-    if (low) {
-      const g = this.add.graphics().setDepth(4);
-      for (const a of warn) g.lineStyle(3, color, 0.8).lineBetween(b.x, b.y, b.x + Math.cos(a) * 160, b.y + Math.sin(a) * 160);
-      this.time.delayedCall(TELEGRAPH_MS, () => g.destroy());
-    } else patternWarn(this, () => b, warn, color, TELEGRAPH_MS, p === 'sweep');
+    patternWarn(this, () => b, warn, color, TELEGRAPH_MS, p === 'sweep');
     const waves = patternWaves(p, phase, aim, off);
     for (const w of waves) {
       this.time.delayedCall(TELEGRAPH_MS + w.at, () => {
@@ -9549,15 +9438,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Embestida: marca una línea hacia ti, se para y se lanza por ella. */
   private bossCharge(b: Sprite, ai: EnemyAI, time: number) {
     const dir = new Phaser.Math.Vector2(this.player.x - b.x, this.player.y - b.y).normalize();
-    const line = this.add.graphics().setDepth(4);
-    line.lineStyle(20, 0xe53935, 0.25).lineBetween(b.x, b.y, b.x + dir.x * 600, b.y + dir.y * 600);
-    line.lineStyle(3, 0xe53935, 0.8).lineBetween(b.x, b.y, b.x + dir.x * 600, b.y + dir.y * 600);
-    this.tweens.add({ targets: line, alpha: 0.4, yoyo: true, repeat: 2, duration: TELEGRAPH_MS / 6 });
+    dashWarn(this, { x: b.x, y: b.y }, { x: b.x + dir.x * 600, y: b.y + dir.y * 600 }, Math.max(44, (b.getData('size') as number | undefined) ?? 60), typeColor(ai.type), TELEGRAPH_MS);
     // Quieto mientras avisa (la IA no manda)
     ai.knockUntil = time + TELEGRAPH_MS;
     b.setVelocity(0, 0);
     this.time.delayedCall(TELEGRAPH_MS, () => {
-      line.destroy();
       if (!b.active || this.ended) return;
       const speed = (ai.phase === 2 ? 720 : 600);
       b.setVelocity(dir.x * speed, dir.y * speed);
@@ -9577,21 +9462,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             y: Phaser.Math.Clamp(this.player.y + Phaser.Math.Between(-200, 200), i.y0 + R, i.y1 - R),
           },
     );
-    const marks = spots.map((p) => {
-      const c = this.add.circle(p.x, p.y, R, 0xe53935, 0.18).setStrokeStyle(3, 0xe53935, 0.8).setDepth(3);
-      this.tweens.add({ targets: c, fillAlpha: 0.4, duration: TELEGRAPH_MS + 150 });
-      return c;
-    });
+    const color = typeColor(ai.type);
+    for (const p of spots) meteorWarn(this, p.x, p.y, R, color, TELEGRAPH_MS + 150);
     this.time.delayedCall(TELEGRAPH_MS + 150, () => {
-      // Primero su tween: si sigue vivo, en el siguiente fotograma tocaría un objeto ya destruido
-      marks.forEach((m) => {
-        this.tweens.killTweensOf(m);
-        m.destroy();
-      });
       if (this.ended) return;
       for (const p of spots) {
-        const fx = this.add.circle(p.x, p.y, R, typeColor(ai.type), 0.7).setDepth(12);
-        this.tweens.add({ targets: fx, alpha: 0, scale: 1.3, duration: 260, onComplete: () => fx.destroy() });
+        meteorImpact(this, p.x, p.y, R, color);
         if (b.active && this.playerIn(circle(p.x, p.y, R))) this.hurtPlayer(b, true);
       }
     });
@@ -9609,15 +9485,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const sp = spiralSpec(lvl, phase);
       const base = Math.random() * Math.PI * 2;
       const low = lowFx();
-      if (low) {
-        const warn = this.add.circle(b.x, b.y, 20).setStrokeStyle(4, color, 0.9).setDepth(5);
-        this.tweens.add({ targets: warn, radius: 90, angle: 360, alpha: 0.2, duration: TELEGRAPH_MS, onComplete: () => warn.destroy() });
-      } else {
-        // Glifo de espiral con la curvatura real de los brazos (giro por disparo / distancia entre disparos)
-        const curl = sp.turn / ((FOE_SHOT_SPEED * sp.everyMs) / 1000);
-        spiralWarn(this, () => b, sp.arms, base, curl, color, TELEGRAPH_MS);
-        vortexCharge(this, () => b, ai.type, color, TELEGRAPH_MS);
-      }
+      // Glifo de espiral con la curvatura real de los brazos (giro por disparo / distancia entre disparos)
+      spiralWarn(this, () => b, sp.arms, base, sp.turn / ((FOE_SHOT_SPEED * sp.everyMs) / 1000), color, TELEGRAPH_MS);
+      if (!low) vortexCharge(this, () => b, ai.type, color, TELEGRAPH_MS);
       this.time.delayedCall(TELEGRAPH_MS, () => {
         let i = 0;
         const trails = low ? null : shotTrails(this, ai.type, color);
@@ -9650,11 +9520,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Aviso: el suelo tiembla y se marca por dónde estará el hueco de la primera onda
       const gapAt0 = Math.random() * Math.PI * 2;
       const low = lowFx();
-      if (low) {
-        const mark = this.add.graphics().setDepth(4);
-        mark.lineStyle(6, 0xffffff, 0.8).beginPath().arc(b.x, b.y, 70, gapAt0 - sw.gap / 2, gapAt0 + sw.gap / 2).strokePath();
-        this.tweens.add({ targets: mark, alpha: 0.2, yoyo: true, repeat: 2, duration: TELEGRAPH_MS / 6, onComplete: () => mark.destroy() });
-      } else shockWarn(this, () => b, gapAt0, sw.gap, color, TELEGRAPH_MS);
+      shockWarn(this, () => b, gapAt0, sw.gap, color, TELEGRAPH_MS);
       this.cameras.main.shake(TELEGRAPH_MS, 0.002);
       for (let w = 0; w < sw.waves; w++) {
         // Cada onda con el hueco en otro sitio (giro de 90-150°)
@@ -9663,17 +9529,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           if (!b.active || this.ended) return;
           const cx = b.x;
           const cy = b.y;
-          const g = this.add.graphics().setDepth(5);
+          const g = stageGraphics(this, 6);
           const st = { r: 30 };
           if (!low) shockLaunch(this, cx, cy, ai.type, color);
           this.tweens.add({
             targets: st, r: sw.maxRadius, duration: ((sw.maxRadius - 30) / sw.speed) * 1000,
             onUpdate: () => {
               g.clear();
-              if (low) {
-                g.lineStyle(16, color, 0.85).beginPath().arc(cx, cy, st.r, gapAt + sw.gap / 2, gapAt - sw.gap / 2 + Math.PI * 2).strokePath();
-                g.lineStyle(4, 0xffffff, 0.7).beginPath().arc(cx, cy, st.r, gapAt + sw.gap / 2, gapAt - sw.gap / 2 + Math.PI * 2).strokePath();
-              } else drawShockRing(g, cx, cy, st.r, gapAt, sw.gap, ai.type, color, this.time.now);
+              drawShockRing(g, cx, cy, st.r, gapAt, sw.gap, ai.type, color, this.time.now);
               if (b.active && !this.ended && this.playerIn(shockHit(cx, cy, st.r, gapAt, sw.gap)) && !this.shielded(cx, cy)) this.hurtPlayer(b, true);
             },
             onComplete: () => g.destroy(),
@@ -9688,19 +9551,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const dirSign = Math.random() < 0.5 ? 1 : -1;
       const angles = (t: number) => Array.from({ length: ls.beams }, (_, k) => start + (k / ls.beams) * Math.PI * 2 + dirSign * ls.turnSpeed * t);
       // Aviso: líneas finas donde saldrán los rayos; el jefe se queda quieto mientras dispara
-      const low = lowFx();
       // Los rayos se cortan en el borde de la arena (dibujo y hitbox)
       const lenAt = (a: number) => this.beamLen(b.x, b.y, a, ls.length);
-      if (low) {
-        const warn = this.add.graphics().setDepth(4);
-        for (const a of angles(0)) warn.lineStyle(3, color, 0.6).lineBetween(b.x, b.y, b.x + Math.cos(a) * lenAt(a), b.y + Math.sin(a) * lenAt(a));
-        this.tweens.add({ targets: warn, alpha: 0.15, yoyo: true, repeat: 2, duration: TELEGRAPH_MS / 6, onComplete: () => warn.destroy() });
-      } else laserWarn(this, () => b, angles(0), lenAt, color, TELEGRAPH_MS);
+      laserWarn(this, () => b, angles(0), lenAt, color, TELEGRAPH_MS);
       ai.knockUntil = this.time.now + TELEGRAPH_MS + ls.durationMs;
       b.setVelocity(0, 0);
       this.time.delayedCall(TELEGRAPH_MS, () => {
         if (!b.active || this.ended) return;
-        const g = this.add.graphics().setDepth(5);
+        const g = stageGraphics(this, 6);
         const st = { t: 0 };
         this.tweens.add({
           targets: st, t: ls.durationMs / 1000, duration: ls.durationMs,
@@ -9710,12 +9568,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             g.clear();
             for (const a of angles(st.t)) {
               const ln = lenAt(a);
-              const x2 = b.x + Math.cos(a) * ln;
-              const y2 = b.y + Math.sin(a) * ln;
-              if (low) {
-                g.lineStyle(26, color, 0.35).lineBetween(b.x, b.y, x2, y2);
-                g.lineStyle(10, 0xffffff, 0.9).lineBetween(b.x, b.y, x2, y2);
-              } else drawBossLaser(g, b.x, b.y, a, ln, color, this.time.now);
+              drawBossLaser(g, b.x, b.y, a, ln, color, this.time.now);
               if (this.playerIn(bossLaserHit(b.x, b.y, a, ln))) this.hurtPlayer(b, true);
             }
           },
@@ -9733,27 +9586,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         ? { x: this.player.x, y: this.player.y }
         : { x: Phaser.Math.Between(i.x0 + R, i.x1 - R), y: Phaser.Math.Between(i.y0 + R, i.y1 - R) },
     );
-    const lowHz = lowFx();
-    if (!lowHz) for (const sp of spots) hazardWarn(this, sp.x, sp.y, R, color, TELEGRAPH_MS + hz.warnMs);
-    const marks = (lowHz ? spots : []).map((sp) => {
-      const c = this.add.circle(sp.x, sp.y, R, color, 0.12).setStrokeStyle(4, 0xff3d00, 0.85).setDepth(3);
-      this.tweens.add({ targets: c, fillAlpha: 0.45, duration: TELEGRAPH_MS + hz.warnMs });
-      const inner = this.add.circle(sp.x, sp.y, 4, 0xff3d00, 0.5).setDepth(3);
-      this.tweens.add({ targets: inner, radius: R, duration: TELEGRAPH_MS + hz.warnMs, ease: 'Quad.easeIn' });
-      return [c, inner];
-    });
+    for (const sp of spots) hazardWarn(this, sp.x, sp.y, R, color, TELEGRAPH_MS + hz.warnMs);
     this.time.delayedCall(TELEGRAPH_MS + hz.warnMs, () => {
-      marks.flat().forEach((m) => {
-        this.tweens.killTweensOf(m);
-        m.destroy();
-      });
       if (this.ended) return;
       this.cameras.main.shake(140, 0.005);
       for (const sp of spots) {
-        if (lowHz) {
-          const fx = this.add.circle(sp.x, sp.y, R, 0xff7043, 0.75).setDepth(12);
-          this.tweens.add({ targets: fx, alpha: 0, scale: 1.25, duration: 280, onComplete: () => fx.destroy() });
-        } else hazardBlast(this, sp.x, sp.y, R, color);
+        hazardBlast(this, sp.x, sp.y, R, color);
         if (b.active && this.playerIn(circle(sp.x, sp.y, R))) this.hurtPlayer(b, true);
       }
     });
@@ -9850,7 +9688,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     b.setData('flashUntil', this.time.now + 400).setTintFill(0xffffff);
     const lvl = this.level();
     const A = this.arena();
-    const low = lowFx();
     const ok = () => b.active && !this.ended && this.frozenSince === undefined && this.arenaFallAt === undefined;
     /** Llamada diferida que se corta con stopBlitz. */
     const after = (ms: number, fn: () => void) => {
@@ -9863,7 +9700,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     };
     /** Bucle por fotograma con su dibujo; acaba cuando `step` devuelve false (o se corta). */
     const loop = (step: (g: Phaser.GameObjects.Graphics, dt: number, t: number) => boolean, depth = 5) => {
-      const g = this.add.graphics().setDepth(depth);
+      const g = stageGraphics(this, depth);
       const t0 = this.time.now;
       let last = t0;
       const ev = this.time.addEvent({
@@ -9883,11 +9720,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       };
       this.blitzLive.add(stop);
     };
-    /** Aviso simple (pocos efectos): círculo que parpadea. */
-    const lowCircle = (x: number, y: number, r: number, ms: number) => {
-      const c = this.add.circle(x, y, r, 0xff3d00, 0.15).setStrokeStyle(4, 0xff3d00, 0.9).setDepth(3);
-      this.tweens.add({ targets: c, fillAlpha: 0.4, duration: ms, onComplete: () => c.destroy() });
-    };
     const hurt = () => this.hurtPlayer(b, true);
 
     if (attack === 'meteor') {
@@ -9895,15 +9727,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       for (let w = 0; w < sp.waves; w++) {
         after(w * sp.everyMs, () => {
           const spots = meteorSpots(A, sp.perWave, sp.radius, this.player, Math.random);
-          for (const p of spots) (low ? lowCircle(p.x, p.y, sp.radius, sp.warnMs) : meteorWarn(this, p.x, p.y, sp.radius, color, sp.warnMs));
+          for (const p of spots) meteorWarn(this, p.x, p.y, sp.radius, color, sp.warnMs);
           after(sp.warnMs, () => {
             this.cameras.main.shake(120, 0.005);
             sfx('boom');
             for (const p of spots) {
-              if (low) {
-                const fx = this.add.circle(p.x, p.y, sp.radius, color, 0.7).setDepth(12);
-                this.tweens.add({ targets: fx, alpha: 0, scale: 1.2, duration: 260, onComplete: () => fx.destroy() });
-              } else meteorImpact(this, p.x, p.y, sp.radius, color);
+              meteorImpact(this, p.x, p.y, sp.radius, color);
               if (this.playerIn(meteorHit(p.x, p.y, sp.radius))) hurt();
             }
           });
@@ -9916,8 +9745,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const sp = helixSpec(lvl, phase);
       const base = Math.random() * Math.PI * 2;
       const warn = BLITZ_MIN_WARN;
-      if (low) lowCircle(b.x, b.y, 60, warn);
-      else bounceWarn(this, () => b, helixAngles(sp, base, 0), color, warn);
+      bounceWarn(this, () => b, helixAngles(sp, base, 0), color, warn);
       after(warn, () => {
         let i = 0;
         const ev = this.time.addEvent({
@@ -9953,12 +9781,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         const travel = wallTravelMs(A, plan, sp.speed);
         total = Math.max(total, w * sp.everyMs + sp.warnMs + travel);
         after(w * sp.everyMs, () => {
-          if (low) {
-            const g = this.add.graphics().setDepth(4);
-            const start = plan.axis === 'x' ? (plan.dir === 1 ? A.x0 : A.x1) : plan.dir === 1 ? A.y0 : A.y1;
-            drawWallBar(g, A, plan, start + plan.dir * sp.thick * 0.5, sp.thick, 0xff3d00, 0, 0.6);
-            this.tweens.add({ targets: g, alpha: 0.2, yoyo: true, repeat: 2, duration: sp.warnMs / 6, onComplete: () => g.destroy() });
-          } else wallWarn(this, A, plan, sp.thick, color, sp.warnMs);
+          wallWarn(this, A, plan, sp.thick, color, sp.warnMs);
           after(sp.warnMs, () => loop((g, _dt, t) => {
             const pos = wallPos(A, plan, sp.speed, t / 1000);
             if (pos === null) return false;
@@ -9979,21 +9802,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       mines[0] = { x: Phaser.Math.Clamp(this.player.x + Phaser.Math.Between(-120, 120), A.x0 + 60, A.x1 - 60), y: Phaser.Math.Clamp(this.player.y, A.y0 + 60, A.y1 - 60) };
       // Brazos cortados en el borde y en la primera estructura
       const arms = mines.map((m) => crossArms(m, sp.length, A).map(([a, l]) => [a, clipSegmentToRects(m.x, m.y, a, l, this.structRects())] as [number, number]));
-      mines.forEach((m, k) => {
-        if (low) {
-          lowCircle(m.x, m.y, 16, sp.fuseMs);
-          const g = this.add.graphics().setDepth(3);
-          for (const [a, l] of arms[k]) g.lineStyle(3, 0xff3d00, 0.7).lineBetween(m.x, m.y, m.x + Math.cos(a) * l, m.y + Math.sin(a) * l);
-          this.time.delayedCall(sp.fuseMs, () => g.destroy());
-        } else mineWarn(this, m, arms[k], sp.width, color, sp.fuseMs);
-      });
+      mines.forEach((m, k) => mineWarn(this, m, arms[k], sp.width, color, sp.fuseMs));
       after(sp.fuseMs, () => {
         sfx('boom');
         this.cameras.main.shake(140, 0.006);
         loop((g, _dt, t) => {
           mines.forEach((m, k) => {
-            if (low) for (const [a, l] of arms[k]) g.lineStyle(sp.width, color, 0.8).lineBetween(m.x, m.y, m.x + Math.cos(a) * l, m.y + Math.sin(a) * l);
-            else drawCrossBlast(g, m, arms[k], sp.width, color, this.time.now);
+            drawCrossBlast(g, m, arms[k], sp.width, color, this.time.now);
             if (arms[k].some(([a, l]) => this.playerIn(ray(m.x, m.y, a, l, beamHalf(sp.width))))) hurt();
           });
           return t < 380;
@@ -10016,23 +9831,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             if (bm.axis === 'x') return { ...A, y1: A.y0 + clipSegmentToRects(bm.at, A.y0, Math.PI / 2, A.y1 - A.y0, this.structRects()) };
             return { ...A, x1: A.x0 + clipSegmentToRects(A.x0, bm.at, 0, A.x1 - A.x0, this.structRects()) };
           });
-          if (low) {
-            const g = this.add.graphics().setDepth(4);
-            beams.forEach((bm, k) => {
-              const C = cut[k];
-              if (bm.axis === 'x') g.lineStyle(3, 0xff3d00, 0.8).lineBetween(bm.at, C.y0, bm.at, C.y1);
-              else g.lineStyle(3, 0xff3d00, 0.8).lineBetween(C.x0, bm.at, C.x1, bm.at);
-            });
-            this.tweens.add({ targets: g, alpha: 0.2, yoyo: true, repeat: 2, duration: sp.warnMs / 6, onComplete: () => g.destroy() });
-          } else beams.forEach((bm, k) => gridWarn(this, cut[k], [bm], sp.width, color, sp.warnMs));
+          beams.forEach((bm, k) => gridWarn(this, cut[k], [bm], sp.width, color, sp.warnMs));
           after(sp.warnMs, () => loop((g, _dt, t) => {
             beams.forEach((bm, k) => {
               const C = cut[k];
-              if (low) {
-                g.fillStyle(color, 0.7);
-                if (bm.axis === 'x') g.fillRect(bm.at - sp.width / 2, C.y0, sp.width, C.y1 - C.y0);
-                else g.fillRect(C.x0, bm.at - sp.width / 2, C.x1 - C.x0, sp.width);
-              } else drawGridBeam(g, C, bm, sp.width, color, this.time.now);
+              drawGridBeam(g, C, bm, sp.width, color, this.time.now);
               const hp = this.hurtPt();
               const inside = bm.axis === 'x' ? hp.y <= C.y1 : hp.x <= C.x1;
               if (inside && gridHits(bm, beamHalf(sp.width) * 2 + PLAYER_HURT_R * 2, hp.x, hp.y)) hurt();
@@ -10048,8 +9851,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const sp = bounceSpec(lvl, phase);
       const aim = Math.atan2(this.player.y - b.y, this.player.x - b.x);
       const angles = bounceAngles(sp.orbs, aim);
-      if (low) lowCircle(b.x, b.y, 50, sp.warnMs);
-      else bounceWarn(this, () => b, angles, color, sp.warnMs);
+      bounceWarn(this, () => b, angles, color, sp.warnMs);
       ai.knockUntil = Math.max(ai.knockUntil, this.time.now + sp.warnMs);
       b.setVelocity(0, 0);
       after(sp.warnMs, () => {
@@ -10061,8 +9863,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           const rr = this.structRects();
           orbs = orbs.map((o) => bounceOffRects(bounceStep(o, dt, A, sp.radius), sp.radius, rr)).filter((o) => o.left >= 0);
           for (const o of orbs) {
-            if (low) g.fillStyle(color, 0.9).fillCircle(o.x, o.y, sp.radius).lineStyle(3, 0xffffff, 0.9).strokeCircle(o.x, o.y, sp.radius);
-            else drawBounceOrb(g, o.x, o.y, sp.radius, color, this.time.now);
+            drawBounceOrb(g, o.x, o.y, sp.radius, color, this.time.now);
             if (this.playerIn(circle(o.x, o.y, sp.radius))) {
               hurt();
               o.left = -1;
@@ -10083,13 +9884,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           ? { x: Phaser.Math.Clamp(this.player.x, A.x0 + R, A.x1 - R), y: Phaser.Math.Clamp(this.player.y, A.y0 + R, A.y1 - R) }
           : { x: Phaser.Math.Between(A.x0 + R, A.x1 - R), y: Phaser.Math.Between(A.y0 + R, A.y1 - R) },
       );
-      for (const p of spots) (low ? lowCircle(p.x, p.y, R, sp.warnMs) : miasmaWarn(this, p.x, p.y, R, color, sp.warnMs));
+      for (const p of spots) miasmaWarn(this, p.x, p.y, R, color, sp.warnMs);
       after(sp.warnMs, () => loop((g, _dt, t) => {
         // Aparece y se va poco a poco (el daño, solo con la nube «llena»)
         const a = Math.min(1, t / 250, (sp.lingerMs - t) / 400);
         for (const p of spots) {
-          if (low) g.fillStyle(color, 0.35 * a).fillCircle(p.x, p.y, R);
-          else drawMiasma(g, p.x, p.y, R, color, this.time.now, a);
+          drawMiasma(g, p.x, p.y, R, color, this.time.now, a);
           if (a > 0.6 && this.playerIn(miasmaHit(p.x, p.y, R))) hurt();
         }
         return t < sp.lingerMs;
@@ -10108,11 +9908,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const dur = (dist / sp.speed) * 1000;
       ai.knockUntil = Math.max(ai.knockUntil, this.time.now + sp.warnMs + dur + 200);
       b.setVelocity(0, 0);
-      if (low) {
-        const g = this.add.graphics().setDepth(3);
-        g.lineStyle(sp.width, 0xff3d00, 0.25).lineBetween(from.x, from.y, end.x, end.y);
-        this.tweens.add({ targets: g, alpha: 0.6, duration: sp.warnMs, onComplete: () => g.destroy() });
-      } else dashWarn(this, from, end, sp.width, color, sp.warnMs);
+      dashWarn(this, from, end, sp.width, color, sp.warnMs);
       after(sp.warnMs, () => {
         const ux = (end.x - from.x) / (dist || 1);
         const uy = (end.y - from.y) / (dist || 1);
@@ -10431,7 +10227,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             e.setVelocity(0, 0).setAlpha(0);
             body.enable = false;
             dustBurst(this, e.x, e.y + 20, 0.9, 7);
-            const mound = this.add.ellipse(e.x, e.y + 18, 40, 16, 0x6e5a44, 1).setStrokeStyle(2, 0x3a2a1a).setDepth(1.6);
+            const mound = moundFx(this, () => ({ x: e.x, y: e.y + 18 }));
             e.setData('mound', mound);
             e.once(Phaser.GameObjects.Events.DESTROY, () => mound.destroy());
           }
@@ -10440,13 +10236,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           const step = (speed * 1.5 * this.game.loop.delta) / 1000;
           // Los grandes se paran a distancia segura (nunca salen pegados al jugador)
           if (dist > (this.isBigFoe(e) ? BOSS_SAFE_TELEPORT_DIST : 12)) e.setPosition(e.x + toPlayer.x * step, e.y + toPlayer.y * step);
-          const mound = e.getData('mound') as Phaser.GameObjects.Ellipse | undefined;
-          mound?.setPosition(e.x, e.y + 18).setScale(1 + 0.15 * Math.sin(time / 60), 1);
           if (Math.random() < 0.15 && this.fxBudget.take(this.time.now)) dustBurst(this, e.x, e.y + 18, 0.4, 2);
           if (time >= ai.until) {
             ai.state = 'appear';
             ai.until = time + 380;
-            (e.getData('mound') as Phaser.GameObjects.Ellipse | undefined)?.destroy();
+            (e.getData('mound') as Phaser.GameObjects.Graphics | undefined)?.destroy();
             body.enable = true;
             body.reset(e.x, e.y);
             e.setAlpha(1);
@@ -10492,8 +10286,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           else e.clearTint();
           if (time >= ai.until) {
             const r = MINE_RADIUS;
-            const fx = this.add.circle(e.x, e.y, r, 0xff7043, 0.6).setDepth(12);
-            this.tweens.add({ targets: fx, alpha: 0, scale: 1.25, duration: 300, onComplete: () => fx.destroy() });
+            pixBlast(this, e.x, e.y, r, typeColor(ai.type), 12);
             sfx('boom');
             this.cameras.main.shake(140, 0.005);
             if (this.playerIn(circle(e.x, e.y, r))) this.hurtPlayer(e);
@@ -10507,8 +10300,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         if (dist < MINE_ARM_DIST) {
           ai.state = 'windup';
           ai.until = time + MINE_FUSE_MS;
-          const ring = this.add.circle(e.x, e.y, MINE_RADIUS).setStrokeStyle(3, 0xff3d00, 0.8).setDepth(3);
-          this.tweens.add({ targets: ring, alpha: 0.2, duration: MINE_FUSE_MS, onComplete: () => ring.destroy() });
+          hazardWarn(this, e.x, e.y, MINE_RADIUS, typeColor(ai.type), MINE_FUSE_MS);
         }
         break;
       }
@@ -10527,19 +10319,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         }
         let g = e.getData('shieldGfx') as Phaser.GameObjects.Graphics | undefined;
         if (!g) {
-          g = this.add.graphics().setDepth(5);
+          g = stageGraphics(this, 6);
           e.setData('shieldGfx', g);
           e.once(Phaser.GameObjects.Events.DESTROY, () => g!.destroy());
         }
         const sLeft = (e.getData('shieldHp') as number) / Math.max(1, e.getData('shieldMax') as number);
         const size = (e.getData('size') as number | undefined) ?? 60;
         g.clear();
-        if (sLeft > 0) {
-          // Burbuja de escudo: se va apagando y se rompe en trozos cuanto menos le queda
-          const pulse = lowFx() ? 0 : Math.sin(this.time.now / 220) * 0.08;
-          g.lineStyle(5, 0x8ecbff, 0.35 + 0.5 * sLeft + pulse).strokeCircle(e.x, e.y, size * 0.62);
-          g.lineStyle(2, 0xffffff, 0.35 * sLeft).strokeCircle(e.x, e.y, size * 0.62 + 4);
-        }
+        if (sLeft > 0) drawBubble(g, e.x, e.y, size * 0.64, sLeft, this.time.now);
         break;
       }
 
@@ -10550,8 +10337,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.face(e, toPlayer);
         if (time >= ai.until) {
           ai.until = time + HEAL_EVERY_MS;
-          const ring = this.add.circle(e.x, e.y, 20).setStrokeStyle(4, 0x66bb6a, 0.9).setDepth(4);
-          this.tweens.add({ targets: ring, radius: HEAL_RANGE, alpha: 0, duration: 500, onComplete: () => ring.destroy() });
+          healWaveFx(this, e.x, e.y, HEAL_RANGE);
           for (const c of this.enemies.getChildren()) {
             const o = c as Sprite;
             if (o === e || !o.active || Phaser.Math.Distance.Between(e.x, e.y, o.x, o.y) > HEAL_RANGE) continue;
@@ -10656,12 +10442,18 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     return true;
   }
 
-  /** Proyectil enemigo del color de su tipo, con borde oscuro para no confundirlo con los tuyos. */
+  /** Disparo normal de un enemigo: la materia de su tipo, con su estela (el cerco rojo lo pone `paintFoeRings`). */
   private fireFoeShot(e: Sprite, dir: Phaser.Math.Vector2, type: string): Sprite {
-    const s = this.foeShots.create(e.x, e.y, 'foe-shot') as Sprite;
-    s.setTint(typeColor(type)).setScale(0.75).setDepth(4);
+    const ang = Math.atan2(dir.y, dir.x);
+    const s = this.foeShots.create(e.x, e.y, bakeProjectile(this, type)) as Sprite;
+    s.setScale(1.5).setDepth(4).setData('ptype', type);
     const shot = tempoShot((e.getData('ai') as EnemyAI | undefined)?.tempo, FOE_SHOT_SPEED, FOE_SHOT_LIFE);
     s.setVelocity(dir.x * shot.speed, dir.y * shot.speed);
+    if (projMode(type) === 'spin') s.setAngularVelocity(420);
+    else s.setRotation(projRotation(type, ang));
+    setMotion(s, 'foe', ang, shot.speed, undefined, undefined, e, this.time.now);
+    // Lo que hace daño mide lo de siempre, aunque el dibujo sea algo más grande
+    (s.body as Body).setSize(18 / s.scaleX, 18 / s.scaleY, true);
     const weak = enemyDamageMul((e.getData('statuses') as ActiveStatus[] | undefined) ?? [], this.time.now);
     s.setData('dmg', Math.max(1, Math.round((e.getData('dmg') as number) * 0.8 * weak)));
     this.time.delayedCall(shot.life, () => s.active && s.destroy());
@@ -11181,8 +10973,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (final) {
       // Dorada y con brillo: la del reto final
       img.setTint(0xffd34d);
-      const glow = this.add.circle(i.cx, i.cy, 46, 0xffd34d, 0.25).setDepth(0.9);
-      this.tweens.add({ targets: glow, scale: 1.35, alpha: 0.05, duration: 900, yoyo: true, repeat: -1 });
+      goldenGlow(this, i.cx, i.cy);
     }
     this.add
       .text(i.cx, i.cy - 52, final ? 'Reto final' : 'Trampilla', { fontFamily: FONT, fontSize: '16px', fontStyle: final ? 'bold' : 'normal', color: final ? '#b8860b' : '#2b3a67' })
@@ -11306,7 +11097,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.falling = true;
     this.physics.pause();
     p.setAngle(0);
-    (p.getData('shadow') as Phaser.GameObjects.Ellipse | undefined)?.setVisible(false);
+    (p.getData('shadow') as Phaser.GameObjects.Image | undefined)?.setVisible(false);
     const cam = this.cameras.main;
     let went = false;
     const go = () => {
@@ -11323,8 +11114,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       targets: p, x: door.x, y: door.y - 6, duration: 160, ease: 'Quad.easeOut',
       onComplete: () => {
         dustBurst(this, door.x, door.y + 10, 1.2, 10);
-        const ring = this.add.circle(door.x, door.y, 30).setStrokeStyle(6, 0x101828, 0.8).setDepth(1.5);
-        this.tweens.add({ targets: ring, radius: 4, alpha: 0, duration: 700, ease: 'Quad.easeIn', onComplete: () => ring.destroy() });
+        swallowFx(this, door.x, door.y);
         cam.zoomTo(this.camZoom * 1.18, 700, 'Sine.easeInOut', true);
         cam.pan(door.x, door.y, 700, 'Sine.easeInOut', true);
         this.tweens.add({
@@ -11715,8 +11505,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         const shMax = list.reduce((a, e) => a + ((e.getData('shieldMax') as number | undefined) ?? 0), 0);
         bb.shield.g.clear();
         if (sh > 0 && shMax > 0) {
-          bb.shield.g.fillStyle(0x1d2848, 1).fillRoundedRect(bb.shield.x - 2, 40, bb.shield.w + 4, 8, 4);
-          bb.shield.g.fillStyle(0x3d8fe0, 1).fillRoundedRect(bb.shield.x, 41, Math.max(6, bb.shield.w * (sh / shMax)), 6, 3);
+          pixRound(bb.shield.g.fillStyle(0x1d2848, 1), bb.shield.x - 2, 40, bb.shield.w + 4, 8, 4);
+          pixRound(bb.shield.g.fillStyle(0x3d8fe0, 1), bb.shield.x, 41, Math.max(6, bb.shield.w * (sh / shMax)), 6, 3);
           bb.shield.g.fillStyle(0xcfeaff, 1).fillRect(bb.shield.x + 3, 42, Math.max(0, bb.shield.w * (sh / shMax) - 6), 1);
         }
       }
@@ -11787,12 +11577,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
     // Pausa (arriba a la izquierda), para jugar solo con ratón
     hud(drawHudFrame(this.add.graphics(), LX + HL.pause.x, HL.pause.y, HL.pause.w, HL.pause.h));
-    const pb = over(
-      hud(this.add.text(LX + HL.pause.x + HL.pause.w / 2, HL.pause.y + HL.pause.h / 2, '❚❚', { fontFamily: FONT, fontSize: '28px', color: '#f8f8f8' }))
-        .setOrigin(0.5)
-        .setPadding(14, 12)
-        .setInteractive({ useHandCursor: true }),
-    );
+    const pauseAt = { x: LX + HL.pause.x + HL.pause.w / 2, y: HL.pause.y + HL.pause.h / 2 };
+    const bars = hud(this.add.graphics());
+    for (const x of [-11, 3]) bars.fillStyle(0xf8f8f8, 1).fillRect(pauseAt.x + x, pauseAt.y - 12, 8, 24).fillStyle(0x9fb0d8, 1).fillRect(pauseAt.x + x, pauseAt.y + 8, 8, 4);
+    const pb = over(hud(this.add.zone(pauseAt.x, pauseAt.y, HL.pause.w, HL.pause.h).setInteractive({ useHandCursor: true })));
     // Táctil: la pausa se toca en todo su rincón (del borde del panel hasta antes de la barra de parry y de arriba
     // hasta antes del medidor): ~29×35 px CSS en un móvil en vez de ~21. Es la única forma de pausar con el dedo
     if (touchOnlyDevice()) {
@@ -12037,7 +11825,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     let n = 0;
     for (const o of this.foeShots.getChildren() as Sprite[]) {
       if (!o.active || !o.visible) continue;
-      const ring = (this.foeRings[n] ??= this.add.image(0, 0, FOE_RING).setDepth(3.95));
+      const ring = (this.foeRings[n] ??= onStage(this.add.image(0, 0, FOE_RING).setDepth(3.8)));
       ring.setPosition(o.x, o.y).setScale(o.scaleX).setAlpha(o.alpha).setVisible(true);
       n++;
     }
@@ -12399,11 +12187,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Proyectil con la forma de su tipo (llama, gota, rayo, hoja…), orientado según vuela
     const ptype = o.type ?? o.status ?? 'normal';
     const from = o.from ?? this.player;
-    const s = this.shots.create(from.x, from.y, projKey(ptype)) as Sprite;
+    const s = this.shots.create(from.x, from.y, bakeProjectile(this, ptype, o.look)) as Sprite;
     s.setScale(o.size * 2.2).setDepth(4).setVelocity(v.x, v.y);
     s.setData('ptype', ptype).setData('pcolor', o.color);
-    if (projMode(ptype) === 'spin') s.setAngularVelocity(Phaser.Math.Between(420, 620) * (Math.random() < 0.5 ? -1 : 1));
-    else s.setRotation(projRotation(ptype, Math.atan2(v.y, v.x)));
+    if (projMode(ptype, o.look) === 'spin') s.setAngularVelocity(Phaser.Math.Between(420, 620) * (Math.random() < 0.5 ? -1 : 1));
+    else s.setRotation(projRotation(ptype, Math.atan2(v.y, v.x), o.look));
     // Acero: los poderes atraviesan un enemigo más
     const pierce = o.pierce + (o.status ? extraPierce(o.status) : 0);
     s.setData('dmg', o.damage).setData('pierce', pierce).setData('bounces', o.bounces);
@@ -12415,7 +12203,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const ev = this.time.addEvent({
         delay: 70,
         loop: true,
-        callback: () => (s.active ? this.fxBudget.take(this.time.now) && typeTrail(this, s.x, s.y, type, Math.min(1.4, o.size)) : ev.remove()),
+        callback: () => (s.active ? s.visible && this.fxBudget.take(this.time.now) && typeTrail(this, s.x, s.y, type, Math.min(1.4, o.size), 6, o.look) : ev.remove()),
       });
     }
     if (o.bounces > 0) s.setBounce(1, 1);
@@ -12436,8 +12224,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     s.setData('popped', true);
     const type = (s.getData('ptype') as string | undefined) ?? 'normal';
     typeImpact(this, s.x, s.y, type, 1.5, 14);
-    const ring = this.add.circle(s.x, s.y, 10, typeColor(type), 0.45).setDepth(7);
-    this.tweens.add({ targets: ring, radius: r, alpha: 0, duration: 240, onComplete: () => ring.destroy() });
+    pixRing(this, s.x, s.y, r, typeColor(type), 300, 7, 0.8);
     this.cameras.main.shake(80, 0.003);
     this.host.area('player', s.x, s.y, r, (s.getData('dmg') as number) * 0.6, type, this.player);
   }
@@ -12451,13 +12238,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         if (side === 'player') {
           return this.spawnShot(dir, 0, {
             damage: o.dmg, speed: o.speed, life: o.life, size: o.size, color: typeColor(o.type), pierce: (o.pierce ?? 0) + this.stats.pierce,
-            bounces: 0, status: o.type, type: o.type, motion: o.motion, anim: o.anim, explode: o.explode, from: { x, y }, noTrail: o.life < 700,
+            bounces: 0, status: o.type, type: o.type, motion: o.motion, anim: o.anim, explode: o.explode, from: { x, y }, noTrail: o.life < 700, look: o.look,
           });
         }
-        const s = this.foeShots.create(x, y, projKey(o.type)) as Sprite;
+        const s = this.foeShots.create(x, y, bakeProjectile(this, o.type, o.look)) as Sprite;
         s.setScale(o.size * 2.4).setDepth(4).setVelocity(dir.x * o.speed, dir.y * o.speed);
         s.setData('dmg', Math.max(1, Math.round(o.dmg))).setData('ptype', o.type).setData('foe', true);
-        if (projMode(o.type) !== 'spin') s.setRotation(projRotation(o.type, angle));
+        if (projMode(o.type, o.look) !== 'spin') s.setRotation(projRotation(o.type, angle, o.look));
         if (o.explode) s.setData('explode', o.explode);
         // Borde oscuro: que no se confunda con los tuyos
         s.setTint(0xffffff);
@@ -12784,7 +12571,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Los legendarios se notan al lanzarlos: pilar de luz, onda y temblor corto
     if (moveRarity(m.power) === 'legendary' && this.fxBudget.take(this.time.now)) heavyCastFx(this, this.player.x, this.player.y, typeColor(m.type));
     if (fstyle) return castFusion(this.host, this.player, dir, m, dmg);
-    castPattern(this.host, 'player', this.player, dir, style.pattern, Math.max(3, Math.round(dmg * style.mul)), m.type);
+    castPattern(this.host, 'player', this.player, dir, style.pattern, Math.max(3, Math.round(dmg * style.mul)), m.type, 1, thrownFor(style.id, m.type));
     moveSignatureFx(this, style.id, m.type, style.pattern.k, this.player.x, this.player.y, dir);
   }
 
@@ -12886,10 +12673,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const fx = this.synFx;
     if (fx.burst && !shot.getData('synChild')) {
       const { radius, mul } = fx.burst;
-      if (lowFx()) {
-        const c = this.add.circle(shot.x, shot.y, radius, 0xff8a3a, 0.25).setDepth(7);
-        this.time.delayedCall(120, () => c.destroy());
-      } else if (this.fxBudget.take(this.time.now)) pixBlast(this, shot.x, shot.y, radius, 0xff8a3a);
+      if (lowFx()) pixRing(this, shot.x, shot.y, radius, 0xff8a3a, 200, 7, 0.8);
+      else if (this.fxBudget.take(this.time.now)) pixBlast(this, shot.x, shot.y, radius, 0xff8a3a);
       this.synergyArea(shot.x, shot.y, radius, dmg * mul, 0xff8a3a, enemy);
     }
     if (fx.chain && enemy.active) this.synRt?.chainFrom(enemy, dmg);
@@ -13076,7 +12861,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     sfx('summon');
   }
 
-  /** Aro de escudo del jefe: cuadraditos azules (pixel art) que giran mientras le quede escudo. */
+  /** Escudo del jefe: placas de energía que giran a su alrededor mientras le quede. */
   private paintBossShield(b: Sprite) {
     let g = b.getData('bShieldGfx') as Phaser.GameObjects.Graphics | undefined;
     const sh = (b.getData('shieldHp') as number | undefined) ?? 0;
@@ -13089,22 +12874,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       return;
     }
     if (!g) {
-      g = this.add.graphics().setDepth(5);
+      g = stageGraphics(this, 6);
       b.setData('bShieldGfx', g);
       const gg = g;
       b.once(Phaser.GameObjects.Events.DESTROY, () => gg.destroy());
     }
     const k = sh / Math.max(1, (b.getData('shieldMax') as number | undefined) ?? sh);
     const r = ((b.getData('size') as number | undefined) ?? 80) * 0.62;
-    const n = 24;
-    const spin = lowFx() ? 0 : this.time.now / 1400;
-    g.clear();
-    for (let i = 0; i < n; i++) {
-      const a = spin + (i / n) * Math.PI * 2;
-      const x = Math.round((b.x + Math.cos(a) * r) / 4) * 4;
-      const y = Math.round((b.y + Math.sin(a) * r) / 4) * 4;
-      g.fillStyle(i % 2 === 0 ? 0x8ecbff : 0xcfeaff, 0.35 + 0.5 * k).fillRect(x - 2, y - 2, 4, 4);
-    }
+    drawBubble(g.clear(), b.x, b.y, r, k, this.time.now);
   }
 
   private enemyHpCore(e: Sprite, dmg: number): number {
@@ -13478,13 +13255,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const y = e.y - (e.getData('size') as number) / 2 - 10;
     const ratio = Math.max(0, hp / max);
     g.clear().setVisible(e.alpha > 0.5);
-    g.fillStyle(0x1d2848, 1).fillRoundedRect(x - 2, y - 2, w + 4, 8, 3);
+    pixRound(g.fillStyle(0x1d2848, 1), x - 2, y - 2, w + 4, 8, 3);
     g.fillStyle(0x404a5c, 1).fillRect(x, y, w, 4);
     g.fillStyle(hpColor(ratio), 1).fillRect(x, y, w * ratio, 4);
     if (sh > 0) {
       // Escudo: barra azul acero encima de la vida
       const sr = Math.min(1, sh / Math.max(1, (e.getData('shieldMax') as number | undefined) ?? sh));
-      g.fillStyle(0x1d2848, 1).fillRoundedRect(x - 2, y - 8, w + 4, 6, 2);
+      pixRound(g.fillStyle(0x1d2848, 1), x - 2, y - 8, w + 4, 6, 2);
       g.fillStyle(0x3d8fe0, 1).fillRect(x, y - 6, w * sr, 3);
       g.fillStyle(0xcfeaff, 1).fillRect(x, y - 6, w * sr, 1);
     }
@@ -13518,25 +13295,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   }
 
   // --- Monedas y bayas en el suelo ---
-
-  private makeLootTextures() {
-    if (!this.textures.exists('coin')) {
-      const g = this.add.graphics();
-      g.fillStyle(0x8a6d1a, 1).fillCircle(9, 9, 9);
-      g.fillStyle(0xffd34d, 1).fillCircle(9, 9, 7);
-      g.fillStyle(0xfff1b8, 1).fillCircle(7, 7, 2.5);
-      g.generateTexture('coin', 18, 18);
-      g.destroy();
-    }
-    if (!this.textures.exists('berry')) {
-      const g = this.add.graphics();
-      g.fillStyle(0x1d2848, 1).fillCircle(12, 14, 10);
-      g.fillStyle(0xffffff, 1).fillCircle(12, 14, 8);
-      g.fillStyle(0x3fa34d, 1).fillEllipse(12, 4, 12, 6);
-      g.generateTexture('berry', 24, 24);
-      g.destroy();
-    }
-  }
 
   /**
    * Suelta botín dentro de la sala actual. T54: sale despedido desde (x, y) con un salto hacia un sitio libre de
@@ -14105,8 +13863,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.setGroupDoorsLocked(room, false, true);
     // Onda de "sala limpia" que sale del jugador y recorre la sala
     for (const [delay, color] of [[0, 0xffffff], [120, 0xffd34d]] as const) {
-      const wave = this.add.circle(this.player.x, this.player.y, 20).setStrokeStyle(10, color, 0.85).setDepth(7);
-      this.tweens.add({ targets: wave, radius: 620, alpha: 0, duration: 700, delay, ease: 'Cubic.easeOut', onComplete: () => wave.destroy() });
+      this.time.delayedCall(delay, () => this.player?.active && pixRing(this, this.player.x, this.player.y, 620, color, 800, 7));
     }
     this.foeShots.clear(true, true);
     this.hp = Math.min(this.stats.maxHp, this.hp + this.stats.healOnClear);
@@ -14240,12 +13997,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     else if (m) drawSlotFrame(g, x, y, w, 64, typeColor(m.type), ready);
     else drawHudFrame(g, x, y, w, 64);
     if (m?.fusion) {
-      g.fillStyle(0x1d2848, 1).fillRoundedRect(x + w - 98, y - 9, 92, 22, 11);
-      g.fillStyle(0xf8d030, 1).fillRoundedRect(x + w - 96, y - 7, 88, 18, 9);
+      pixRound(g.fillStyle(0x1d2848, 1), x + w - 98, y - 9, 92, 22, 11);
+      pixRound(g.fillStyle(0xf8d030, 1), x + w - 96, y - 7, 88, 18, 9);
     } else if (m) {
       // Ficha con el nombre del tipo sobre el borde de arriba
-      g.fillStyle(0x1d2848, 1).fillRoundedRect(x + w - 98, y - 9, 92, 22, 11);
-      g.fillStyle(typeColor(m.type), 1).fillRoundedRect(x + w - 96, y - 7, 88, 18, 9);
+      pixRound(g.fillStyle(0x1d2848, 1), x + w - 98, y - 9, 92, 22, 11);
+      pixRound(g.fillStyle(typeColor(m.type), 1), x + w - 96, y - 7, 88, 18, 9);
     }
     this.slotTypes[i].setText(m?.fusion ? 'FUSIÓN' : m ? typeNameEs(m.type).toUpperCase() : '');
     // Botón para lanzarlo: A B X Y con sus colores en el mando, la tecla configurada con teclado o ratón

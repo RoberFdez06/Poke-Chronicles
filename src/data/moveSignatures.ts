@@ -70,6 +70,24 @@ export const STYLE_MOTIF: Readonly<Record<string, Motif>> = {
 /** Motivo de un estilo (excepción o el de su tipo). */
 export const motifFor = (styleId: string, type: string): Motif => STYLE_MOTIF[styleId] ?? TYPE_MOTIF[type] ?? 'estrellas';
 
+/** Lo que se ve volar: un motivo o un dibujo suelto que solo sirve para eso (`triada`: fuego, hielo y rayo, uno de cada). */
+export type Look = Motif | 'hueso' | 'petalo' | 'triada';
+/**
+ * Lo que se lanza cuando no es el motivo del ataque (una Bola Energía es una bola, no una hoja). `tipo`: la materia
+ * de su tipo tal cual (la gota de agua, el orbe de sombra…).
+ */
+export const THROWN: Readonly<Record<string, Look | 'tipo'>> = {
+  'Pistola Agua': 'tipo', Cascada: 'tipo', Energibola: 'anillo', 'Hoja Afilada': 'hojas', 'Hoja Mágica': 'hojas', 'Lluvia Hojas': 'hojas', 'Danza Pétalo': 'petalo',
+  Chispazo: 'chispas', Llamarada: 'tipo', Chuzos: 'rombo', 'Nieve Polvo': 'copos', 'Golpe Kárate': 'luna', 'Patada Giro': 'luna', 'Esfera Aural': 'anillo', 'Puño Drenaje': 'puno',
+  Huesomerang: 'hueso', 'Ataque Ala': 'plumas', 'Aire Afilado': 'luna', Pedrada: 'rocas', 'Garra Umbría': 'zarpas', Infortunio: 'espectros', Rencor: 'espectros',
+  'Garra Dragón': 'zarpas', 'Cometa Draco': 'tipo', 'Pulso Umbrío': 'tipo', 'Brillo Mágico': 'tipo', 'Fuerza Lunar': 'anillo', Premonición: 'ojo', Triataque: 'triada',
+};
+/** Dibujo de lo que lanza un estilo; `undefined`: la materia de su tipo. */
+export const thrownFor = (styleId: string, type: string): Look | undefined => {
+  const t = THROWN[styleId] ?? motifFor(styleId, type);
+  return t === 'tipo' ? undefined : t;
+};
+
 /** Cómo se colocan los motivos según la forma del ataque. */
 export type Layout = 'cono' | 'linea' | 'anillo' | 'caida' | 'remolino' | 'fila' | 'saltos' | 'estela' | 'brote';
 export const LAYOUT_OF: Readonly<Record<PatternKind, Layout>> = {

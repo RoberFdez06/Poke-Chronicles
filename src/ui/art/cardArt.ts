@@ -2,7 +2,7 @@
 // píxel del color del resultado (dorado si ganas, granate si no), cinta del resultado con colas dobladas, cajitas de
 // cifras, tira de huecos para los objetos y billete del código. Es una imagen fija (PNG): sin animación.
 import type Phaser from 'phaser';
-import { COLORS, drawBox } from '../theme';
+import { COLORS, drawBox, pixOval } from '../theme';
 import { darkOf, lightOf, mixColor } from './pixelFx';
 import { OUT, diamond, twinkle } from './menuArt';
 
@@ -46,9 +46,9 @@ export function drawCardBase(g: Phaser.GameObjects.Graphics, w: number, h: numbe
   }
   if (won) for (const [sx, sy] of [[96, 90], [404, 110], [120, 250], [392, 230], [330, 76]]) twinkle(g, sx, sy, 0xffd34d, 1, 4);
   // Peana
-  g.fillStyle(OUT, 1).fillEllipse(250, 204, 228, 52);
-  g.fillStyle(mixColor(0x8fa0c0, L.accent, 0.25), 1).fillEllipse(250, 200, 220, 46);
-  g.fillStyle(lightOf(0x8fa0c0), 1).fillEllipse(250, 194, 180, 22);
+  pixOval(g.fillStyle(OUT, 1), 250, 204, 232, 56, 4);
+  pixOval(g.fillStyle(mixColor(0x8fa0c0, L.accent, 0.25), 1), 250, 204, 224, 48, 4);
+  pixOval(g.fillStyle(lightOf(0x8fa0c0), 1), 250, 196, 184, 24, 4);
   // Cinta del resultado con colas dobladas
   const ry = 230;
   g.fillStyle(OUT, 1).fillRect(56, ry + 10, 40, 56).fillRect(404, ry + 10, 40, 56);

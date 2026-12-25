@@ -11,7 +11,7 @@ export const BRANCH_COLORS: Record<string, number> = { attack: 0xe0533a, defense
 
 export type TreeNodeLook = 'locked' | 'available' | 'owned' | 'max';
 
-const LOCK = ['.kkk.', 'k...k', 'k...k', 'kkkkk', 'kGGGk', 'kGkGk', 'kkkkk'];
+const LOCK = ['..kkk..', '.k...k.', '.k...k.', 'kkkkkkk', 'kGGGGGk', 'kGGkGGk', 'kGGkGGk', 'kkkkkkk'];
 const CROWN = ['k.k.k', 'kGkGk', 'kGGGk', 'kkkkk'];
 
 /** Nodo del árbol (x, y = centro). Los niveles van en casillas de píxel abajo. */
@@ -36,17 +36,17 @@ export function drawTreeNode(
   // Banda superior del color de la rama
   g.fillStyle(locked ? 0x8d95a5 : o.color, 1).fillRect(l + 8, t + 8, w - 16, 4);
   g.fillStyle(locked ? 0xb9bfcc : lightOf(o.color), 1).fillRect(l + 8, t + 8, w - 16, 2);
-  // Esquina: candado, corona o marca de comprado
-  if (locked) stamp(g, l + 8, t + 18, LOCK, { k: OUT, G: 0x8d95a5 }, 3);
-  if (o.final) stamp(g, x - 8, t - 12, CROWN, { k: OUT, G: locked ? 0x9aa5b1 : 0xffd34d }, 4);
+  // Candado delante de «Bloqueado»; corona encima de los finales
+  if (locked) stamp(g, l + 12, y + 8, LOCK, { k: OUT, G: 0xffd34d }, 2);
+  if (o.final) stamp(g, x - 10, t - 12, CROWN, { k: OUT, G: locked ? 0x9aa5b1 : 0xffd34d }, 4);
   // Niveles: casillas de píxel
   const cw = Math.min(14, (w - 16) / o.max - 3);
   const left = x - (o.max * (cw + 3) - 3) / 2;
   for (let k = 0; k < o.max; k++) {
     const on = k < o.lv;
-    g.fillStyle(OUT, 1).fillRect(left + k * (cw + 3) - 1, y - 1, cw + 2, 11);
-    g.fillStyle(on ? COLORS.hpGreen : COLORS.hpTrack, 1).fillRect(left + k * (cw + 3), y, cw, 9);
-    if (on) g.fillStyle(0xb8f0c8, 1).fillRect(left + k * (cw + 3), y, cw, 2);
+    g.fillStyle(OUT, 1).fillRect(left + k * (cw + 3) - 1, y - 3, cw + 2, 10);
+    g.fillStyle(on ? COLORS.hpGreen : COLORS.hpTrack, 1).fillRect(left + k * (cw + 3), y - 2, cw, 8);
+    if (on) g.fillStyle(0xb8f0c8, 1).fillRect(left + k * (cw + 3), y - 2, cw, 2);
   }
 }
 

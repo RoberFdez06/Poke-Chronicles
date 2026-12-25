@@ -10,7 +10,7 @@ import { openConfirm } from './ConfirmScene';
 import { confirmText } from '../data/confirm';
 import { addBackButton, buildPokemonCard, loadCardTextures } from '../ui/cards';
 import { NavInput, PadButtons } from '../ui/nav';
-import { ARROW, COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { mobileUi } from '../ui/uiScale';
 import { addMenuBackdrop } from '../ui/art/landscape';
@@ -19,6 +19,8 @@ import { addTreeLinks, BRANCH_COLORS, drawTreeNode, type TreeHalo, type TreeLink
 
 // Árbol: una columna por rama y una fila por profundidad (T71)
 const TREE = { x0: 505, dx: 114, y0: 178, dy: 84, w: 104, h: 66 };
+/** Altura del precio dentro del nodo, desde su centro. */
+const COST_Y = 17;
 const ROW = { x: 675 };
 const CARD_X = 250;
 const CARD_Y = 340;
@@ -33,7 +35,7 @@ export class UpgradeScene extends Phaser.Scene {
   private selected: UpgradeKind = 'damage';
   private nav!: NavInput;
   private pad!: PadButtons;
-  private nodes = new Map<UpgradeKind, { bg: Phaser.GameObjects.Graphics; cost: Phaser.GameObjects.Text; x: number; y: number }>();
+  private nodes = new Map<UpgradeKind, { bg: Phaser.GameObjects.Graphics; cost: Phaser.GameObjects.Text; candy: Phaser.GameObjects.Image; x: number; y: number }>();
   private lines!: Phaser.GameObjects.Graphics;
   private links!: ReturnType<typeof addTreeLinks>;
   private detail!: Phaser.GameObjects.Text;
@@ -128,15 +130,16 @@ export class UpgradeScene extends Phaser.Scene {
       // Móvil: la letra crece y «Golpe certero» se encogía a ~7 px reales; en el nodo va corto (el detalle lo dice entero)
       const mob = mobileUi();
       const label = mob && n.kind === 'critPower' ? 'Certero' : UPGRADE_LABEL[n.kind];
-      fitTextLine(this.add.text(x, y - 14, label, { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5), TREE.w - (mob ? 14 : 26), mob ? 15 : 10);
-      const cost = this.add.text(x, y + 22, '', { fontFamily: FONT, fontSize: '12px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(0.5);
+      fitTextLine(this.add.text(x, y - 12, label, { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: HEX.text }).setOrigin(0.5), TREE.w - (mob ? 14 : 26), mob ? 15 : 10);
+      const cost = this.add.text(x, y + COST_Y, '', { fontFamily: FONT, fontSize: '12px', fontStyle: 'bold', color: '#8a6200' }).setOrigin(0.5);
+      const candy = addIcon(this, x, y + COST_Y, 'candy', 1);
       const zone = this.add.zone(x, y, TREE.w, TREE.h).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => this.select(n.kind));
       zone.on('pointerdown', () => {
         this.select(n.kind);
         this.buy();
       });
-      this.nodes.set(n.kind, { bg, cost, x, y });
+      this.nodes.set(n.kind, { bg, cost, candy, x, y });
     }
     this.detail = this.add.text(ROW.x, 510, '', { fontFamily: FONT, fontSize: '15px', color: '#ffffff', align: 'center', wordWrap: { width: 470 } }).setOrigin(0.5).setStroke('#2b3a67', 5);
     this.goal = this.add.text(ROW.x, 548, '', { fontFamily: FONT, fontSize: '13px', color: '#ffffff' }).setOrigin(0.5).setAlpha(0.8);
@@ -207,9 +210,14 @@ export class UpgradeScene extends Phaser.Scene {
       drawTreeNode(r.bg, r.x, r.y, TREE.w, TREE.h, { look, sel, final: !!n.final, color, lv: lv[n.kind], max: UPGRADE_MAX[n.kind] });
       if (state === 'available' || sel) halos.push({ x: r.x, y: r.y, w: TREE.w, h: TREE.h, color: sel ? COLORS.gold : color, sel });
       const cost = nodeCost(n.kind, lv);
-      r.cost.setText(state === 'locked' ? 'Bloqueado' : cost === null ? 'MÁX' : `${cost} car.`);
-      // Coste dentro del nodo (en móvil la letra crece y «MÁX» pisaba el borde de abajo)
-      r.cost.setScale(1).setScale(Math.min(1, (TREE.w - 14) / Math.max(1, r.cost.width), (2 * (TREE.h / 2 - 2 - 22)) / Math.max(1, r.cost.height)));
+      const locked = state === 'locked';
+      r.cost.setText(locked ? 'Bloqueado' : cost === null ? 'MÁX' : `${cost}`).setColor(locked ? '#3f4960' : '#8a6200');
+      // Todo entre las casillas y el borde de abajo (en móvil la letra crece y lo pisaba), con su caramelo o su candado al lado
+      const room = 2 * (TREE.h / 2 - 7 - COST_Y);
+      r.cost.setScale(1).setScale(Math.min(1, (TREE.w - 40) / Math.max(1, r.cost.width), room / Math.max(1, r.cost.height)));
+      const paid = !locked && cost !== null;
+      r.cost.setX(r.x + (paid ? -9 : locked ? 9 : 0));
+      r.candy.setVisible(paid).setX(r.x + r.cost.displayWidth / 2 + 1);
     }
     this.links.set(links, halos);
     const n = treeNode(this.selected);

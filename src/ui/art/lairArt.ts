@@ -3,7 +3,7 @@
 // luz que baja y revela al legendario. Píxel gordo; con pocos efectos queda quieta (claro, altar y runas fijos).
 // Solo dibujo: la lógica sigue en GameScene.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval } from '../theme';
 import { animate, darkOf, lightOf, mixColor, pixRing, PX } from './pixelFx';
 
 const OUT = 0x18202c;
@@ -13,12 +13,7 @@ const cell = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a
   g.fillStyle(c, a).fillRect(snap(x), snap(y), w, h);
 
 /** Elipse pixelada rellena (perspectiva: más ancha que alta). */
-function pixEllipse(g: Phaser.GameObjects.Graphics, cx: number, cy: number, rx: number, ry: number, c: number, a: number) {
-  for (let dy = -ry; dy <= ry; dy += PX) {
-    const w = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2)) / PX) * PX;
-    if (w > 0) g.fillStyle(c, a).fillRect(snap(cx - w), snap(cy + dy), w * 2, PX);
-  }
-}
+const pixEllipse = (g: Phaser.GameObjects.Graphics, cx: number, cy: number, rx: number, ry: number, c: number, a: number) => pixOval(g.fillStyle(c, a), snap(cx), snap(cy), rx * 2, ry * 2, PX);
 
 /** Dibujo de un fotograma de la guarida (t en ms; con t fijo sale la versión estática). */
 export function drawLair(g: Phaser.GameObjects.Graphics, cx: number, cy: number, color: number, t: number, still: boolean) {

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { W, H, LW, OFF } from '../ui/layout';
-import { FONT } from '../ui/theme';
+import { FONT, pixRound } from '../ui/theme';
 import { typeColor, typeNameEs } from '../data/types';
 import { sfx } from '../ui/audio';
 import { DARK_COLORS } from '../data/darkMon';
@@ -152,8 +152,8 @@ export class BossIntroScene extends Phaser.Scene {
     }
     (boss.types ?? []).forEach((t, i) => {
       const g = this.add.graphics();
-      g.fillStyle(0x101828, 1).fillRoundedRect(-82, -26, 164, 52, 14);
-      g.fillStyle(typeColor(t), 1).fillRoundedRect(-78, -22, 156, 44, 12);
+      pixRound(g.fillStyle(0x101828, 1), -82, -26, 164, 52, 14);
+      pixRound(g.fillStyle(typeColor(t), 1), -78, -22, 156, 44, 12);
       const label = this.add.text(0, 0, typeNameEs(t), { fontFamily: FONT, fontSize: '28px', fontStyle: 'bold', color: '#ffffff' })
         .setOrigin(0.5).setStroke('#101828', 6);
       const chip = this.add.container(166 + 82 + i * 180, 396, [g, label]).setAlpha(0).setDepth(3);

@@ -104,6 +104,50 @@ export function drawBox(g: Phaser.GameObjects.Graphics, x: number, y: number, w:
   return g;
 }
 
+/**
+ * Rectángulo con las esquinas a escalones de píxel, en vez de la curva lisa de Phaser. Usa el color ya puesto en `g`.
+ * `r`: radio de la esquina; `u`: lado del píxel.
+ */
+export function pixRound(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, r: number, u = 2) {
+  const n = Math.max(1, Math.floor(Math.min(r, w / 2, h / 2) / u));
+  for (let i = 0; i < n; i++) {
+    const cut = Math.round(n - Math.sqrt(n * n - (n - i - 0.5) ** 2)) * u;
+    g.fillRect(x + cut, y + i * u, w - cut * 2, u).fillRect(x + cut, y + h - (i + 1) * u, w - cut * 2, u);
+  }
+  return g.fillRect(x, y + n * u, w, h - n * u * 2);
+}
+
+/** Medio ancho, a escalones de `u`, de la fila `i` de un óvalo con `n` filas por mitad (0 si la fila cae fuera). */
+const ovalHalf = (rx: number, n: number, i: number, u: number) => (i < n ? Math.max(u, Math.round((rx * Math.sqrt(1 - ((i + 0.5) / n) ** 2)) / u) * u) : 0);
+
+/** Óvalo relleno a escalones de `u` px, en vez de los fillCircle y fillEllipse lisos. Usa el color ya puesto en `g`. */
+export function pixOval(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h = w, u = 2) {
+  const n = Math.max(1, Math.round(h / 2 / u));
+  for (let i = 0, k = 0; i < n; i = k) {
+    // Las filas seguidas igual de anchas van en un solo rectángulo
+    const half = ovalHalf(w / 2, n, i, u);
+    for (k = i + 1; k < n && ovalHalf(w / 2, n, k, u) === half; ) k++;
+    if (i === 0) g.fillRect(cx - half, cy - k * u, half * 2, k * u * 2);
+    else g.fillRect(cx - half, cy + i * u, half * 2, (k - i) * u).fillRect(cx - half, cy - k * u, half * 2, (k - i) * u);
+  }
+  return g;
+}
+
+/** Contorno de óvalo a escalones de `u` px y `t` de grosor (centrado en la línea), en vez de strokeCircle y strokeEllipse. Usa el color de relleno. */
+export function strokePixelOval(g: Phaser.GameObjects.Graphics, cx: number, cy: number, w: number, h = w, t = 2, u = 2) {
+  const n = Math.max(1, Math.round((h + t) / 2 / u));
+  const hole = Math.round((h - t) / 2 / u);
+  for (let i = 0; i < n; i++) {
+    const out = ovalHalf((w + t) / 2, n, i, u);
+    const gap = Math.min(out - u, ovalHalf((w - t) / 2, hole, i, u));
+    for (const y of [cy + i * u, cy - (i + 1) * u]) {
+      if (gap <= 0) g.fillRect(cx - out, y, out * 2, u);
+      else g.fillRect(cx - out, y, out - gap, u).fillRect(cx + gap, y, out - gap, u);
+    }
+  }
+  return g;
+}
+
 /** Marco de selección pixelado (borde de `t` px con esquinas escalonadas), en lugar de un contorno redondeado. */
 export function strokePixelFrame(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, color: number, t = 6) {
   const u = 4;
@@ -140,9 +184,9 @@ export function addHpBar(scene: Phaser.Scene, x: number, y: number, w: number, h
   const set = (ratio: number) => {
     const r = Math.max(0, Math.min(1, ratio));
     g.clear();
-    g.fillStyle(COLORS.navy, 1).fillRoundedRect(bx - 3, y - 3, bw + 6, h + 6, (h + 6) / 2);
-    g.fillStyle(COLORS.hpTrack, 1).fillRoundedRect(bx, y, bw, h, h / 2);
-    if (r > 0) g.fillStyle(hpColor(r), 1).fillRoundedRect(bx, y, Math.max(h, bw * r), h, h / 2);
+    pixRound(g.fillStyle(COLORS.navy, 1), bx - 3, y - 3, bw + 6, h + 6, (h + 6) / 2);
+    pixRound(g.fillStyle(COLORS.hpTrack, 1), bx, y, bw, h, h / 2);
+    if (r > 0) pixRound(g.fillStyle(hpColor(r), 1), bx, y, Math.max(h, bw * r), h, h / 2);
   };
   set(1);
   return { label, g, set, objects: [g, label] as Phaser.GameObjects.GameObject[] };
@@ -151,8 +195,8 @@ export function addHpBar(scene: Phaser.Scene, x: number, y: number, w: number, h
 /** Ficha de tipo: píldora del color del tipo con el nombre en blanco. Devuelve los dos objetos. */
 export function addTypeChip(scene: Phaser.Scene, cx: number, cy: number, label: string, color: number, w = 84, h = 26) {
   const g = scene.add.graphics();
-  g.fillStyle(COLORS.navy, 1).fillRoundedRect(cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, (h + 4) / 2);
-  g.fillStyle(color, 1).fillRoundedRect(cx - w / 2, cy - h / 2, w, h, h / 2);
+  pixRound(g.fillStyle(COLORS.navy, 1), cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, (h + 4) / 2);
+  pixRound(g.fillStyle(color, 1), cx - w / 2, cy - h / 2, w, h, h / 2);
   const t = scene.add
     .text(cx, cy, label.toUpperCase(), textStyle(14, HEX.white, { fontStyle: 'bold' }))
     .setOrigin(0.5)

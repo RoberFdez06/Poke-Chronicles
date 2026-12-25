@@ -213,10 +213,12 @@ export class PauseScene extends Phaser.Scene {
     this.menu = new MenuList(this, 760 + spread, 150, opts, (i) => this.pick(i), {
       w: 290, h: n >= 9 ? 40 : n === 8 ? 44 : 48, gap: n >= 9 ? 4 : n === 8 ? 5 : 9,
     });
+    // Franja de pie: tapa la fila de poderes de la partida, que se mezclaba con la ayuda
+    this.add.rectangle(DCX, 616, COVER_W + 4, 52, 0x0d1425, 0.8);
     addHelpBar(this, 480, 612, 'Esc o P para reanudar · Flechas o ratón para elegir', {
         fontFamily: UI.FONT, fontSize: '15px', color: '#ffffff',
       })
-      .setOrigin(0.5).setAlpha(0.6);
+      .setOrigin(0.5).setAlpha(0.8);
   }
 
   private actions: (() => void)[] = [];

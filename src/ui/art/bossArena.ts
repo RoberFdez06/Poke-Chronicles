@@ -5,6 +5,7 @@
 import Phaser from 'phaser';
 import { darkOf, lightOf, mixColor, pixBolt, pixFlash } from './pixelFx';
 import { bossDecor } from './bossDecor';
+import { pixOval } from '../theme';
 import type { FallTheme } from '../../level/arenaPhase';
 
 export interface BossAmbienceOpts {
@@ -93,7 +94,7 @@ export function bossAmbience(sc: Phaser.Scene, o: BossAmbienceOpts) {
       g.fillStyle(on ? 0xffffff : gold, (on ? 0.9 : 0.5) * a).fillRect(rx - 6, ry - 3, 12, 6).fillRect(rx - 3, ry - 6, 6, 12);
     }
     // Brillo central
-    g.fillStyle(gold, 0.12 * a * pulse).fillEllipse(cx, cy, sealR * 1.1, sealR * 0.7);
+    pixOval(g.fillStyle(gold, 0.12 * a * pulse), cx, cy, sealR * 1.1, sealR * 0.7, 6);
   };
 
   const drawPillar = (g: Phaser.GameObjects.Graphics, x: number, y: number, lit: number, t: number) => {
@@ -111,7 +112,7 @@ export function bossAmbience(sc: Phaser.Scene, o: BossAmbienceOpts) {
     // Llama pixel (animada) y halo
     const f = Math.min(1, lit);
     const fl = low ? 0 : Math.floor(t / 90);
-    g.fillStyle(gold, 0.14 * f).fillCircle(x, y - 96, 46);
+    pixOval(g.fillStyle(gold, 0.14 * f), x, y - 96, 92, 92, 6);
     const col = [0xff6a1a, 0xffa030, 0xffe066, 0xffffff];
     for (let i = 0; i < 4; i++) {
       const hgt = (32 - i * 7) * f + ((fl + i) % 3) * 3;
@@ -128,8 +129,8 @@ export function bossAmbience(sc: Phaser.Scene, o: BossAmbienceOpts) {
     motes.clear();
     // Luz del suelo: halo del color del tema que respira
     const breath = low ? 0.5 : 0.5 + 0.5 * Math.sin(t / (level > 1 ? 380 : 700));
-    floor.fillStyle(glowC, (0.06 + 0.05 * breath) * (level > 1 ? 1.5 : 1)).fillEllipse(cx, cy, w * 0.9, h * 0.8);
-    if (!final) floor.fillStyle(glowC, 0.04 * breath).fillEllipse(cx, cy, w * 0.5, h * 0.45);
+    pixOval(floor.fillStyle(glowC, (0.06 + 0.05 * breath) * (level > 1 ? 1.5 : 1)), cx, cy, w * 0.9, h * 0.8, 6);
+    if (!final) pixOval(floor.fillStyle(glowC, 0.04 * breath), cx, cy, w * 0.5, h * 0.45, 6);
     if (final) drawSeal(floor, t);
     if (low) return;
     // Motas que suben y parpadean

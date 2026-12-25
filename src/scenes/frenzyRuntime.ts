@@ -2,6 +2,7 @@
 // src/ui/art/frenzyFx.ts). Va aparte de GameScene para tocarla lo mínimo: GameScene solo da un `FrenzyHost`.
 // Rendimiento: UN Graphics y UN temporizador por ataque (se repinta cada ~16 ms); como mucho MAX_LANES líneas
 // (en la tormenta, STORM_MAX_ACTIVE elementos vivos a la vez).
+import { stageGraphics } from '../ui/art/pixelStage';
 import Phaser from 'phaser';
 import { dashEnd } from '../data/bossBlitz';
 import { PLAYER_HURT_R } from '../data/hitbox';
@@ -11,7 +12,7 @@ import {
 } from '../data/bossFrenzy';
 import type { Bounds } from '../level/bounds';
 import type { Hazard } from '../data/autoMove';
-import { drawDashWarn, drawLaneBeam, drawLaneFade, drawLaneWarn, drawStrikeBolt, drawStrikeFade, drawStrikeWarn, drawZoneBlast, drawZoneWarn } from '../ui/art/frenzyFx';
+import { drawDashWarn, drawHomer, drawLaneBeam, drawLaneFade, drawLaneWarn, drawPuddle, drawStrikeBolt, drawStrikeFade, drawStrikeWarn, drawZoneBlast, drawZoneWarn } from '../ui/art/frenzyFx';
 
 export interface FrenzyHost {
   scene: Phaser.Scene;
@@ -47,7 +48,7 @@ function laneHazard(l: CascadePlan['lanes'][number]): Hazard {
 /** Bucle por fotograma con un Graphics propio; para cuando `step` devuelve false, se corta o acaba la pelea. */
 function run(h: FrenzyHost, step: (g: Phaser.GameObjects.Graphics, t: number) => boolean, depth = 5, hazards?: (t: number) => Hazard[]) {
   const sc = h.scene;
-  const g = sc.add.graphics().setDepth(depth);
+  const g = stageGraphics(sc, depth);
   const t0 = sc.time.now;
   const hz = hazards && (() => hazards(sc.time.now - t0));
   if (hz) liveHazards.add(hz);
@@ -221,9 +222,8 @@ export function runCombo(h: FrenzyHost, steps: ComboStep[], spec: ComboSpec, das
  * Un Graphics; como mucho `spec.maxLive` objetos vivos (charcos incluidos).
  */
 export function runChase(h: FrenzyHost, spec: ChaseSpec) {
-  const sc = h.scene;
   const order = chaseOrder(spec, Math.random);
-  type O = { kind: ChaseKind | 'puddle'; t0: number; x: number; y: number; ang: number; snd?: boolean; hit: boolean; last: number; done: boolean };
+  type O = { kind: ChaseKind | 'puddle'; t0: number; x: number; y: number; ang: number; snd?: boolean; hit: boolean; last: number; done: boolean; way: [number, number][] };
   const live: O[] = [];
   let next = 0;
   let idx = 0;
@@ -244,7 +244,7 @@ export function runChase(h: FrenzyHost, spec: ChaseSpec) {
         const r = 220 + Math.random() * 140;
         ({ x, y } = inArena(P.x + Math.cos(a) * r, P.y + Math.sin(a) * r));
       } else if (kind === 'bolt') ({ x, y } = aimStrike({ x: P.x, y: P.y, r: spec.boltR, warnAt: 0, fireAt: 0, offAt: 0, aimed: true }, P, B));
-      live.push({ kind, t0: t, x, y, ang: Math.atan2(P.y - y, P.x - x), hit: false, last: t, done: false });
+      live.push({ kind, t0: t, x, y, ang: Math.atan2(P.y - y, P.x - x), hit: false, last: t, done: false, way: [] });
     }
     for (const o of live) {
       if (o.done) continue;
@@ -252,8 +252,7 @@ export function runChase(h: FrenzyHost, spec: ChaseSpec) {
       const dt = Math.min(50, t - o.last);
       o.last = t;
       if (o.kind === 'puddle') {
-        g.fillStyle(h.color, 0.22).fillCircle(o.x, o.y, spec.puddleR);
-        if (!h.low) g.lineStyle(2, h.color, 0.7).strokeCircle(o.x, o.y, spec.puddleR);
+        drawPuddle(g, o.x, o.y, spec.puddleR, h.color, lt, h.low);
         if (!o.hit && far(o.x, o.y) < spec.puddleR + 8) {
           o.hit = true;
           h.hurt();
@@ -273,7 +272,8 @@ export function runChase(h: FrenzyHost, spec: ChaseSpec) {
         if (at < spec.creepLife) {
           ({ x: o.x, y: o.y } = creepStep(o, P, spec.creepSpeed, dt));
           const pulse = at > spec.creepLife - 600 && Math.floor(t / 90) % 2 === 0;
-          drawZoneBlast(g, o.x, o.y, spec.creepR, 0.25, h.color, h.low);
+          // Hierve mientras avanza
+          drawZoneBlast(g, o.x, o.y, spec.creepR, 0.3 + 0.07 * Math.sin(at / 90), h.color, h.low);
           if (pulse) drawZoneWarn(g, o.x, o.y, spec.blastR, (at - spec.creepLife + 600) / 600, t, false, h.low);
           if (!o.hit && far(o.x, o.y) < spec.creepR) {
             o.hit = true;
@@ -290,7 +290,7 @@ export function runChase(h: FrenzyHost, spec: ChaseSpec) {
           // Charco persistente donde estalló (se acumulan unos segundos)
           o.done = true;
           h.sfx('boom');
-          if (live.filter((q) => !q.done).length < spec.maxLive) live.push({ kind: 'puddle', t0: t, x: o.x, y: o.y, ang: 0, hit: false, last: t, done: false });
+          if (live.filter((q) => !q.done).length < spec.maxLive) live.push({ kind: 'puddle', t0: t, x: o.x, y: o.y, ang: 0, hit: false, last: t, done: false, way: [] });
         }
       } else if (o.kind === 'homer') {
         if (at > spec.homerLife) {
@@ -298,8 +298,10 @@ export function runChase(h: FrenzyHost, spec: ChaseSpec) {
           continue;
         }
         Object.assign(o, homingStep(o, o.ang, P, spec.homerSpeed, spec.homerTurn, dt));
-        g.fillStyle(h.color, 0.95).fillCircle(o.x, o.y, 11);
-        g.fillStyle(0xffffff, 0.9).fillCircle(o.x, o.y, 5);
+        const [last] = o.way;
+        if (!last || Math.hypot(last[0] - o.x, last[1] - o.y) > 9) o.way.unshift([o.x, o.y]);
+        if (o.way.length > 8) o.way.pop();
+        drawHomer(g, [[o.x, o.y], ...o.way], 14, o.ang, h.color, t);
         if (far(o.x, o.y) < 11 + 12) {
           o.done = true;
           h.hurt();
@@ -323,7 +325,7 @@ export function runChase(h: FrenzyHost, spec: ChaseSpec) {
       }
     }
     return t < total && (idx < order.length || live.some((o) => !o.done));
-  }, 4, (t) => live.filter((o) => !o.done).map((o): Hazard => {
+  }, 4, () => live.filter((o) => !o.done).map((o): Hazard => {
     const r = o.kind === 'puddle' ? spec.puddleR : o.kind === 'homer' ? 40 : o.kind === 'bolt' ? spec.boltR + 12 : spec.blastR;
     return { kind: 'circle', x: o.x, y: o.y, r };
   }));

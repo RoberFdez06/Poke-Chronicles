@@ -1,141 +1,205 @@
-// Efectos pixel art de la tanda 9 (supervisor): captura con Poké Ball, megaevolución de jefes, noche y día.
-// Mismo estilo que combatFx: píxel gordo (PX), redibujado a saltos. Solo dibujo; la lógica vive en src/data y GameScene.
+// Captura con Poké Ball, megaevolución de los jefes y el tinte de noche y día. Solo dibujo; la lógica vive en src/data y
+// en GameScene.
 import { fixedViewRect } from '../camView';
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { starBurst } from './combatFx';
-import { PX, animate, darkOf, lightOf, pixRing } from './pixelFx';
-import { mote } from './hdFx';
+import { embers, shock, spikes } from './burstArt';
+import { cloud, glint, GPen, type P2, type Pen, poly, type Pt, strip, TAU, TPen } from './cel';
+import { dustBurst, starBurst } from './combatFx';
+import { drawMotif } from './motifArt';
+import { animate, pixBlast, pixRing } from './pixelFx';
+import { rampFor, RAMPS } from './pixelPalette';
+import { stageGraphics } from './pixelStage';
+import { beacon, MEGA_RAMPS, megaGems, megaHoop } from './strokes';
 
-const OUT = 0x18202c;
-const snap = (v: number) => Math.round(v / PX) * PX;
-const px = mote;
+type G = Phaser.GameObjects.Graphics;
+const { Cubic, Bounce } = Phaser.Math.Easing;
+const WHITE = 0xffffff;
+const INK = 0x1c1a20;
+const RED = RAMPS.sangre;
+const GOLD = RAMPS.voltio;
+/** Radio de la bola, en unidades de juego. */
+const BALL = 14;
 
-/** Poké Ball de píxeles centrada en (x, y); `open` 0-1 separa las mitades (sale el destello). */
-function ballShape(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number, open = 0) {
-  for (let dy = -r; dy <= r; dy += PX) {
-    for (let dx = -r; dx <= r; dx += PX) {
-      const d = Math.hypot(dx, dy);
-      if (d > r + PX / 2) continue;
-      const top = dy < -PX / 2;
-      const band = Math.abs(dy) <= PX / 2;
-      const rim = d > r - PX;
-      const lift = open * PX * 2 * (top ? -1 : 1);
-      let c = top ? 0xe53935 : 0xf5f5f5;
-      if (band) c = OUT;
-      else if (rim) c = top ? darkOf(0xe53935) : 0xbdbdbd;
-      else if (dx < -r / 3 && dy < 0 && dy > -r + PX) c = lightOf(0xe53935);
-      px(g, x + dx, y + dy + lift, c);
-    }
+/** Media luna rellena entre dos ángulos, con el corte en (dx, dy). */
+const dome = (p: Pen, r: number, a0: number, a1: number, c: number, dx = 0, dy = 0) =>
+  poly(p, Array.from({ length: 13 }, (_, i) => { const a = a0 + ((a1 - a0) * i) / 12; return [dx + Math.cos(a) * r, dy + Math.sin(a) * r] as P2; }), c, 1, dx, dy);
+
+/** Poké Ball en (x, y); `open` 0-1 separa las mitades y deja salir la luz; `rot` la gira. */
+export function pokeball(g: G, x: number, y: number, r = BALL, open = 0, rot = 0) {
+  const p = new TPen(new GPen(g), x, y, rot, r);
+  const gap = open * 0.75;
+  if (open > 0) {
+    p.ball(0, 0, 0.98, 0.35 + gap, GOLD[4]);
+    p.ball(0, 0, 0.7, 0.2 + gap * 0.8, WHITE);
   }
-  // botón central
-  px(g, x, y, OUT, 1, PX * 2);
-  px(g, x, y, open > 0 ? 0xfff59d : 0xffffff, 1, PX);
+  // Mitad blanca, con la sombra abajo a la derecha
+  dome(p, 1, 0, Math.PI, RAMPS.acero[3], 0, gap);
+  dome(p, 0.86, 0.12, Math.PI, RAMPS.acero[4], -0.1, gap);
+  dome(p, 0.62, 0.35, Math.PI, WHITE, -0.24, gap);
+  // Mitad roja, con la luz arriba a la izquierda
+  dome(p, 1, Math.PI, TAU, RED[1], 0, -gap);
+  dome(p, 0.88, Math.PI, TAU, RED[2], -0.08, -gap);
+  dome(p, 0.7, Math.PI, TAU, RED[3], -0.18, -gap - 0.04);
+  dome(p, 0.36, Math.PI, TAU, RED[4], -0.34, -gap - 0.24);
+  p.ball(-0.42, -gap - 0.52, 0.15, 0.12, WHITE);
+  if (open > 0) for (const s of [-1, 1]) strip(p, [[-1, s * gap, 0.09], [1, s * gap, 0.09]], INK);
+  else strip(p, [[-1, 0, 0.13], [1, 0, 0.13]], INK);
+  p.ball(0, -gap, 0.36, 0.36, INK);
+  p.ball(0, -gap, 0.22, 0.22, open > 0 ? GOLD[4] : WHITE);
 }
 
-/** La bola vuela del jugador al enemigo con arco. Devuelve la duración para encadenar el resto. */
+/** Sombra de la bola en el suelo: más pequeña cuanto más alta va. */
+const ballShade = (p: Pen, x: number, y: number, up: number) => p.ball(x, y, BALL * (1.05 - up * 0.5), BALL * (0.42 - up * 0.2), INK, 0.4);
+
+/** La bola vuela girando del jugador al enemigo, en arco. Devuelve la duración para encadenar el resto. */
 export function ballThrow(scene: Phaser.Scene, from: { x: number; y: number }, to: { x: number; y: number }, depth = 10): number {
-  const ms = lowFx() ? 250 : 420;
+  const ms = lowFx() ? 250 : 440;
+  const at = (k: number): P2 => [Phaser.Math.Linear(from.x, to.x, k), Phaser.Math.Linear(from.y, to.y, k) - Math.sin(k * Math.PI) * 62];
   animate(scene, depth, ms, (g, k) => {
-    const x = Phaser.Math.Linear(from.x, to.x, k);
-    const y = Phaser.Math.Linear(from.y, to.y, k) - Math.sin(k * Math.PI) * 54;
-    ballShape(g, x, y, PX * 2);
-    if (!lowFx()) for (let i = 1; i <= 3; i++) px(g, x - (to.x - from.x) * 0.04 * i, y + 4 * i, 0xffffff, 0.5 - i * 0.12);
-  });
+    const p = new GPen(g);
+    const [x, y] = at(k);
+    ballShade(p, x, Phaser.Math.Linear(from.y, to.y, k) + BALL, Math.sin(k * Math.PI));
+    if (!lowFx()) {
+      const line = (w: number): Pt[] => [0.26, 0.18, 0.1, 0.02].map((b, i) => [...at(Math.max(0, k - b)), (w * i) / 3 + 0.2] as Pt);
+      strip(p, line(9), RED[2]);
+      strip(p, line(6), RED[4]);
+      strip(p, line(2.6), WHITE);
+    }
+    pokeball(g, x, y, BALL, 0, Math.floor(k * 9) * 0.79 * Math.sign(to.x - from.x || 1));
+  }, 32);
   return ms;
 }
 
-/** Bola en el suelo que se sacude `shakes` veces (cada sacudida, un destello rojo de un píxel). Devuelve la duración. */
+/** La bola cae al suelo y se sacude `shakes` veces, con el botón en rojo a cada sacudida. Devuelve la duración. */
 export function ballShake(scene: Phaser.Scene, x: number, y: number, shakes = 3, depth = 10): number {
-  const per = lowFx() ? 220 : 480;
+  const per = lowFx() ? 220 : 500;
   const ms = per * shakes;
-  animate(scene, depth, ms, (g, k, t) => {
-    const phase = (t % per) / per;
-    const tilt = phase < 0.5 ? Math.sin(phase * Math.PI * 4) * PX : 0;
-    ballShape(g, x + snap(tilt), y, PX * 2);
-    if (phase > 0.55 && phase < 0.75 && !lowFx()) px(g, x, y - PX * 3, 0xff5252, 0.9);
-  });
+  animate(scene, depth, ms, (g, _k, t) => {
+    const p = new GPen(g);
+    const f = (t % per) / per;
+    const first = t < per * 0.45;
+    const fall = first ? (1 - Bounce.Out(Math.min(1, t / (per * 0.42)))) * 34 : 0;
+    // Dos vaivenes rodando sobre su base y quieta hasta la siguiente
+    const tilt = f < 0.45 || first ? 0 : Math.sin(((f - 0.45) / 0.55) * TAU) * 0.55;
+    const [bx, by] = [x + tilt * BALL, y - fall];
+    ballShade(p, x, y + BALL, fall / 60);
+    pokeball(g, bx, by, BALL, 0, tilt);
+    if (lowFx()) return;
+    if (tilt) p.ball(bx, by, BALL * 0.22, BALL * 0.22, RED[3]);
+    if (f > 0.5 && f < 0.72) for (const s of [-1, 1]) strip(p, [[x + s * (BALL + 7), y - 7, 0.4], [x + s * (BALL + 12), y, 1.8], [x + s * (BALL + 7), y + 7, 0.4]], WHITE);
+  }, 32);
+  if (!lowFx()) scene.time.delayedCall(per * 0.16, () => dustBurst(scene, x, y + BALL, 0.55, 6, depth - 1));
   return ms;
 }
 
-/** Captura lograda: destello, estrellas y anillo; la bola queda quieta un instante con un pixel dorado. */
+/** Captura lograda: clic, tres estrellas doradas y un aro. */
 export function ballSuccess(scene: Phaser.Scene, x: number, y: number, depth = 11) {
-  animate(scene, depth, lowFx() ? 300 : 700, (g, k) => {
-    ballShape(g, x, y, PX * 2);
-    if (!lowFx()) px(g, x, y - PX * 3 - k * PX * 2, 0xffe066, 1 - k, PX + 2);
+  animate(scene, depth, lowFx() ? 300 : 900, (g, k, t) => {
+    const p = new GPen(g);
+    ballShade(p, x, y + BALL, 0);
+    const pop = k < 0.12 ? 1.14 : 1;
+    pokeball(g, x, y, BALL * pop);
+    if (k < 0.12) spikes(new TPen(p, x, y), BALL * 2.2, 8, 1, WHITE, 0.62);
+    if (k < 0.12) pokeball(g, x, y, BALL * pop);
+    if (lowFx()) return;
+    for (let i = -1; i <= 1; i++) {
+      const u = Math.min(1, Math.max(0, k * 2.4 - (i + 1) * 0.12));
+      const r = 11 * (k > 0.7 ? 1 - (k - 0.7) / 0.3 : Math.min(1, u * 1.6));
+      if (r > 1) drawMotif(p, 'estrellas', '', x + i * 27 * Cubic.Out(u), y - BALL - 34 * Cubic.Out(u) + Math.abs(i) * 11, r, 0, Math.floor(t / 90), i + 2, GOLD);
+    }
   });
   if (lowFx()) return;
-  starBurst(scene, x, y - 8, 0xffe066, 6, 1.1, depth + 1);
-  pixRing(scene, x, y, 54, 0xffe066, 420, depth);
+  pixRing(scene, x, y + 4, 62, 0xffe066, 460, depth - 1);
 }
 
-/** La bola se abre y el enemigo se escapa: mitades separadas, destello blanco y humo. */
+/** La bola revienta y el enemigo se escapa: mitades que saltan, luz y humo. */
 export function ballEscape(scene: Phaser.Scene, x: number, y: number, depth = 11) {
-  animate(scene, depth, lowFx() ? 250 : 480, (g, k) => {
-    ballShape(g, x, y, PX * 2, Math.min(1, k * 2));
+  animate(scene, depth, lowFx() ? 250 : 520, (g, k) => {
+    const p = new TPen(new GPen(g), x, y);
     if (!lowFx()) {
-      const r = k * 44;
-      for (let t = 0; t < Math.PI * 2; t += Math.PI / 4) px(g, x + Math.cos(t) * r, y + Math.sin(t) * r * 0.7, 0xffffff, 1 - k);
+      const f = 1 - k * 1.6;
+      if (f > 0) {
+        spikes(p, 62 * f, 10, 2, GOLD[4], 0.45);
+        spikes(p, 44 * f, 10, 2, WHITE, 0.45);
+      }
+      if (k > 0.15) cloud(p, Array.from({ length: 9 }, (_, i) => { const a = (i / 9) * TAU; const d = 16 + 40 * Cubic.Out(k); return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.7 - k * 14, r: 11 * (1 - k) + 1, h: 0.8 - k * 0.5 }; }), RAMPS.crema);
+      shock(p, k, 58, RED);
     }
+    if (k < 0.75) pokeball(g, x, y, BALL * (1 - Math.max(0, k - 0.45) * 2), Math.min(1, k * 4));
   });
+}
+
+/** Hélice de dos hebras (el ADN de la megaevolución) que sube alrededor de un cuerpo; dibuja lo de detrás o lo de delante. */
+function helix(p: Pen, x: number, feetY: number, w: number, h: number, t: number, a: number, front: boolean) {
+  const n = 22;
+  const at = (i: number, o: number) => { const f = i / n; const b = f * 8 + t * 0.008 + o; return { x: x + Math.cos(b) * w * (1 - f * 0.25), y: feetY - f * h + Math.sin(b) * w * 0.26, z: Math.sin(b), f }; };
+  for (const [o, R] of [[0, MEGA_RAMPS[0]], [Math.PI, MEGA_RAMPS[2]]] as const) {
+    for (const [q, c] of [[1.6, 1], [1, 3], [0.4, 5]] as const) for (let i = 0; i < n; i++) {
+      const [u, v] = [at(i, o), at(i + 1, o)];
+      if (u.z + v.z > 0 !== front) continue;
+      const half = (front ? 4.6 : 3) * a * q * (1 - u.f * 0.45);
+      strip(p, [[u.x, u.y, half], [v.x, v.y, half]], R[front ? c : Math.max(0, c - 1)]);
+    }
+  }
+  // Bolas en los cruces de cada hebra con el frente
+  for (let i = 2; i < n; i += 4) for (const [o, R] of [[0, MEGA_RAMPS[1]], [Math.PI, MEGA_RAMPS[1]]] as const) {
+    const u = at(i, o);
+    if (u.z > 0 !== front) continue;
+    p.ball(u.x, u.y, 5.5 * a, 5.5 * a, R[2]);
+    p.ball(u.x - 1, u.y - 1.4, 3.4 * a, 3.4 * a, front ? WHITE : R[4]);
+  }
 }
 
 /**
- * Megaevolución de un jefe: columna de luz, anillo doble, ráfaga de estrellas y aura que sube. `color` es el del jefe.
- * Dura ~1,5 s (lo que el jefe está quieto e invulnerable). Con pocos efectos, solo un anillo y un destello corto.
+ * Megaevolución de un jefe: columna de luz a su espalda, el ADN de tres colores que lo envuelve y, al final, el
+ * estallido. `color` es el del jefe. Dura ~1,5 s (lo que está quieto e invulnerable).
  */
 export function megaEvolveFx(scene: Phaser.Scene, x: number, y: number, feetY: number, color: number, depth = 12): number {
-  const ms = lowFx() ? 500 : 1500;
-  const light = lightOf(color);
-  animate(scene, depth, ms, (g, k, t) => {
-    const w = (1 - Math.abs(k * 2 - 1)) * PX * 6 + PX * 2;
-    if (!lowFx()) {
-      for (let yy = feetY; yy > feetY - 220 * Math.min(1, k * 1.6); yy -= PX) {
-        const wob = Math.sin(yy * 0.12 + t * 0.02) * PX;
-        px(g, x + wob, yy, yy % 12 === 0 ? 0xffffff : light, 0.55 * (1 - k * 0.6), w);
-      }
-      // ADN de la mega: dos hélices de píxeles entrelazadas alrededor del jefe
-      for (let i = 0; i < 14; i++) {
-        const a = i * 0.9 + t * 0.012;
-        const h = (i / 14) * 140;
-        px(g, x + Math.cos(a) * 46, feetY - h, light, 0.9 * (1 - k * 0.5));
-        px(g, x + Math.cos(a + Math.PI) * 46, feetY - h, color, 0.9 * (1 - k * 0.5));
-      }
-    }
-    if (k > 0.8) px(g, x, y, 0xffffff, (k - 0.8) * 4, PX * 14 * (k - 0.7));
+  const low = lowFx();
+  const ms = low ? 500 : 1500;
+  pixRing(scene, x, feetY, 100, color, 520, 2.6);
+  if (low) return ms;
+  const life = (k: number) => (k < 0.8 ? 1 : 1 - (k - 0.8) / 0.2);
+  const body = (g: G, k: number, t: number, front: boolean) => helix(new GPen(g), x, feetY + 6, 66 - 14 * k, 200 * Cubic.Out(Math.min(1, k * 2)), t, life(k), front);
+  animate(scene, 2.6, ms, (g, k, t) => {
+    beacon(g, x, feetY + 4, 260 * Cubic.Out(Math.min(1, k * 2.2)), 74 + 40 * k, color, t, life(k));
+    body(g, k, t, false);
   });
-  pixRing(scene, x, feetY, 90, color, 520, depth);
-  if (!lowFx()) {
-    scene.time.delayedCall(ms * 0.55, () => {
-      pixRing(scene, x, feetY, 150, 0xffffff, 520, depth);
-      starBurst(scene, x, y, light, 10, 1.6, depth + 1);
-    });
-  }
+  animate(scene, depth, ms, (g, k, t) => {
+    body(g, k, t, true);
+    if (k > 0.5) glint(new GPen(g), x, y, 90 * Math.sin(((k - 0.5) / 0.5) * Math.PI), WHITE, 0, 0.1);
+  });
+  scene.time.delayedCall(ms * 0.8, () => {
+    pixBlast(scene, x, y + 10, 118, color, depth);
+    pixRing(scene, x, feetY, 210, color, 620, 7);
+    starBurst(scene, x, y, 0xffffff, 10, 1.8, depth + 1);
+  });
   return ms;
 }
 
 /**
- * Aura permanente de mega / forma furia sobre el sprite del jefe: llamas de píxeles que suben a ambos lados y un contorno
- * del color. Devuelve una función para quitarla. `feet` da la y de los pies cada fotograma.
+ * Aura de un jefe en mega: aro de tres colores que gira a sus pies y gemas mega que suben en espiral por detrás.
+ * Devuelve una función para quitarla; `feet` da la y de los pies en cada fotograma.
  */
 export function megaAura(scene: Phaser.Scene, boss: Phaser.GameObjects.Sprite, color: number, feet: () => number, depth = 3): () => void {
   if (lowFx()) return () => {};
-  const g = scene.add.graphics().setDepth(depth);
+  const g = stageGraphics(scene, depth);
+  const R = rampFor(color);
   const ev = scene.time.addEvent({
-    delay: 70,
+    delay: 64,
     loop: true,
     callback: () => {
       if (!boss.active) return;
-      g.clear();
       const t = scene.time.now;
-      const half = (boss.displayWidth || 80) / 2;
-      const fy = feet();
-      for (let i = 0; i < 16; i++) {
-        const side = i % 2 ? 1 : -1;
-        const rise = ((t * 0.08 + i * 23) % 120);
-        const xx = boss.x + side * (half * 0.7 + Math.sin(t * 0.006 + i) * PX);
-        px(g, xx, fy - rise, i % 3 ? color : lightOf(color), 0.8 * (1 - rise / 120));
-      }
+      const p = new GPen(g.clear());
+      const rx = (boss.displayWidth || 80) * 0.56;
+      const h = (boss.displayHeight || 80) * 1.05;
+      const [x, y] = [boss.x, feet()];
+      p.ball(x, y, rx * 1.1, rx * 0.42, R[4], 0.32);
+      megaHoop(g, x, y, rx, t);
+      megaGems(g, x, y, rx, h, 12, t);
+      embers(new TPen(p, x, y - h * 0.3), (t % 900) / 900, rx * 1.2, R, Math.floor(t / 900), 6, -0.8);
     },
   });
   return () => {
@@ -164,7 +228,7 @@ export function dayNightLayer(scene: Phaser.Scene, depth = 40) {
     }
     if (!lowFx() && level > 0.5) {
       const t = scene.time.now;
-      for (const s of stars) if (Math.sin(t * 0.004 + s.p) > -0.3) px(g, v.x + s.x * v.w, v.y + s.y * v.h, 0xffffff, 0.7 * level, PX / 2 + 1);
+      for (const s of stars) if (Math.sin(t * 0.004 + s.p) > -0.3) g.fillStyle(WHITE, 0.7 * level).fillRect(Math.round((v.x + s.x * v.w) / 2) * 2, Math.round((v.y + s.y * v.h) / 2) * 2, 4, 4);
     }
   };
   const ev = scene.time.addEvent({

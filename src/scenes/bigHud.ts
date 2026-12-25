@@ -4,11 +4,12 @@ import type { HudRect } from '../data/hudLayout';
 import { iconKey, drawPixelGrid, type IconName } from '../ui/art/icons';
 import { itemIconKey } from '../ui/art/itemIcons';
 import { drawMegaStoneHud, drawPowerMeterFill, drawPowerSelHud } from '../ui/art/megaFx';
-import { lightOf, mixColor } from '../ui/art/hdFx';
+import { metalPanel } from '../ui/art/skillArt';
+import { lightOf } from '../ui/art/tint';
 import { TOUCH_ICONS } from '../ui/art/touchIcons';
 import { drawBallIcon } from '../ui/art/worldArt';
 import { fitTextBox, fitTextLine, setFitLine } from '../ui/fitText';
-import { drawBox, FONT, HEX, hpColor, lowFx } from '../ui/theme';
+import { drawBox, FONT, HEX, hpColor, lowFx, pixOval } from '../ui/theme';
 import { TOAST_STYLE, type ToastOptions } from '../ui/toast';
 
 /**
@@ -21,7 +22,7 @@ export type BigAction = 'dash' | 'parry' | 'ball' | 'form' | 'bomb' | 'potion' |
 
 export interface BigPower {
   name: string;
-  /** Textura de su icono (64 × 64). */
+  /** Textura de su icono. */
   icon: string;
   /** Tipo principal y su color (y el segundo, si es un poder fusionado). */
   type: string;
@@ -409,7 +410,7 @@ export class BigHud {
       this.activeText.setPosition(r.x + r.w / 2, r.y + r.h / 2).setText('Sin objeto\nactivo').setAlign('center').setAlpha(0.6);
       return;
     }
-    g.fillStyle(0x000000, 0.3).fillCircle(r.x + 60, r.y + 62, 42);
+    pixOval(g.fillStyle(0x000000, 0.3), r.x + 60, r.y + 62, 84, 84, 3);
     const key = this.scene.textures.exists(itemIconKey(a.id)) ? itemIconKey(a.id) : iconKey('pokeball');
     this.activeIcon.setTexture(key).setAlpha(ready ? 1 : 0.5);
     this.activeIcon.setScale(Math.min(4, 60 / Math.max(1, this.activeIcon.width, this.activeIcon.height)));
@@ -432,25 +433,19 @@ export class BigHud {
       return;
     }
     const ready = p.left <= 0;
-    // Ficha con degradado del color del tipo (dos si es un poder fusionado); apagada mientras recarga
-    const g = t.g.clear();
-    const c1 = mixColor(p.color, 0x0b0e20, ready ? 0.5 : 0.78);
-    const c2 = mixColor(p.color2 ?? p.color, 0x0b0e20, ready ? 0.82 : 0.9);
-    g.fillStyle(0x05060f, 0.95).fillRoundedRect(r.x, r.y, r.w, r.h, 14);
-    g.fillStyle(ready ? p.color : mixColor(p.color, 0x0b0e20, 0.55), 1).fillRoundedRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 12);
-    g.fillStyle(c2, 1).fillRoundedRect(r.x + 5, r.y + 5, r.w - 10, r.h - 10, 10);
-    g.fillGradientStyle(c1, c2, c1, c2, 1).fillRect(r.x + 12, r.y + 6, r.w - 24, r.h - 12);
-    if (ready) g.fillStyle(0xffffff, 0.16).fillRoundedRect(r.x + 7, r.y + 6, r.w - 14, r.h * 0.32, 8);
-    const size = r.h - 14;
+    // Placa de metal del color del tipo (dorada si es un poder fusionado); de acero mientras recarga
+    metalPanel(t.g.clear(), r.x + 4, r.y + 4, r.w - 8, r.h - 8, !ready ? EDGE : p.color2 !== undefined ? GOLD : p.color);
+    const size = r.h - 16;
     const cx = r.x + 9 + size / 2;
     const cy = r.y + r.h / 2;
     t.icon?.setVisible(true).setTexture(p.icon).setPosition(cx, cy).setDisplaySize(size, size).setAlpha(ready ? 1 : 0.75);
-    // Recarga: sombra que se retira como un reloj encima del icono
+    // Recarga: persiana que se va recogiendo encima del icono
     const ov = t.over?.clear();
     if (ov && !ready) {
-      const from = -Math.PI / 2 + (1 - Math.min(1, p.left)) * Math.PI * 2;
-      ov.fillStyle(0x05060f, 0.62).slice(cx, cy, size / 2, from, Math.PI * 1.5, false).fillPath();
-      ov.lineStyle(3, lightOf(p.color), 1).beginPath().arc(cx, cy, size / 2 - 1, -Math.PI / 2, from, false).strokePath();
+      const [x0, y0, side] = [cx - size / 2 + 3, cy - size / 2 + 3, size - 6];
+      const drop = Math.round((side * Math.min(1, p.left)) / 3) * 3;
+      ov.fillStyle(0x05060f, 0.66).fillRect(x0, y0, side, drop);
+      ov.fillStyle(lightOf(p.color), 1).fillRect(x0, y0 + Math.max(0, drop - 3), side, 3);
     }
     t.secs?.setPosition(cx, cy);
     t.secs?.setText(secs);
@@ -513,7 +508,7 @@ export class BigHud {
       const key = s.textures.exists(itemIconKey(it.id)) ? itemIconKey(it.id) : iconKey('bag');
       const img = s.add.image(x, y, key);
       img.setScale(Math.min(2.2, 34 / Math.max(1, img.width, img.height)));
-      const objs: Phaser.GameObjects.GameObject[] = [s.add.circle(x, y, 20, INK, 0.6), img];
+      const objs: Phaser.GameObjects.GameObject[] = [pixOval(s.add.graphics({ x, y }).fillStyle(INK, 0.6), 0, 0, 40), img];
       const small = (tx: number, ty: number, text: string, color: string, o: number) =>
         objs.push(s.add.text(tx, ty, text, { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color }).setOrigin(o, 0.5).setStroke('#0b1120', 5));
       if (it.level > 0) small(x - 20, y - 13, `+${it.level}`, '#ffcc80', 0);

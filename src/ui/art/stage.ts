@@ -2,7 +2,7 @@
 // vez de una caja y un texto sobre el césped. El dibujo fijo se pinta una sola vez (pix.ts) y encima va un único Graphics
 // con lo que se mueve: llamas, chispas, agua y humo. Con pocos efectos se queda quieto.
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval, strokePixelOval } from '../theme';
 import { pixTexture as texture } from './pixTexture';
 import { STORY_PIX, STORY_SIGN } from './storyPix';
 import { banner, barrel, brazier, column, crate, dark, INK, lite, person, pokeball, Pix, pot, rug, sack, slabs } from './pix';
@@ -529,7 +529,7 @@ export function stageAnim(scene: Phaser.Scene, x: number, y: number, list: reado
         const s = o.s ?? 1;
         const c = o.c ?? [0xe8502a, 0xffa02a, 0xfff0a0];
         const f = Math.floor(t / 110) + n * 3;
-        if (s >= 1) for (const [r, a] of [[16, 0.05], [11, 0.07], [7, 0.1]]) g.fillStyle(c[1], a).fillCircle(o.x * Q, o.y * Q, r * Q * s);
+        if (s >= 1) for (const [r, a] of [[16, 0.05], [11, 0.07], [7, 0.1]]) pixOval(g.fillStyle(c[1], a), o.x * Q, o.y * Q, r * Q * s * 2, undefined, Q);
         const col = [3, 6, 9, 7, 4].map((h, i) => Math.max(1, Math.round((h + ((f * (i + 2)) % 3) - 1) * s)));
         col.forEach((h, i) => px(o.x + (i - 2) * Math.max(1, s), o.y - h, Math.max(1, Math.round(s)), h, c[0]));
         [3, 5, 3].forEach((h, i) => px(o.x + (i - 1) * Math.max(1, s), o.y - h * s, Math.max(1, Math.round(s)), Math.max(1, Math.round(h * s)), c[1]));
@@ -548,7 +548,7 @@ export function stageAnim(scene: Phaser.Scene, x: number, y: number, list: reado
       } else if (o.k === 'smoke') {
         for (let i = 0; i < 4; i++) {
           const v = (t / 2600 + i / 4) % 1;
-          g.fillStyle(0xe8e4f0, (1 - v) * 0.35).fillCircle((o.x + Math.sin(v * 5 + i) * 4) * Q, (o.y - v * 34) * Q, (2 + v * 5) * Q);
+          pixOval(g.fillStyle(0xe8e4f0, (1 - v) * 0.35), Math.round(o.x + Math.sin(v * 5 + i) * 4) * Q, Math.round(o.y - v * 34) * Q, (4 + v * 10) * Q, undefined, Q);
         }
       } else if (o.k === 'jet') {
         for (let i = 0; i < 14; i++) {
@@ -561,7 +561,7 @@ export function stageAnim(scene: Phaser.Scene, x: number, y: number, list: reado
           const v = (t / 2800 + i / 4) % 1;
           const wx = o.x + [-0.5, 0.35, 0.05, -0.15][i] * o.rx;
           const wy = o.y + [0.2, -0.3, 0.45, -0.45][i] * o.ry;
-          g.lineStyle(Q, 0xdff2ff, (1 - v) * 0.7).strokeEllipse(wx * Q, wy * Q, v * o.rx * 0.6 * Q, v * o.ry * 0.5 * Q);
+          strokePixelOval(g.fillStyle(0xdff2ff, (1 - v) * 0.7), Math.round(wx) * Q, Math.round(wy) * Q, v * o.rx * 0.6 * Q, v * o.ry * 0.5 * Q, Q, Q);
         }
       } else {
         const phase = Math.floor(t / 180);
@@ -569,7 +569,7 @@ export function stageAnim(scene: Phaser.Scene, x: number, y: number, list: reado
           const on = (i + phase) % 3 === 0;
           const bx = o.x + (i / (o.n - 1)) * o.w - 1;
           px(bx, o.y, 3, 3, on ? 0xfff6b0 : 0xa86a1c);
-          if (on) g.fillStyle(0xffe48a, 0.25).fillCircle((bx + 1.5) * Q, (o.y + 1.5) * Q, 5 * Q);
+          if (on) pixOval(g.fillStyle(0xffe48a, 0.25), (bx + 1.5) * Q, (o.y + 1.5) * Q, 10 * Q, undefined, Q);
         }
       }
     });

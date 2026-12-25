@@ -3,6 +3,8 @@
 // Cada textura es pequeña (32x32 o 32x48) y se escala sin suavizar; el suelo y la pared se usan con TileSprite.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
+import { FLOOR_ART, floorPixels, isPaintedFloor } from './floorArt';
+import { tileTexture } from './pixTexture';
 
 /** Lo mínimo que hace falta de un bioma (coincide con `Biome` de src/level/biomes.ts). */
 export interface BiomeLook {
@@ -46,7 +48,8 @@ export const FLOOR_TEX = 128;
  */
 const BIG_FLOOR: Record<string, true> = { cueva: true, volcan: true, cumbre: true };
 export function floorTexSize(biomeId: string): number {
-  return BIG_FLOOR[biomeId] ? FLOOR_TEX * 2 : FLOOR_TEX;
+  // Hierba, ciénaga, nieve y arena se pintan aparte (floorArt.ts), también con la baldosa grande
+  return isPaintedFloor(biomeId) ? FLOOR_ART : BIG_FLOOR[biomeId] ? FLOOR_TEX * 2 : FLOOR_TEX;
 }
 /** Lado de la textura de la pared. */
 export const WALL_TEX = 64;
@@ -197,14 +200,12 @@ function blotch(g: G, c: number, cx: number, cy: number, rx: number, ry: number,
   }
 }
 
-/** Suelo del bioma (128x128): base con ruido, manchas de tono y el detalle propio de cada bioma. */
+/** Suelo duro del bioma (losas, adoquines o baldosas): base con ruido y el detalle propio de cada uno. */
 function drawFloor(g: G, b: BiomeLook) {
   const S = floorTexSize(b.id);
   const r = rngFor(b.id + 'floor2');
   const base = b.colors.floor;
-  const dark = shade(base, -0.08);
   const darker = shade(base, -0.17);
-  const light = shade(base, 0.12);
   const lighter = shade(base, 0.3);
   px(g, base, 0, 0, S, S);
   switch (b.id) {
@@ -278,63 +279,6 @@ function drawFloor(g: G, b: BiomeLook) {
       }
       dither(g, r, S, [darker], 30);
       break;
-    }
-    case 'mar': {
-      // Arena: ondas que dejó el agua, conchitas rotas y granos claros y oscuros
-      dither(g, r, S, [dark, light, darker, lighter], 260);
-      for (let y = 6; y < S; y += 12) {
-        let x = Math.floor(r() * S);
-        const len = 30 + Math.floor(r() * 50);
-        for (let k = 0; k < len; k += 2) {
-          const yy = y + Math.round(Math.sin((k + x) / 6) * 2) * 1;
-          wrapRect(g, darker, x + k, yy, 2, 1, S);
-          wrapRect(g, lighter, x + k, yy - 1, 2, 1, S);
-        }
-      }
-      for (let i = 0; i < 6; i++) wrapRect(g, 0xf8e8e0, Math.floor(r() * S), Math.floor(r() * S), 2, 2, S);
-      break;
-    }
-    case 'nieve': {
-      // Nieve: sombras azuladas en lomas suaves, crestas de viento y escarcha que brilla
-      for (let i = 0; i < 6; i++) blotch(g, 0xdce8f2, Math.floor(r() * S), Math.floor(r() * S), 14 + Math.floor(r() * 14), 6 + Math.floor(r() * 6), S);
-      for (let i = 0; i < 6; i++) blotch(g, 0xffffff, Math.floor(r() * S), Math.floor(r() * S), 10 + Math.floor(r() * 10), 4, S);
-      for (let i = 0; i < 8; i++) {
-        const x = Math.floor(r() * S);
-        const y = Math.floor(r() * S);
-        wrapRect(g, 0xc4d6e6, x, y, 10 + Math.floor(r() * 8), 1, S);
-        wrapRect(g, 0xffffff, x + 2, y - 1, 8, 1, S);
-      }
-      dither(g, r, S, [0xd2e2ee, 0xffffff], 120);
-      for (let i = 0; i < 10; i++) wrapRect(g, 0xbfe6ff, Math.floor(r() * S), Math.floor(r() * S), 1, 1, S);
-      break;
-    }
-    default: {
-      // Bosque, pantano: hierba con manchas de tono, matas de briznas y tréboles
-      const blade = shade(base, -0.24);
-      for (let i = 0; i < 8; i++) blotch(g, r() < 0.5 ? dark : light, Math.floor(r() * S), Math.floor(r() * S), 10 + Math.floor(r() * 16), 5 + Math.floor(r() * 8), S);
-      dither(g, r, S, [dark, light, darker], 160);
-      for (let i = 0; i < 46; i++) {
-        const x = Math.floor(r() * S);
-        const y = Math.floor(r() * S);
-        wrapRect(g, blade, x, y, 1, 3, S);
-        wrapRect(g, blade, x + 2, y - 1, 1, 4, S);
-        wrapRect(g, blade, x + 4, y + 1, 1, 2, S);
-        wrapRect(g, lighter, x + 2, y - 1, 1, 1, S);
-      }
-      if (b.id === 'pantano') {
-        // Barro y musgo oscuro
-        for (let i = 0; i < 5; i++) blotch(g, 0x6e6a40, Math.floor(r() * S), Math.floor(r() * S), 6 + Math.floor(r() * 8), 3 + Math.floor(r() * 3), S, 0.7);
-        dither(g, r, S, [0x5e7040, 0x7a6a44], 40);
-      } else {
-        for (let i = 0; i < 4; i++) {
-          const x = Math.floor(r() * S);
-          const y = Math.floor(r() * S);
-          wrapRect(g, 0xf4f4e0, x, y, 1, 1, S);
-          wrapRect(g, 0xf4f4e0, x + 2, y, 1, 1, S);
-          wrapRect(g, 0xf4f4e0, x + 1, y - 1, 1, 1, S);
-          wrapRect(g, 0xf4f4e0, x + 1, y + 1, 1, 1, S);
-        }
-      }
     }
   }
 }
@@ -760,6 +704,11 @@ export function bakeBiomeTiles(scene: Phaser.Scene, biome: BiomeLook): Record<Ti
     const { draw, frames = 1 } = PARTS[part];
     const w = part === 'floor' ? floorTexSize(biome.id) : PARTS[part].w;
     const h = part === 'floor' ? floorTexSize(biome.id) : PARTS[part].h;
+    const { id } = biome;
+    if (part === 'floor' && isPaintedFloor(id)) {
+      tileTexture(scene, key, w, () => floorPixels(id, biome.colors.floor));
+      continue;
+    }
     const g = scene.make.graphics({}, false);
     if (frames === 1) {
       draw(g, biome);

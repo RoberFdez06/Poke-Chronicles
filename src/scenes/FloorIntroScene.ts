@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { W, H, LW, OFF } from '../ui/layout';
-import { FONT } from '../ui/theme';
+import { FONT, pixOval } from '../ui/theme';
 import { sfx } from '../ui/audio';
 
 /** Datos del cartel de piso nuevo. */
@@ -68,9 +68,10 @@ export class FloorIntroScene extends Phaser.Scene {
     const ex = W / 2 - 330;
     const emblem = this.add.container(ex, H / 2).setScale(0);
     const ring = this.add.graphics();
-    ring.fillStyle(0x101828, 1).fillCircle(0, 0, 112);
-    ring.fillStyle(info.floor, 1).fillCircle(0, 0, 100);
-    ring.lineStyle(6, 0xffd34d, 1).strokeCircle(0, 0, 106);
+    pixOval(ring.fillStyle(0x101828, 1), 0, 0, 238, 238, 7);
+    pixOval(ring.fillStyle(0xffd34d, 1), 0, 0, 224, 224, 7);
+    pixOval(ring.fillStyle(0xc99a1e, 1), 0, 0, 210, 210, 7);
+    pixOval(ring.fillStyle(info.floor, 1), 0, 0, 196, 196, 7);
     emblem.add(ring);
     const rows = EMBLEMS[info.biomeId] ?? EMBLEMS.bosque;
     const u = 14;

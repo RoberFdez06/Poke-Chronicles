@@ -3,6 +3,7 @@
 // su pequeña animación, e icono del premio que flota. Solo dibujo: las rutas salen de level/routes.ts.
 import type Phaser from 'phaser';
 import { darkOf, lightOf, mixColor } from './pixelFx';
+import { pixOval } from '../theme';
 import { OUT, live, stamp, twinkle } from './menuArt';
 
 export interface BiomeLook {
@@ -51,7 +52,7 @@ export function addRouteMap(scene: Phaser.Scene, sx: number, sy: number, ends: {
     });
     // Marcador «estás aquí»: chincheta roja que bota
     const bob = Math.round(Math.sin(t / 220) * 1.5) * 2;
-    g.fillStyle(0x000000, 0.35).fillEllipse(sx, sy + 4, 18, 6);
+    pixOval(g.fillStyle(0x000000, 0.35), sx, sy + 4, 20, 8);
     stamp(g, sx - 10, sy - 22 + bob, ['.kkk.', 'kRRWk', 'kRRRk', 'kRRRk', '.kRk.', '..k..'], { k: OUT, R: 0xe04848, W: 0xffffff }, 4);
   }, 70);
 }
@@ -158,7 +159,7 @@ export function addRewardIcon(scene: Phaser.Scene, cx: number, cy: number, rewar
   const h = ic.rows.length * size;
   return live(scene, g, (t) => {
     const bob = Math.round(Math.sin(t / 300) * 1.5) * 2;
-    g.fillStyle(0x000000, 0.25).fillEllipse(cx, cy + h / 2 + 4, w, 8);
+    pixOval(g.fillStyle(0x000000, 0.25), cx, cy + h / 2 + 4, w, 8);
     stamp(g, cx - w / 2, cy - h / 2 + bob, ic.rows, { k: OUT, ...ic.pal }, size);
     const k = (t / 1200) % 1;
     twinkle(g, cx + w / 2 + 4, cy - h / 2 + 4 - k * 6, 0xffe066, Math.sin(k * Math.PI), 2);

@@ -5,13 +5,12 @@
 import Phaser from 'phaser';
 import { Plaque } from './plaque';
 import { buildInterior } from './stage';
-import { FONT, lowFx } from '../theme';
+import { lowFx, pixOval, pixRound } from '../theme';
 import { starBurst } from './combatFx';
 import { pixRing } from './pixelFx';
 
 const OUT = 0x18202c;
 const PINK = 0xff6fae;
-const PINK_D = 0xc2185b;
 const PINK_L = 0xffd1e6;
 const WHITE = 0xf4f7ff;
 const WOOD = 0xc9a27a;
@@ -83,18 +82,18 @@ export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom, x: number,
   // Mostrador (de madera, con tapa blanca y ribete rosa) y la sanadora detrás
   const base = keep(scene.add.graphics().setDepth(1));
   stamp(base, x + 50, y - 42, HEALER, px);
-  base.fillStyle(OUT, 0.35).fillRoundedRect(x - 118, y + 4, 240, 52, 10);
-  base.fillStyle(WOOD_D, 1).fillRoundedRect(x - 120, y - 8, 240, 56, 10);
-  base.fillStyle(WOOD, 1).fillRoundedRect(x - 116, y - 4, 232, 46, 8);
+  pixRound(base.fillStyle(OUT, 0.35), x - 118, y + 4, 240, 52, 10);
+  pixRound(base.fillStyle(WOOD_D, 1), x - 120, y - 8, 240, 56, 10);
+  pixRound(base.fillStyle(WOOD, 1), x - 116, y - 4, 232, 46, 8);
   base.fillStyle(WOOD_D, 0.55);
   for (let k = -3; k <= 3; k++) base.fillRect(x + k * 32 - 1, y + 4, 2, 32);
-  base.fillStyle(WHITE, 1).fillRoundedRect(x - 124, y - 16, 248, 18, 7);
-  base.lineStyle(3, OUT, 1).strokeRoundedRect(x - 124, y - 16, 248, 18, 7);
+  pixRound(base.fillStyle(OUT, 1), x - 126, y - 18, 252, 22, 8);
+  pixRound(base.fillStyle(WHITE, 1), x - 123, y - 15, 246, 16, 6);
   base.fillStyle(PINK, 1).fillRect(x - 118, y - 6, 236, 4);
   // Máquina de curación sobre el mostrador
-  base.fillStyle(OUT, 1).fillRoundedRect(x - 100, y - 58, 134, 46, 8);
-  base.fillStyle(METAL, 1).fillRoundedRect(x - 97, y - 55, 128, 40, 6);
-  base.fillStyle(WHITE, 1).fillRoundedRect(x - 94, y - 52, 122, 12, 4);
+  pixRound(base.fillStyle(OUT, 1), x - 100, y - 58, 134, 46, 8);
+  pixRound(base.fillStyle(METAL, 1), x - 97, y - 55, 128, 40, 6);
+  pixRound(base.fillStyle(WHITE, 1), x - 94, y - 52, 122, 12, 4);
   base.fillStyle(PINK, 1).fillRect(x - 94, y - 41, 122, 3);
   // Cartel con el corazón y el nombre
   stamp(base, x - 70 + 22, y - 82, HEART, 4);
@@ -111,9 +110,9 @@ export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom, x: number,
       const cx = x + bx;
       const cy = y - 26;
       const glow = lit >= 0 ? (k < lit ? 0xffffff : GREEN) : used ? GREY : (phase + k) % 3 === 0 ? PINK_L : PINK;
-      bays.fillStyle(OUT, 1).fillCircle(cx, cy, 13);
-      bays.fillStyle(0x2a3350, 1).fillCircle(cx, cy, 10);
-      bays.fillStyle(glow, 1).fillCircle(cx, cy, 7);
+      pixOval(bays.fillStyle(OUT, 1), cx, cy, 28);
+      pixOval(bays.fillStyle(0x2a3350, 1), cx, cy, 24);
+      pixOval(bays.fillStyle(glow, 1), cx, cy, 16);
       bays.fillStyle(0xffffff, used ? 0.2 : 0.7).fillRect(cx - 4, cy - 5, 3, 3);
     });
   };

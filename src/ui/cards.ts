@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
 import { pickSprites, type PokemonCard } from '../data/pokeapi';
 import { typeColor, typeNameEs } from '../data/types';
-import { addTypeChip, COLORS, drawBox, HEX, textStyle, strokePixelFrame } from './theme';
+import { addTypeChip, COLORS, drawBox, HEX, textStyle, strokePixelFrame, pixRound } from './theme';
 import { STAT_KEYS, STAT_LABEL, statBar, type BaseStats } from '../data/pokeStats';
 import { mobileUi, touchPad, viewportCssPerPx } from './uiScale';
 import { U } from './layout';
 import { setHitRect } from './hitArea';
+import { addIcon } from './art/icons';
 
 export const CARD_SIZE = { w: 200, h: 270 };
 
@@ -106,7 +107,7 @@ export function buildPokemonCard(scene: Phaser.Scene, card: PokemonCard, x: numb
   // Cuadro con borde doble y una franja del color del tipo detrás del sprite
   const bg = scene.add.graphics();
   drawBox(bg, -w / 2, -h / 2, w, h, { radius: 18 });
-  bg.fillStyle(accent, 0.35).fillRoundedRect(-w / 2 + 12, -h / 2 + 12, w - 24, 140, 10);
+  pixRound(bg.fillStyle(accent, 0.35), -w / 2 + 12, -h / 2 + 12, w - 24, 140, 10);
 
   const glow = scene.add.graphics();
   strokePixelFrame(glow, -w / 2 - 8, -h / 2 - 8, w + 16, h + 16, COLORS.gold, 6);
@@ -128,12 +129,7 @@ export function buildPokemonCard(scene: Phaser.Scene, card: PokemonCard, x: numb
     : [];
   if (opts.stats) extra.push(...statBars(scene, opts.stats, -w / 2 + 16, 132 + dy, w - 32));
   if (opts.shiny) {
-    extra.push(
-      scene.add
-        .text(w / 2 - 22, -h / 2 + 22, '★', textStyle(26, '#ffd34d', { fontStyle: 'bold' }))
-        .setOrigin(0.5)
-        .setStroke('#8a6d1a', 4),
-    );
+    extra.push(addIcon(scene, w / 2 - 22, -h / 2 + 22, 'star', 2));
   }
 
   const box = scene.add.container(x, y, [bg, glow, sprite, name, ...chips, ...extra]).setScale(opts.scale ?? 1);

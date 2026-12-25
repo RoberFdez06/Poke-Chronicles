@@ -5,7 +5,11 @@
 import Phaser from 'phaser';
 import { FONT } from '../theme';
 import { cineView } from '../layout';
-import { animate, lightOf, pixBlast, pixDebris, pixFlash, pixRing, pixSpokes } from './pixelFx';
+import { GPen, strip, TAU, TPen } from './cel';
+import { animate, pixBlast, pixDebris, pixFlash, pixRing, pixSpokes } from './pixelFx';
+import { RAMPS } from './pixelPalette';
+import { beacon } from './strokes';
+import { lightOf } from './tint';
 import { starBurst } from './combatFx';
 
 /** Remate extra de un jefe normal (va con faintBoss, que ya hace la copia que tiembla y explota). */
@@ -19,12 +23,7 @@ export function bossDeathFlourish(sc: Phaser.Scene, x: number, y: number, size: 
     pixRing(sc, x, y + size * 0.3, size * 0.9, 0xffffff, 420, 9);
     pixDebris(sc, x, y, color, 16, 1.6, 9);
     // Columna de luz que sube y se apaga
-    animate(sc, 9.5, 700, (g, k) => {
-      const a = 1 - k;
-      const cw = size * 0.5 * (1 - k * 0.6);
-      g.fillStyle(lightOf(color), 0.55 * a).fillRect(x - cw / 2, y - 900, cw, 900 + size * 0.3);
-      g.fillStyle(0xffffff, 0.8 * a).fillRect(x - cw / 6, y - 900, cw / 3, 900 + size * 0.3);
-    });
+    animate(sc, 9.5, 760, (g, k, t) => beacon(g, x, y + size * 0.3, 900, size * 0.7, color, t * 1.5, k < 0.08 ? k / 0.08 : (1 - (k - 0.08) / 0.92) ** 0.8));
   });
 }
 
@@ -78,11 +77,19 @@ export function finalBossDeath(sc: Phaser.Scene, s: Phaser.GameObjects.Sprite, o
       if (i % 3 === 2) cam.flash(120, 255, 240, 200);
     });
   }
-  // Halo creciente detrás
-  animate(sc, 11.5, 1600, (gg, k) => {
+  // Halo creciente detrás, con los rayos de luz que se le escapan
+  animate(sc, 9, 1600, (gg, k, t) => {
+    const p = new TPen(new GPen(gg), x, y);
     const r = w * (0.4 + k * 0.9);
-    gg.fillStyle(gold, 0.12 + 0.2 * k).fillCircle(x, y, r);
-    gg.fillStyle(0xffffff, 0.1 + 0.3 * k).fillCircle(x, y, r * 0.5);
+    p.ball(0, 0, r, r, gold, 0.14);
+    p.ball(0, 0, r * 0.62, r * 0.62, 0xfff2a0, 0.36);
+    for (let i = 0; i < 9; i++) {
+      const a = t * 0.0007 + (i / 9) * TAU;
+      const l = r * (0.8 + 0.35 * Math.sin(t * 0.01 + i * 2));
+      const [c, z] = [Math.cos(a), Math.sin(a)];
+      strip(p, [[c * w * 0.2, z * w * 0.2, 1], [c * l, z * l, 3 + 9 * k]], RAMPS.voltio[4]);
+      strip(p, [[c * w * 0.2, z * w * 0.2, 0.4], [c * l * 0.94, z * l * 0.94, 1 + 4 * k]], 0xffffff);
+    }
   });
   // 2) Explosión de luz y desintegración en píxeles que suben
   sc.time.delayedCall(1600, () => {
@@ -107,8 +114,8 @@ export function finalBossDeath(sc: Phaser.Scene, s: Phaser.GameObjects.Sprite, o
       for (const b of bits) {
         const u = Math.max(0, t - b.at) / 1000;
         if (u <= 0) continue;
-        const a = Math.max(0, 1 - u / 1.1);
-        gg.fillStyle(b.col, a).fillRect(Math.round((b.x + b.vx * u) / 6) * 6, Math.round((b.y + b.vy * u - 60 * u * u) / 6) * 6, 6, 6);
+        const half = 3.6 * Math.max(0, 1 - u / 1.1);
+        if (half > 0.8) gg.fillStyle(b.col, 1).fillRect(b.x + b.vx * u - half, b.y + b.vy * u - 60 * u * u - half, half * 2, half * 2);
       }
       void k;
     });

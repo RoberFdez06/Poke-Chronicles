@@ -4,7 +4,7 @@ import { startWithStarter } from './runLaunch';
 import { fitDesign } from '../ui/layout';
 import { fetchPokemonCard, PokemonCard } from '../data/pokeapi';
 import { loadDarks, loadShinies, loadUnlocked } from '../data/save';
-import { loadCollectionIndex, loadSpeciesIndex } from '../data/speciesIndex';
+import { loadCollectionIndex } from '../data/speciesIndex';
 import { classifyRarity, RARITY_LABEL } from '../data/gacha';
 import { filterCollection, CollectionEntry } from '../data/regions';
 import { NavInput, PadButtons, UI } from '../ui/nav';

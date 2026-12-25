@@ -2,6 +2,7 @@
 // píxel gordo, destellos, tuercas y emblemas pequeños. Con efectos bajos todo queda quieto (un solo fotograma).
 import type Phaser from 'phaser';
 import { lowFx } from '../theme';
+import { darkOf, lightOf } from './tint';
 
 export const OUT = 0x18202c;
 
@@ -90,8 +91,11 @@ export function diamond(g: Phaser.GameObjects.Graphics, cx: number, cy: number, 
   }
 }
 
-/** Rayo pequeño (icono eléctrico), centrado en (x, y), de alto ~6·s. */
-export function boltIcon(g: Phaser.GameObjects.Graphics, x: number, y: number, color: number, s = 3) {
-  const rows = ['....kkkk', '...kYYYk', '..kYYYk.', '.kYYYYYk', '.kkkYYk.', '...kYk..', '..kYk...', '..kk....'];
-  stamp(g, x - 4 * s, y - 4 * s, rows, { k: OUT, Y: color }, s);
+/** Enchufe (icono eléctrico), centrado en (x, y), de 13·s de lado. */
+export function plugIcon(g: Phaser.GameObjects.Graphics, x: number, y: number, color: number, s = 2) {
+  const rows = [
+    '...kk...kk...', '..kWGk.kWGk..', '..kWGk.kWGk..', '.kkkkkkkkkkk.', 'kLLLLLLLLLLDk', 'kLYYYYYYYYYDk', 'kLYYYYYYYYYDk',
+    '.kLYYYYYYYDk.', '..kkLYYYDkk..', '....kYYDk....', '.....kYk.....', '.....kYk.....', '.....kkk.....',
+  ];
+  stamp(g, x - 6.5 * s, y - 6.5 * s, rows, { k: OUT, W: 0xf4f7fc, G: 0xa9b3c8, L: lightOf(color), Y: color, D: darkOf(color) }, s);
 }

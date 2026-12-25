@@ -4,10 +4,10 @@
 // efectos (lowFx) se dibuja quieto y no se lanzan efectos sueltos. Solo dibujo: la lógica sigue en GameScene.
 import { MEGA_DESCENT_HEIGHT, megaDescentFrame, type MegaAltarMode } from '../../level/megaAltar';
 import Phaser from 'phaser';
-import { lowFx } from '../theme';
+import { lowFx, pixOval } from '../theme';
 import { starBurst } from './combatFx';
 import { buildStoryPiece, exclaimTexture } from './stage';
-import { PX, animate, darkOf, lightOf, mixColor, pixRing } from './pixelFx';
+import { PX, animate, darkOf, lightOf, pixRing } from './pixelFx';
 
 const OUT = 0x18202c;
 const GOLD = 0xffd34d;
@@ -15,13 +15,6 @@ const snap = (v: number) => Math.round(v / PX) * PX;
 type G = Phaser.GameObjects.Graphics;
 const box = (g: G, x: number, y: number, w: number, h: number, c: number, a = 1) =>
   g.fillStyle(c, a).fillRect(snap(x), snap(y), Math.max(PX, snap(w)), Math.max(PX, snap(h)));
-/** Caja con contorno, filo de luz arriba y sombra abajo. */
-const slab = (g: G, x: number, y: number, w: number, h: number, c: number) => {
-  box(g, x - PX / 2, y - PX / 2, w + PX, h + PX, OUT);
-  box(g, x, y, w, h, c);
-  box(g, x, y, w, PX, lightOf(c));
-  box(g, x, y + h - PX, w, PX, darkOf(c));
-};
 /** Elipse rellena de píxeles (con contorno opcional). */
 function blob(g: G, cx: number, cy: number, rx: number, ry: number, c: number, a = 1, outline = true) {
   for (let y = snap(cy - ry - PX); y <= cy + ry + PX; y += PX) {
@@ -32,7 +25,6 @@ function blob(g: G, cx: number, cy: number, rx: number, ry: number, c: number, a
     }
   }
 }
-const shadow = (g: G, cx: number, cy: number, rx: number) => blob(g, cx, cy, rx, rx * 0.3, 0x000000, 0.22, false);
 
 /** Graphics que se redibuja solo cada `step` ms (quieto con pocos efectos); se para al destruirlo. */
 function live(scene: Phaser.Scene, depth: number, draw: (g: G, t: number) => void, step = 90): G {
@@ -122,7 +114,7 @@ export function buildMegaShrine(scene: Phaser.Scene, x: number, y: number, view:
     }
     const by = y - 62 + (anim ? anim.dy : t ? Math.round(Math.sin(t / 450) * 1.5) * PX : 0);
     // Esfera tallada con la doble hélice del símbolo, que gira
-    g.fillStyle(0x8fd3ff, 0.16 * sa).fillCircle(x, by, 44).fillCircle(x, by, 34);
+    pixOval(pixOval(g.fillStyle(0x8fd3ff, 0.16 * sa), x, by, 88, 88, 4), x, by, 68, 68, 4);
     const disc = (cx: number, cy: number, r: number, c: number) => {
       for (let j = -r; j <= r; j += 2) {
         const w = Math.round(Math.sqrt(r * r - j * j) / 2) * 2;
