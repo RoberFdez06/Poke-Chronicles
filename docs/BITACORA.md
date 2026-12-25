@@ -3137,6 +3137,20 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
   Cada uno se pinta una vez (unos 100 ms) y se sortea al abrir el juego; el menú se abre con el mismo que el título.
 - **Rayos y soles de luz** (`drawRays`, `drawSun`, `addRays`): detrás de lo legendario, de lo que se alza, de quien evoluciona
   y de lo mejor del gacha. Eran triángulos lisos con la punta cortada.
+- **Puertas** (`doorArt.ts`, `doors.ts`): marco de metal con luces del color de lo que hay detrás, hojas de verdad que se abren
+  a los lados y, en el umbral, el dibujo de adónde llevan. La sala secreta se ve como pared rota con luz morada.
+- **Salas por dentro** (`groundArt.ts`, `wallArt.ts`, `roomDecor.ts`): caminos o alfombra que unen las puertas que se ven,
+  detalles propios de cada bioma, adornos en la pared con su luz en el suelo y las esquinas en penumbra tramada.
+- **Obstáculos** (`obstacleArt.ts`, `poolArt.ts`, puestos por `obstacles.ts`): rocas (en la ciudad, cajas y bidones; en la
+  torre, lápidas), columnas y hierba alta con tres formas por bioma. Fosos y charcas se pintan casilla a casilla mirando a sus
+  ocho vecinas, así que las que se tocan salen como una sola con orilla irregular; la orilla que cae en una casilla ajena la
+  pinta solo una (si no, lo transparente saldría doble). La hierba, el agua y las llamas se mueven con un único reloj por escena.
+- **Arenas de los jefes** (`arenaFloor.ts`, `arenaObstacles.ts`, `arenaRelic.ts`, `bossArena.ts`): cada uno de los quince temas
+  tiene su suelo, su gran dibujo en el centro (reloj, galaxia, copo, torbellino…), sus columnas y rocas, cosas por los
+  rincones y lo que flota en el aire. Antes la fase 2 era el suelo del bioma con un tinte y cuadros de color. En la sala
+  del jefe, antes de caer, ya se ve su dibujo en el suelo. El reto final lleva sello de oro y cuatro pilares que se encienden.
+- **Sala a oscuras** (`darkness.ts`): una sola imagen con el claro tramado; hecha de cinco trozos se veían las juntas.
+- **Sala superada** (`clearWave`): un aro fino barre el suelo y suelta destellos; el de antes engordaba hasta tapar la sala.
 - Todos los títulos de pantalla van igual (`addTitle`) y la ayuda de abajo lleva una franja oscura para leerse sobre la nieve.
 - Los destellos de pantalla completa van a un tercio de fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
 - Fuera lo que ya no usaba nadie: `hdFx.ts`, `elementArt.ts`, las texturas de círculos y las importaciones sueltas.

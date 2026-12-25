@@ -2,6 +2,8 @@
 // se tocan forman una sola mancha de orilla irregular y esquinas redondas. Un píxel son 1,25 unidades del mundo.
 // Sin Phaser: se prueba con node --test.
 import { Board, clamp, type Painted } from './board.ts';
+import { BIOME_OF } from './arenaObstacles.ts';
+import { FLAMES } from './obstacleParts.ts';
 import { mixColor } from './tint.ts';
 
 type Ramp = readonly number[];
@@ -112,6 +114,11 @@ const PITS: Record<string, Pit> = {
   torre: { face: [0x1a1230, 0x2c2048, 0x443464, 0x5e4c84, 0x7c68a4], deep: [0x0a0618, 0x140c2a, 0x201440], rim: [0x2c2048, 0x8874b0, 0xcfc0ec], bricks: true },
   ciudad: { face: [0x1e2230, 0x323848, 0x4a5266, 0x666f86, 0x868fa6], deep: [0x0a0c14, 0x12151f, 0x1c212e], rim: [0x2c3244, 0x8e96aa, 0xdce0ea], bricks: true },
   nieve: { face: [0x2c5684, 0x4478aa, 0x669cca, 0x8cc0e4, 0xb8e0f6], deep: [0x0c1c36, 0x142a4c, 0x1e3c66], rim: [0x7c9cc4, 0xe4eef8, 0xffffff], hang: [0xa8c4e4, 0xe0ecf8, 0xffffff] },
+  // Arenas de jefe: cámara de arenisca, vacío estrellado, mundo distorsión y claros entre las nubes
+  ruinas: { face: [0x3a2c1c, 0x584630, 0x7a6444, 0x9c845c, 0xbca278], deep: [0x0c0806, 0x16100a, 0x221810], rim: [0x4a3a28, 0xb49a72, 0xf0dcb4], bricks: true },
+  espacio: { face: [0x3a1c6c, 0x5c3098, 0x8848c4, 0xb870e0, 0xf0b0ff], deep: [0x06040f, 0x100a26, 0x1c1040], rim: [0x4a2480, 0xc070e0, 0xffd8ff] },
+  distorsion: { face: [0x1a1228, 0x2c2240, 0x42365a, 0x5c4e76, 0x7a6c94], deep: [0x100620, 0x220c40, 0x3a1468], rim: [0x1c1428, 0x6a5c84, 0xb0a2c8] },
+  cielo: { face: [0x7ca4d8, 0x98bce8, 0xb4d2f2, 0xd0e4fa, 0xecf6ff], deep: [0x3c80c8, 0x5098d8, 0x68aee4], rim: [0x9cc0ea, 0xdcebfb, 0xffffff], hang: [0xb4d2f2, 0xe8f3fd, 0xffffff] },
   cumbre: { face: [0x34245a, 0x4e3a7c, 0x6c569e, 0x8e78bc, 0xb29ed6], deep: [0x5470c0, 0x7c94d8, 0xa8b8ec], rim: [0x4e3a7c, 0xa892cc, 0xf0e6ff] },
 };
 
@@ -131,6 +138,21 @@ function depths(id: string, x: number, y: number, z: number, p: Pit): number {
     const v = (n * 0.72 + m * 0.28) * 9 - 2.6;
     return [p.deep[0], p.deep[1], p.deep[2], 0xd8d4f8, 0xf6f0ff, 0xffffff][N.step(v, x, y, 5, 0.6)];
   }
+  if (id === 'cielo') {
+    // La tierra, muy abajo: mar, costas verdes y alguna nube
+    const g = n * 0.6 + m * 0.4;
+    const c = slow(x + 17, y + 40) * 0.7 + fine(x, y + 9) * 0.3;
+    return c > 0.66 ? (c > 0.7 ? 0xffffff : 0xd8ecfc) : g > 0.56 ? [0x5ca468, 0x74b878, 0xa0cc8c][N.step((g - 0.56) * 16, x, y, 2, 0.7)] : g > 0.535 ? 0xe4dca8 : p.deep[at];
+  }
+  if (id === 'espacio') {
+    // Nebulosa y estrellas
+    const g = n * 0.6 + m * 0.4;
+    return s > 0.986 ? 0xffffff : s > 0.972 ? 0xb8a8ff : g > 0.58 ? [0x3a1868, 0x5c2488, 0x8c3ca4][N.step((g - 0.58) * 13, x, y, 2, 0.8)] : p.deep[at];
+  }
+  if (id === 'distorsion') {
+    const g = Math.sin((slow(x, y) * 3.2 + wide(x, y) * 1.6) * Math.PI * 2);
+    return s > 0.992 ? 0xe0a8ff : g > 0.72 ? 0x7a30c0 : g > 0.45 ? 0x4c1c84 : p.deep[N.step(g + 1.2, x, y, 2, 0.8)];
+  }
   if (id === 'mar') return s > 0.985 ? 0xc8f0ff : (Math.round(y + Math.sin(x / 5) * 1.6) % 11 === 0 && m > 0.5) ? 0x5cb0e0 : p.deep[at];
   if (id === 'torre') return s > 0.988 ? 0xf0e4ff : n > 0.66 && N.dither(x, y) < (n - 0.62) * 3 ? 0x5a3c9c : p.deep[at];
   if (id === 'nieve') return s > 0.99 ? 0xe4f8ff : (x + y * 2) % 37 < 2 && m > 0.45 ? 0x3c6ca4 : p.deep[at];
@@ -141,7 +163,7 @@ function depths(id: string, x: number, y: number, z: number, p: Pit): number {
 
 /** Casilla de foso. (ox, oy): 0 o 32, según si la columna y la fila son pares, para que el dibujo no se repita en cada una. */
 export function pitPixels(look: PoolLook, mask: number, ox: number, oy: number): Painted {
-  const p = PITS[look.id] ?? PITS.bosque;
+  const p = PITS[look.id] ?? PITS[BIOME_OF[look.id]] ?? PITS.bosque;
   const b = new Board(POOL_SIZE, POOL_SIZE, true);
   const z = zone(mask, ox, oy, p.bricks ? 1.2 : 4.5);
   const H = 15;
@@ -163,7 +185,7 @@ export function pitPixels(look: PoolLook, mask: number, ox: number, oy: number):
         else [c, a] = [p.rim[0], d > -4.4 ? 0.5 : 0.2];
       } else if (d > -4.6) {
         // Bordillo de piedra o de arena, partido en trozos
-        const seam = !['mar'].includes(look.id) && (low || high ? (wx + ((wy >> 4) & 1) * 5) % 13 === 0 : wy % 13 === 0);
+        const seam = look.id !== 'mar' && (low || high ? (wx + ((wy >> 4) & 1) * 5) % 13 === 0 : wy % 13 === 0);
         c = d > -1.2 ? p.rim[0] : seam ? p.rim[0] : d < -3.6 || low ? p.rim[2] : s > 0.86 ? mixColor(p.rim[1], p.rim[0], 0.35) : p.rim[1];
       } else [c, a] = [p.rim[0], d > -6 ? 0.42 : 0.18];
     } else {
@@ -211,6 +233,8 @@ interface Pond {
   foam: number;
   /** Tierra mojada alrededor. */
   bank: number;
+  /** Placa lisa que resbala (hielo o cristal), en vez de agua. */
+  slick?: true;
 }
 const PONDS: Record<string, Pond> = {
   bosque: { t: [0x8cd4ec, 0x5cb4e0, 0x3c90d0, 0x2c74b8], wave: 0xd8f6ff, foam: 0xf4ffff, bank: 0x4c7c3c },
@@ -221,6 +245,12 @@ const PONDS: Record<string, Pond> = {
   ciudad: { t: [0xb4d0e4, 0x8cb0cc, 0x6c94b8, 0x547ca4], wave: 0xf4fcff, foam: 0xe4f0f8, bank: 0x5a6278 },
   nieve: { t: [0x7cc0e8, 0x4c94cc, 0x3478b4, 0x285f98], wave: 0xd4f0ff, foam: 0xffffff, bank: 0x8cb0d8 },
   pantano: { t: [0xa880c4, 0x8860a8, 0x6c488c, 0x543672], wave: 0xe0c0f4, foam: 0xc8a4dc, bank: 0x4a4a28 },
+  // Arenas de jefe. Las tres últimas son las casillas especiales: hielo que resbala, cristal psíquico y brasas sagradas
+  oceano: { t: [0x58d0ec, 0x2ca0d4, 0x1c74b4, 0x145090], wave: 0xc8f4ff, foam: 0xf4ffff, bank: 0x123c60 },
+  tormenta: { t: [0x86a4c0, 0x64809e, 0x4a647f, 0x354a62], wave: 0xd8e8f8, foam: 0xb8cce0, bank: 0x1c2530 },
+  placa: { t: [0x8cc8ec, 0xa8dcf6, 0xc4ecfc, 0xe0f8ff], wave: 0xffffff, foam: 0xffffff, bank: 0x6ca4d0, slick: true },
+  cristal: { t: [0xc060d0, 0xd884e4, 0xeca8f4, 0xfccfff], wave: 0xffffff, foam: 0xffe8ff, bank: 0x4c1c60, slick: true },
+  brasas: { t: [0x4c1810, 0x7c2814, 0xb44418, 0xe87424], wave: 0xffb848, foam: 0x2c1210, bank: 0xff7a1f },
   cumbre: { t: [0xf0c0f0, 0xd098e8, 0xac7cdc, 0x8c60c8], wave: 0xfff0ff, foam: 0xffffff, bank: 0x7c62a8 },
 };
 const LILY = ['..kkkk..', '.kGGgGk.', 'kGGGg..k', 'kGgGGg.k', '.kGgGGk.', '..kkkk..'];
@@ -228,13 +258,14 @@ const BUBBLE = [['....', '.oo.', '.oo.', '....'], ['.oo.', 'oWho', 'ohho', '.oo.
 
 /** Casilla de charca en uno de sus cuatro momentos. */
 export function pondPixels(look: PoolLook, mask: number, ox: number, oy: number, frame: number): Painted {
-  const p = PONDS[look.id] ?? PONDS.bosque;
-  const { id } = look;
+  const id = PONDS[look.id] ? look.id : BIOME_OF[look.id] ?? 'bosque';
+  const p = PONDS[id];
   const b = new Board(POOL_SIZE, POOL_SIZE, true);
   const z = zone(mask, ox, oy, 5);
-  const hot = id === 'volcan';
+  const hot = id === 'volcan' || id === 'brasas';
   const mist = id === 'torre';
   const f = frame % POND_FRAMES;
+  const odd = (ox + oy) % 64 === 0;
   for (let y = -M; y < T + M; y++) for (let x = -M; x < T + M; x++) {
     if (!z.mine(x, y)) continue;
     const d = z.d(x, y);
@@ -255,7 +286,12 @@ export function pondPixels(look: PoolLook, mask: number, ox: number, oy: number,
     const line = wy % 6 === 3 - (at > 1 && at < len - 2 ? 1 : 0) && at < len && slow(wx, wy) > 0.34;
     let v = (d - 1) / 3.4 + (fine(wx + f * 1.5, wy) - 0.5) * 1.3 + (slow(wx, wy) - 0.5) * 1.2;
     let c = p.t[N.step(v, wx, wy, 3, 0.7)];
-    if (hot) {
+    if (p.slick) {
+      // Placa lisa: canto grueso, vetas y un brillo en diagonal que la recorre
+      const gleam = (((wx + wy - f * 16) % 64) + 64) % 64;
+      const edge = k <= 2 ? -1 : low ? 3 : d < 2.4 ? 2.4 : 0;
+      c = edge < 0 ? mixColor(p.t[0], p.bank, 0.45) : edge > 0 ? p.t[Math.round(edge)] : (gleam < 4 || (gleam > 7 && gleam < 9)) && slow(wx, wy) > 0.42 ? p.wave : p.t[N.step(1.2 + (slow(wx, wy) - 0.5) * 2.4 + (floes(wx, wy).gap < 0.7 && wide(wx, wy) > 0.5 ? 1.6 : 0), wx, wy, 3, 0.7)];
+    } else if (hot) {
       // La lava alumbra en el centro y lleva costra encima
       v = 1 + (slow(wx + f * 2, wy) * 0.65 + fine(wx, wy + f) * 0.35 - 0.5) * 6 + Math.min(1.2, d / 7);
       c = d < 2.2 ? p.foam : v < 0 ? 0x7a2014 : p.t[N.step(v, wx, wy, 3, 0.7)];
@@ -274,7 +310,7 @@ export function pondPixels(look: PoolLook, mask: number, ox: number, oy: number,
       if (s > 0.99) c = 0xffffff;
     } else if (line && k > 5) c = p.wave;
     // Ribazo en sombra arriba y espuma abajo
-    if (!hot && !mist) {
+    if (!hot && !mist && !p.slick) {
       if (k <= 2) c = mixColor(p.t[3], 0x101828, 0.35);
       else if (k <= 4) c = p.t[3];
       else if (low && (s > 0.3 || id === 'mar')) c = p.foam;
@@ -282,14 +318,69 @@ export function pondPixels(look: PoolLook, mask: number, ox: number, oy: number,
     }
     b.set(x + M, y + M, c, mist ? clamp(0.35 + d / 7, 0, 0.94) : 1);
   }
+  // Llamas sagradas que bailan sobre las brasas
+  if (id === 'brasas') for (const [x, y, q] of odd ? [[3, 20, 0], [17, 27, 2]] : [[15, 18, 1], [5, 29, 3]]) if (z.d(x + 4, y) > 1) b.stamp(M + x, M + y - 12, FLAMES[(f + q) % 4], { r: 0xe84818, o: 0xffa030, y: 0xffe470, w: 0xfff8c8, W: 0xffffff });
   // Un detalle en algunas casillas: nenúfar, burbuja o destello
   const inner = z.d(16, 16) > 9;
-  const odd = (ox + oy) % 64 === 0;
   if (inner && id === 'bosque' && odd) {
     b.stamp(M + 12, M + 15, LILY, { k: 0x1c5a3c, G: 0x6cc050, g: 0x449c44 });
     if (ox) b.stamp(M + 13, M + 12, ['.p.p.', 'pPpPp', '.pyp.'], { p: 0xff9ac4, P: 0xffdcea, y: 0xffe080 });
   }
-  if (inner && (id === 'pantano' || hot)) for (const [x, y, q] of [[9, 12, 0], [20, 21, 2], ...(odd ? [[23, 9, 1]] : [])]) b.stamp(M + x, M + y, BUBBLE[(f + q) % 4], hot ? { o: 0xffe08a, W: 0xffffff, h: 0xffc850 } : { o: 0xd8b4f0, W: 0xffffff, h: 0xa880c4 });
+  if (inner && (id === 'pantano' || id === 'volcan')) for (const [x, y, q] of [[9, 12, 0], [20, 21, 2], ...(odd ? [[23, 9, 1]] : [])]) b.stamp(M + x, M + y, BUBBLE[(f + q) % 4], hot ? { o: 0xffe08a, W: 0xffffff, h: 0xffc850 } : { o: 0xd8b4f0, W: 0xffffff, h: 0xa880c4 });
   if (inner && (id === 'cumbre' || id === 'cueva') && odd) b.stamp(M + 15, M + 13, [['..W..', '..W..', 'WWWWW', '..W..', '..W..'], ['.....', '..W..', '.WWW.', '..W..', '.....'], ['.....', '.....', '..W..', '.....', '.....'], ['.....', '..W..', '.WWW.', '..W..', '.....']][f], { W: 0xffffff });
   return { w: b.s, h: b.h, px: b.px };
+}
+
+// --- Primer golpe del jefe a la sala: grietas que queman y avisos de lo que va a cambiar ---
+
+export const FISSURE_KINDS = 3;
+export const FISSURE_FRAMES = 4;
+export const FISSURE_SIZE = [40, 44] as const;
+/** Grieta abierta en el suelo, con fuego dentro que respira. Ocupa una casilla (de x = 4 a 36, de y = 6 a 38). */
+export function fissurePixels(kind: number, frame: number): Painted {
+  const b = new Board(...FISSURE_SIZE, true);
+  const [w, h] = FISSURE_SIZE;
+  // Recorrido quebrado de arriba abajo, y dos ramas cortas
+  const at = (y: number) => w / 2 + Math.sin(y / 5 + kind * 2) * 4 + (N.speck(kind, y >> 2, 21) - 0.5) * 7;
+  const wide0 = (y: number) => Math.max(0, 5.2 * Math.sin((clamp(y - 5, 0, 34) / 34) * Math.PI) ** 0.6 + (N.speck(kind, y, 22) - 0.5) * 1.8);
+  const glow = [0, 0.6, 1, 0.5][frame % 4];
+  const depth = new Float32Array(w * h).fill(9);
+  for (let y = 5; y < 40; y++) for (let x = 0; x < w; x++) depth[y * w + x] = Math.abs(x + 0.5 - at(y)) - wide0(y);
+  for (const [y0, dir, len] of [[14 + kind * 2, 1, 11], [25 - kind, -1, 10]]) for (let k = 0; k < len; k++) {
+    const [x, y] = [Math.round(at(y0) + dir * (wide0(y0) + k)), y0 + Math.round((N.speck(k >> 1, kind, 23) - 0.4) * 5)];
+    for (let j = -1; j <= 1; j++) if (x >= 0 && x < w) depth[(y + j) * w + x] = Math.min(depth[(y + j) * w + x], Math.abs(j) - (1.4 - k / len));
+  }
+  const d = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 9 : depth[y * w + x]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const v = d(x, y);
+    if (v <= 0) {
+      const high = d(x, y - 2) > 0;
+      b.set(x, y, high ? 0x2a0e0a : [0x8c1c0c, 0xd83c14, 0xff7a20, 0xffb840, 0xfff0a0][b.step(-v * 0.95 + glow * 1.2 - 0.2, x, y, 4, 0.7)]);
+    } else if (v < 1.2) b.set(x, y, d(x, y - 1) <= 0 ? 0xc8583a : 0x1c1210, 0.92);
+    else if (v < 5.5 && b.dither(x, y) > (v - 1.2) / 4.6) b.set(x, y, 0xff6a1a, 0.2 + glow * 0.14);
+  }
+  return { w, h, px: b.px };
+}
+
+export type Warn = 'grieta' | 'charco' | 'escombro';
+export const WARN_COLOR: Record<Warn, number> = { grieta: 0xff6a30, charco: 0x4aa8ff, escombro: 0xf0cc80 };
+const WARN_ART: Record<Warn, readonly string[]> = {
+  grieta: ['.....WW.....', '....WcW.....', '...WcW......', '...WcWW.....', '....WccWW...', '.....WWccW..', '...WWWWcW...', '..WccWWcW...', '...WWcWcW...', '.....WcW....', '....WcW.....', '....WW......'],
+  charco: ['.....WW.....', '.....WcW....', '....WccW....', '....WcccW...', '...WccccW...', '...WcccccW..', '..WcccccccW.', '..WcWcccccW.', '..WcWcccccW.', '..WccWccccW.', '...WccccccW.', '....WWWWWW..'],
+  escombro: ['....WWWW....', '..WWcccWW...', '.WccccccWW..', '.WcccWccccW.', 'WccccWWccccW', 'WcccccWccccW', 'WccccccccccW', '.WWWWWWWWWW.', '...W....W...', '...W....W...', '..W.W..W.W..', '............'],
+};
+/** Casilla que está a punto de cambiar: esquinas marcadas, trama de su color y el dibujo de lo que viene. */
+export function warnPixels(kind: Warn): Painted {
+  const b = new Board(T, T + 1, true);
+  const c = WARN_COLOR[kind];
+  for (let y = 1; y < T - 1; y++) for (let x = 1; x < T - 1; x++) if ((x + y) % 2) b.set(x, y, c, 0.42);
+  for (const [x, y, sx, sy] of [[0, 0, 1, 1], [T - 1, 0, -1, 1], [0, T - 1, 1, -1], [T - 1, T - 1, -1, -1]]) for (let k = 0; k < 9; k++) {
+    for (const [u, v] of [[k, 0], [0, k]]) {
+      b.set(x + u * sx, y + v * sy, k > 7 ? c : 0xffffff);
+      b.set(x + (u || 1) * sx, y + (v || 1) * sy, c);
+    }
+  }
+  b.stamp(11, 11, WARN_ART[kind], { W: 0x181420, c: 0x181420 });
+  b.stamp(10, 10, WARN_ART[kind], { W: 0xffffff, c });
+  return { w: T, h: T + 1, px: b.px };
 }

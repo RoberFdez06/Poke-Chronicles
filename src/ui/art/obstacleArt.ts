@@ -1,162 +1,20 @@
-// Obstáculos de las salas pintados píxel a píxel: rocas, columnas y matas de hierba alta, con lo propio de cada bioma.
-// Un píxel son 1,25 unidades del mundo y una casilla mide 32 × 32. Todos se apoyan en el borde de abajo de su casilla y
-// sobresalen por arriba, así que se ven de pie. Sin Phaser: se prueba con node --test.
+// Obstáculos de las salas pintados píxel a píxel: rocas, columnas y matas de hierba alta, con lo propio de cada bioma (los
+// de las arenas de jefe están en arenaObstacles.ts). Un píxel son 1,25 unidades del mundo y una casilla mide 32 × 32.
+// Todos se apoyan en el borde de abajo de su casilla y sobresalen por arriba, así que se ven de pie.
+// Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
+import { ARENA_MOVES, ARENA_PILLARS, ARENA_ROCKS, BIOME_OF } from './arenaObstacles.ts';
 import { Board, clamp, type Painted } from './board.ts';
+import { barrel, bowl, CAP, CAP_S, concrete, CORAL, crate, drum, fire, ground, K, type ObstacleLook, PILLAR_FOOT, PILLAR_SIZE, type PillarDraw, PX, type Ramp, ROCK_FOOT, ROCK_SIZE, type Path, type RockDraw, round, RUNE, shaft, snowCap, SPROUT, STAR, stone, tombstone, veins, WEED } from './obstacleParts.ts';
 import { boulder, shards } from './outsideArt.ts';
 import { mixColor } from './tint.ts';
 
-type Ramp = readonly number[];
-export interface ObstacleLook { id: string; colors: { wall: number; rock: number; rockTop: number } }
-
+export { PILLAR_FOOT, PILLAR_SIZE, ROCK_FOOT, ROCK_SIZE };
+export type { ObstacleLook };
+/** Lo que le toca a un bioma o a un tema de arena: lo suyo o, si no tiene, lo del bioma que más se le parece. */
+const pick = <V>(id: string, own: Record<string, V>, arena: Partial<Record<string, V>>): V => arena[id] ?? own[id] ?? own[BIOME_OF[id]] ?? own.bosque;
 const out = (b: Board): Painted => ({ w: b.s, h: b.h, px: b.px });
-const K = 0x141826;
-
-/** Lienzo de una roca: la casilla ocupa de x = 6 a 38 y su borde de abajo está en `ROCK_FOOT`. */
-export const ROCK_SIZE = [44, 50] as const;
-export const ROCK_FOOT = 45;
 export const ROCK_KINDS = 3;
-
-/** Primer píxel pintado de cada columna (o -1). */
-const tops = (b: Board) => Array.from({ length: b.s }, (_, x) => {
-  for (let y = 0; y < b.h; y++) if (b.px[y * b.s + x] >>> 24 < 40) return y;
-  return -1;
-});
-
-/** Capa de nieve por encima de lo que ya hay, con goterones en el borde. `max`: de ahí para abajo no cuaja. */
-function snowCap(b: Board, deep: number, seed: number, max = 99) {
-  const top = tops(b);
-  const p = mulberry32(seed)() * 6;
-  const x0 = top.findIndex((v) => v >= 0);
-  const x1 = top.length - 1 - [...top].reverse().findIndex((v) => v >= 0);
-  top.forEach((t, x) => {
-    if (t < 0 || t > max) return;
-    const side = clamp(Math.min(x - x0, x1 - x) / 5, 0, 1);
-    const h = Math.max(2, Math.round((deep + Math.sin(x * 0.9 + p) * 1.6 + Math.sin(x * 0.37 + p) * 1.8) * (0.45 + side * 0.55)));
-    for (let k = -1; k < h; k++) b.set(x, t + k, k === h - 1 ? 0xa6c0e2 : k > h - 3 || (x > b.s * 0.66 && k > 1) ? 0xd6e4f4 : 0xffffff);
-    b.set(x, t - 2, 0x8fa8c8);
-  });
-}
-
-const SPROUT = ['l..l.', 'ml.ml', '.mdm.', '..d..'];
-const CORAL = ['......l....', '.l....m.l..', '.ml.l.m.ml.', '..m.m.mm.m.', 'l.mmm.m.mm.', 'mm.mm.mmm..', '.dmmmmmd...', '...dmmd....', '...ddd.....'];
-const STAR = ['...l...', '..lml..', 'llmmmml', '.lmmmd.', '.mm.md.', 'mm...dd'];
-const CAP = ['..lll..', '.lwmmm.', 'lmmmmmd', 'ddddddd', '..sS...', '..sS...'];
-const CAP_S = ['.ll.', 'lmmd', 'dddd', '.sS.'];
-
-/** Vetas de lava que se abren por la cara de la roca. */
-function lavaVeins(b: Board, list: readonly (readonly (readonly [number, number])[])[]) {
-  const spots: [number, number][] = [];
-  for (const pts of list) for (let i = 0; i + 1 < pts.length; i++) {
-    const [[x0, y0], [x1, y1]] = [pts[i], pts[i + 1]];
-    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-    for (let j = 0; j <= n; j++) spots.push([Math.round(x0 + ((x1 - x0) * j) / n), Math.round(y0 + ((y1 - y0) * j) / n)]);
-  }
-  for (const [x, y] of spots) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) b.set(x + i, y + j, 0xa82410, 0.75);
-  spots.forEach(([x, y], i) => b.set(x, y, i % 7 === 3 ? 0xfff0a0 : i % 3 ? 0xffa030 : 0xff6a1a));
-}
-
-/** Bloque de hormigón de obra, con su franja de rayas. */
-function concrete(b: Board, x: number, y: number, w: number, h: number) {
-  b.oval(x + w / 2 + 2, y + h, w * 0.6, 3, 0x05060e, 0.4);
-  const slope = (j: number) => Math.round(Math.max(0, 1 - j / (h * 0.62)) * 4);
-  for (let j = 0; j < h; j++) {
-    const s = slope(j);
-    for (let i = s; i < w - s; i++) {
-      const edge = i === s || i === w - s - 1 || j === 0 || j === h - 1;
-      const top = j < 6;
-      const n = b.speck(x + i, y + j, 3);
-      let c = top ? (j < 2 ? 0xe2e6ee : 0xc6ccd8) : i < s + 3 ? 0xb0b7c6 : i > w - s - 5 ? 0x767e92 : 0x969eb0;
-      if (n > 0.93) c = mixColor(c, 0x30364a, 0.3);
-      else if (n < 0.05) c = mixColor(c, 0xffffff, 0.35);
-      // Franja amarilla y negra
-      if (j >= 11 && j < 18) c = (i + j) % 10 < 5 ? (j === 11 ? 0xffe47a : j === 17 ? 0xb8841c : 0xf2be34) : j === 11 ? 0x4a5064 : 0x282c3c;
-      if (!top && j === 6) c = 0x5c6478;
-      b.set(x + i, y + j, edge ? K : c);
-    }
-  }
-}
-
-/** Caja de madera con tablas y cantoneras. */
-function crate(b: Board, x: number, y: number, s: number) {
-  const [D, M, L, H] = [0x6a4022, 0x96602f, 0xbc8244, 0xe0ac68];
-  b.oval(x + s / 2 + 2, y + s, s * 0.6, 3, 0x05060e, 0.4);
-  b.rect(x, y, s, s, K);
-  // Tapa vista un poco desde arriba
-  b.rect(x + 1, y + 1, s - 2, 5, L);
-  b.rect(x + 1, y + 1, s - 2, 1, H);
-  for (let i = 5; i < s - 2; i += 6) b.rect(x + i, y + 1, 1, 5, M);
-  b.rect(x + 1, y + 6, s - 2, 1, K);
-  for (let j = 7; j < s - 1; j++) for (let i = 1; i < s - 1; i++) {
-    const plank = Math.floor((j - 7) / 5);
-    const c = (j - 7) % 5 === 4 ? D : (j - 7) % 5 === 0 ? mixColor(M, L, 0.6) : b.speck((x + i) >> 2, plank * 9 + j, 6) > 0.74 ? mixColor(M, D, 0.45) : M;
-    b.set(x + i, y + j, c);
-  }
-  // Aspa y marco
-  for (let j = 7; j < s - 1; j++) {
-    const t = (j - 7) / (s - 9);
-    const i = Math.round(2 + t * (s - 6));
-    b.rect(x + i - 1, y + j, 4, 1, D);
-    b.rect(x + i, y + j, 2, 1, L);
-  }
-  for (const i of [1, s - 4]) {
-    b.rect(x + i, y + 7, 3, s - 8, L);
-    b.rect(x + i, y + 7, 1, s - 8, H);
-    b.rect(x + i + 2, y + 7, 1, s - 8, D);
-    for (const j of [9, s - 4]) b.set(x + i + 1, y + j, 0x3a2a24);
-  }
-}
-
-/** Bidón metálico abollado. */
-function barrel(b: Board, x: number, y: number, w: number, h: number, [D, M, L, H]: Ramp) {
-  b.oval(x + w / 2 + 2, y + h - 1, w * 0.62, 3, 0x05060e, 0.4);
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const u = (i + 0.5) / w * 2 - 1;
-    const curve = Math.sqrt(1 - u * u) * 2.6;
-    if (j < 2.6 - curve || j > h - 3.2 + curve) continue;
-    const lid = j < 2.6 + curve;
-    const c = lid ? (j < 3 ? L : mixColor(L, M, 0.4)) : u < -0.62 ? M : u < -0.2 ? H : u < 0.15 ? L : u < 0.62 ? M : D;
-    const band = !lid && [9, 17].some((q) => j - curve >= q - 1 && j - curve < q + 1);
-    b.set(x + i, y + j, i === 0 || i === w - 1 || j < 3.6 - curve || j > h - 4.2 + curve || Math.abs(j - 2.6 - curve) < 0.6 ? K : band ? mixColor(c, K, 0.5) : c);
-  }
-}
-
-/** Lápida de la torre, con su runa encendida. */
-function tombstone(b: Board, x: number, foot: number, w: number, h: number, [d0, d, m, l, hi]: Ramp, lean: number) {
-  b.oval(x + 3, foot - 1, w * 0.72, 3.4, 0x05060e, 0.42);
-  const half = w / 2;
-  for (let j = 0; j < h; j++) {
-    const y = foot - 1 - j;
-    const dx = Math.round((j / h) * lean);
-    // Cabeza redonda
-    const up = j - (h - half * 0.9);
-    const r = up > 0 ? Math.sqrt(Math.max(0, 1 - (up / (half * 0.9)) ** 2)) * half : half;
-    const base = j < 5 ? 2 : 0;
-    const [x0, x1] = [Math.round(x + dx - r - base), Math.round(x + dx + r + base)];
-    for (let i = x0; i < x1; i++) {
-      const u = (i - x0) / Math.max(1, x1 - x0);
-      const n = b.speck(i, y, 11);
-      let c = u < 0.12 ? hi : u < 0.3 ? l : u < 0.74 ? m : d;
-      if (n > 0.9) c = mixColor(c, d0, 0.4);
-      else if (n < 0.07) c = mixColor(c, hi, 0.4);
-      if (j === 5 && base === 0) c = d0;
-      b.set(i, y, i === x0 || i === x1 - 1 || j === 0 || (up > 0 && (i < x0 + 2 || i > x1 - 3) && r < half * 0.8) || j === h - 1 ? K : c);
-    }
-  }
-}
-
-const RUNE = ['...w...', '..wvw..', '.wv.vw.', 'wv...vw', '.wv.vw.', '..wvw..', '...w...', '.v.w.v.', '..www..', '...w...'];
-
-type RockDraw = (b: Board, k: number, look: ObstacleLook) => void;
-/** Piedra natural en tres formas: una sola, una grande con otra delante, y una alta con una baja al lado. */
-const stone = (b: Board, k: number, look: ObstacleLook, seed: number, moss?: number, shadow = true) => {
-  const { rock, rockTop } = look.colors;
-  const put = (x: number, rw: number, rh: number, s: number) => boulder(b, x, Math.round(ROCK_FOOT - 1 - rh * 0.62), rw, rh, rock, rockTop, seed + s, moss, shadow);
-  if (k === 0) put(22, 16.5, 20, 1);
-  else if (k === 1) [put(19, 14, 20, 5), put(32, 9, 10, 9)];
-  else [put(26, 13, 22, 12), put(11, 8.5, 11, 17)];
-};
-const WEED = ['l...l..', '.l.m.l.', '.mlm.m.', 'm.mdmm.', '.mddd..'];
 
 const ROCKS: Record<string, RockDraw> = {
   bosque: (b, k, look) => {
@@ -189,11 +47,12 @@ const ROCKS: Record<string, RockDraw> = {
   volcan: (b, k, look) => {
     b.oval(22, ROCK_FOOT - 2, 20, 5, 0xff5a1a, 0.16);
     stone(b, k, { ...look, colors: { ...look.colors, rock: 0x4c3a3c, rockTop: 0x7c6460 } }, 83);
-    lavaVeins(b, [
+    const cracks: Path[][] = [
       [[[17, 20], [20, 25], [18, 30], [22, 35], [21, 40]], [[20, 25], [26, 27], [29, 33]], [[18, 30], [12, 33]]],
       [[[14, 20], [18, 26], [16, 32], [19, 38]], [[18, 26], [24, 28]], [[30, 38], [34, 40]]],
       [[[25, 17], [28, 22], [25, 28], [29, 34], [27, 40]], [[28, 22], [33, 26]], [[25, 28], [19, 31]], [[9, 37], [12, 40]]],
-    ][k] as [number, number][][]);
+    ];
+    veins(b, cracks[k]);
   },
   torre: (b, k) => {
     const t = [0x2c2644, 0x474062, 0x6a6288, 0x8c84ac, 0xb8b0d4];
@@ -228,73 +87,18 @@ const ROCKS: Record<string, RockDraw> = {
 
 export function rockPixels(look: ObstacleLook, kind: number): Painted {
   const b = new Board(...ROCK_SIZE, true);
-  (ROCKS[look.id] ?? ROCKS.bosque)(b, kind % ROCK_KINDS, look);
+  pick(look.id, ROCKS, ARENA_ROCKS)(b, kind % ROCK_KINDS, look);
   return out(b);
 }
 
 // --- Columnas ---
 
-/** Lienzo de una columna: la casilla ocupa de x = 6 a 38 y el borde de abajo está en `PILLAR_FOOT`. */
-export const PILLAR_SIZE = [44, 78] as const;
-export const PILLAR_FOOT = 73;
 export const PILLAR_FRAMES = 4;
-/** Biomas cuya columna se mueve (llama, luz o cristal que flota). */
-export const PILLAR_MOVES: ReadonlySet<string> = new Set(['volcan', 'torre', 'ciudad', 'cumbre']);
-const PX = 22;
-
-/** Tono de un cilindro según lo a la derecha que cae el punto (u, de -1 a 1): luz a la izquierda, rebote en el borde. */
-const round = (u: number) => (u < -0.8 ? 2.4 : u < -0.25 ? 4 - Math.abs(u + 0.5) * 2 : u < 0.8 ? 2.9 - (u + 0.25) * 2.6 : 0.7);
-
-/** Fuste redondo entre dos alturas, con estrías que se juntan hacia los lados. `cut(x)`: por dónde está roto arriba. */
-function shaft(b: Board, y0: number, y1: number, r0: number, r1: number, t: Ramp, seed: number, flutes = 7, cut?: (x: number) => number) {
-  for (let y = y0; y <= y1; y++) {
-    const r = r0 + ((r1 - r0) * (y - y0)) / Math.max(1, y1 - y0);
-    const n = Math.round(r);
-    for (let x = -n; x < n; x++) {
-      if (cut && y < y0 + cut(x)) continue;
-      const u = (x + 0.5) / r;
-      const a = (Math.asin(clamp(u, -1, 1)) / Math.PI + 0.5) * flutes;
-      const f = a - Math.floor(a);
-      let v = round(u) + (flutes ? (f < 0.22 ? -1.3 : f > 0.8 ? 0.5 : 0) : 0);
-      const s = b.speck(PX + x, y, seed);
-      v += s > 0.95 ? -1.2 : s < 0.04 ? 0.8 : 0;
-      b.set(PX + x, y, x === -n || x === n - 1 ? K : t[b.step(v, PX + x, y, t.length - 1, 0.5)]);
-    }
-  }
-}
-/** Losa redonda (basa o capitel): canto con luz arriba y sombra abajo. */
-function drum(b: Board, y: number, r: number, h: number, t: Ramp) {
-  for (let j = 0; j < h; j++) {
-    const n = j === 0 || j === h - 1 ? r - 1 : r;
-    for (let x = -n; x < n; x++) {
-      const v = round((x + 0.5) / r) + (j === 1 ? 1.4 : j === h - 2 ? -1.2 : 0);
-      b.set(PX + x, y + j, j === 0 || j === h - 1 || x === -n || x === n - 1 ? K : t[clamp(Math.round(v), 0, t.length - 1)]);
-    }
-  }
-}
-const ground = (b: Board, r = 19) => b.oval(PX + 3, PILLAR_FOOT - 1, r, 4, 0x05060e, 0.42);
-
-const FLAME: readonly (readonly string[])[] = [
-  ['....r....', '...rr....', '...rrr...', '..rror...', '..roor.r.', '.rroorrr.', '.rooyorr.', 'rroyyyor.', 'royyWyyor', 'roywWWyor', 'rroyWWyor', '.rroyyor.', '..rrrrr..'],
-  ['.....r...', '....rr...', '..r.rr...', '..rrror..', '...roorr.', '.r.rooor.', '.rrooyor.', '.royyyorr', 'royyWyyor', 'royWWwyor', 'royWWyorr', '.royyorr.', '..rrrrr..'],
-  ['.........', '...r.....', '...rr.r..', '..rorrr..', '..rooor..', '.rroyoor.', '.royyyor.', 'rroyyyorr', 'royyWWyor', 'roywWWyor', 'rroyWyyor', '.rroyyor.', '..rrrrr..'],
-  ['...r.....', '...rr....', '....rr...', '..rrror..', '.r.rooor.', '.rrooyor.', '..royyor.', '.rroyyyor', 'royyWyyor', 'royWWwyor', 'rroyWWyor', '.rroyyor.', '..rrrrr..'],
-];
-const fire = (b: Board, y: number, f: number, [r, o, yy, w]: Ramp) => {
-  b.oval(PX, y - 6, 13, 12, o, 0.1);
-  b.oval(PX, y - 5, 8, 8, o, 0.16);
-  b.stamp(PX - 4, y - 13, FLAME[f % 4], { r, o, y: yy, w: mixColor(yy, 0xffffff, 0.5), W: w });
-};
-/** Pebetero de hierro donde arde el fuego. */
-const bowl = (b: Board, y: number, [d, m, l]: Ramp) => {
-  for (let j = 0; j < 7; j++) {
-    const r = [11, 12, 11, 10, 8, 6, 5][j];
-    for (let x = -r; x < r; x++) b.set(PX + x, y + j, x === -r || x === r - 1 || j === 0 || j === 6 ? K : x < -r * 0.4 ? l : x < r * 0.4 ? m : d);
-  }
-};
+const MOVES: readonly string[] = ['volcan', 'torre', 'ciudad', 'cumbre'];
+/** ¿Se mueve la columna de ese bioma o tema? (llama, luz, reloj o cristal que flota) */
+export const pillarMoves = (id: string) => (id in ARENA_PILLARS ? (ARENA_MOVES as readonly string[]).includes(id) : MOVES.includes(PILLARS[id] ? id : BIOME_OF[id]));
 const IVY = ['.ll.', 'lmmd', 'mmdd', '.dd.'];
 
-type PillarDraw = (b: Board, f: number, look: ObstacleLook) => void;
 const PILLARS: Record<string, PillarDraw> = {
   // Ruina de piedra, partida por arriba, con hiedra enroscada
   bosque: (b) => {
@@ -423,7 +227,7 @@ const PILLARS: Record<string, PillarDraw> = {
     prism(6, 13, 40, PILLAR_FOOT - 2);
     prism(27, 12, 47, PILLAR_FOOT - 1);
     prism(17, 12, 56, PILLAR_FOOT);
-    lavaVeins(b, [[[20, 30], [23, 37], [20, 43], [24, 50]], [[23, 37], [28, 39]], [[10, 50], [13, 56], [10, 63]], [[33, 55], [31, 61], [34, 66]], [[22, 63], [24, 68]]]);
+    veins(b, [[[20, 30], [23, 37], [20, 43], [24, 50]], [[23, 37], [28, 39]], [[10, 50], [13, 56], [10, 63]], [[33, 55], [31, 61], [34, 66]], [[22, 63], [24, 68]]]);
     bowl(b, 15, [0x2e2a34, 0x4c4654, 0x827a8c]);
     fire(b, 17, f, [0xd83c18, 0xff8a28, 0xffd060, 0xffffff]);
   },
@@ -513,7 +317,7 @@ const PILLARS: Record<string, PillarDraw> = {
 
 export function pillarPixels(look: ObstacleLook, frame: number): Painted {
   const b = new Board(...PILLAR_SIZE, true);
-  (PILLARS[look.id] ?? PILLARS.bosque)(b, frame, look);
+  pick(look.id, PILLARS, ARENA_PILLARS)(b, frame, look);
   return out(b);
 }
 
@@ -536,13 +340,16 @@ const GRASSES: Record<string, Tuft> = {
   torre: { edge: 0x241a3c, t: [0x3a2c5c, 0x54427c, 0x725c9c, 0x9480bc, 0xb8a6dc, 0xdcd0f8], tips: [[DROP, { p: 0x9a70f0, P: 0xf4ecff }]] },
   ciudad: { edge: 0x243424, t: [0x34502c, 0x4a6c38, 0x688c4a, 0x8cac64, 0xb4cc88, 0xdce8b4], tips: [[BUD, { p: 0xf4d83a, P: 0xfff8b8 }], [BUD, { p: 0xd8dce8, P: 0xffffff }]] },
   nieve: { edge: 0x2c4a60, t: [0x446c7c, 0x608c98, 0x80acb4, 0xa8ccd0, 0xd0e8ea, 0xffffff], snow: true },
+  // Arenas de jefe: zarzas con bayas y el prado dorado del salón del origen
+  raices: { edge: 0x1c140e, t: [0x2e2016, 0x4a3422, 0x5a5a2a, 0x748436, 0x9cb04c, 0xd0dc88], tips: [[DROP, { p: 0xc83040, P: 0xff9a8a }]] },
+  creacion: { edge: 0x6a4a1c, t: [0x8a6428, 0xb08838, 0xd0ac4c, 0xe8cc6c, 0xf8e8a0, 0xffffff], tips: [[BUD, { p: 0xffd0e4, P: 0xffffff }], [BUD, { p: 0xb8dcff, P: 0xffffff }]] },
   cumbre: { edge: 0x5a2c5c, t: [0x7c4478, 0xa06094, 0xc480b0, 0xe0a4c8, 0xf4c8e0, 0xffecf6], tips: [[PLUME, { l: 0xffd8ee, W: 0xffffff }]] },
 };
 
 /** Mata tupida que llena la casilla: tres filas de hojas, cada una con la base en sombra y la punta a la luz. */
 export function grassPixels(look: ObstacleLook, kind: number, frame: number): Painted {
   const b = new Board(...ROCK_SIZE, true);
-  const g = GRASSES[look.id] ?? GRASSES.bosque;
+  const g = pick(look.id, GRASSES, {});
   const r = mulberry32(kind * 77 + 13);
   const tips: { x: number; y: number }[] = [];
   const blade = (x0: number, foot: number, h: number, lean: number, w: number, dim: number) => {

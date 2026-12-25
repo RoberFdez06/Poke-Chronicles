@@ -280,12 +280,6 @@ export const FALL_LANDING: Readonly<Record<FallTheme, string>> = {
   tormenta: '¡Habéis caído en plena tormenta! Los rayos caen sin parar',
   psique: '¡Habéis caído a un espacio psíquico! El suelo flota y resbala',
 };
-/** Tinte del suelo nuevo (debajo va el fondo animado de cada tema). */
-export const FALL_TINT: Readonly<Record<FallTheme, number>> = {
-  lava: 0x5a1a0a, inundada: 0x1a4a7a, hielo: 0xbfe6ff, raices: 0x2e4a1e, ruinas: 0x5a5048,
-  tiempo: 0x1c3048, espacio: 0x120a28, distorsion: 0x1e1a24, cielo: 0x6fb4e8, mar: 0x0e3a6a, magma: 0x2a0c06,
-  creacion: 0xe8dcb4, arcoiris: 0x7a3a1a, tormenta: 0x2a3038, psique: 0x3a1a4a,
-};
 /** Color de luz de cada tema (grietas del derrumbe, aterrizaje). */
 export const FALL_GLOW: Readonly<Record<FallTheme, number>> = {
   lava: 0xff8a30, inundada: 0x4aa8ff, hielo: 0xbfe6ff, raices: 0x9ade5a, ruinas: 0xff9a4a,

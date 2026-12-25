@@ -2,9 +2,13 @@
 // y mece la hierba, las llamas y el agua cambiando de dibujo a la vez.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { GRASS_FRAMES, GRASS_KINDS, grassPixels, PILLAR_FOOT, PILLAR_FRAMES, PILLAR_MOVES, PILLAR_SIZE, pillarPixels, ROCK_FOOT, ROCK_KINDS, ROCK_SIZE, rockPixels } from './obstacleArt';
+import { GRASS_FRAMES, GRASS_KINDS, grassPixels, PILLAR_FOOT, PILLAR_FRAMES, PILLAR_SIZE, pillarMoves, pillarPixels, ROCK_FOOT, ROCK_KINDS, ROCK_SIZE, rockPixels } from './obstacleArt';
 import { boardTexture } from './pixTexture';
-import { around, type Grid, type OpenSides, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN } from './poolArt';
+import type { FallTheme } from '../../level/arenaPhase';
+import { biomeById } from '../../level/biomes';
+import { BIOME_OF } from './arenaObstacles';
+import { dustBurst } from './combatFx';
+import { around, FISSURE_FRAMES, FISSURE_KINDS, FISSURE_SIZE, fissurePixels, type Grid, type OpenSides, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN, type Warn, warnPixels } from './poolArt';
 import type { BiomeLook } from './tiles';
 
 /** Lado de una casilla en píxeles del dibujo. */
@@ -57,7 +61,7 @@ export function addRock(scene: Phaser.Scene, b: BiomeLook, x: number, y: number,
 }
 
 export function addPillar(scene: Phaser.Scene, b: BiomeLook, x: number, y: number, tile: number): Image {
-  const n = PILLAR_MOVES.has(b.id) && !lowFx() ? PILLAR_FRAMES : 1;
+  const n = pillarMoves(b.id) && !lowFx() ? PILLAR_FRAMES : 1;
   const keys = Array.from({ length: n }, (_, f) => boardTexture(scene, `columna-${b.id}-${f}`, () => pillarPixels(b, f)));
   const im = scene.add.image(x + tile / 2, y + tile, keys[0]).setOrigin(0.5, PILLAR_FOOT / PILLAR_SIZE[1]).setScale(tile / ART).setDepth(2);
   if (n > 1) animate(scene, im, keys, 1, (x >> 3) % n);
@@ -95,4 +99,42 @@ export function addPools(scene: Phaser.Scene, b: BiomeLook, grid: Grid, room: { 
     if (keys.length > 1) animate(scene, im, keys, 2);
     return [im];
   }));
+}
+
+// --- Arenas de jefe ---
+
+/** Con qué piedras, columnas, fosos y charcas se monta la arena de cada tema. */
+export function arenaLook(theme: FallTheme): BiomeLook {
+  const id = theme === 'mar' ? 'oceano' : theme;
+  return { id, colors: biomeById(BIOME_OF[id]).colors };
+}
+/** Lo que pinta las casillas especiales de cada tema: lava, hielo que resbala, cristal psíquico o brasas sagradas. */
+const HAZARD: Partial<Record<FallTheme, string>> = { hielo: 'placa', psique: 'cristal', arcoiris: 'brasas' };
+export const hazardLook = (theme: FallTheme): BiomeLook => ({ ...arenaLook(theme), id: HAZARD[theme] ?? 'volcan' });
+
+/** Grieta de la casilla con esquina en (x, y): quema, y el fuego de dentro respira. */
+export function addFissure(scene: Phaser.Scene, x: number, y: number, tile: number, seed: number): Image {
+  const kind = seed % FISSURE_KINDS;
+  const keys = Array.from({ length: lowFx() ? 1 : FISSURE_FRAMES }, (_, f) => boardTexture(scene, `fisura-${kind}-${f}`, () => fissurePixels(kind, f)));
+  const im = scene.add.image(x + tile / 2, y + tile / 2, keys[0]).setScale(tile / ART).setDepth(0.5).setOrigin(0.5, 22 / FISSURE_SIZE[1]);
+  if (keys.length > 1) animate(scene, im, keys, 1, seed);
+  return im;
+}
+
+/** Aviso de una casilla que va a cambiar: parpadea hasta que se destruye. */
+export function addTileWarn(scene: Phaser.Scene, x: number, y: number, tile: number, kind: Warn): Image {
+  const im = scene.add.image(x, y, boardTexture(scene, `aviso-${kind}`, () => warnPixels(kind))).setOrigin(0).setScale(tile / ART).setDepth(0.55);
+  if (!lowFx()) scene.tweens.add({ targets: im, alpha: 0.35, duration: 240, yoyo: true, repeat: -1, ease: 'Stepped', easeParams: [2] });
+  return im;
+}
+
+/** Roca que cae del techo en la casilla con esquina en (x, y). */
+export function dropRock(scene: Phaser.Scene, b: BiomeLook, x: number, y: number, tile: number, seed: number): Image {
+  const rock = addRock(scene, b, x, y, tile, seed);
+  if (lowFx()) return rock;
+  const { y: floor } = rock;
+  rock.setY(floor - 150).setAlpha(0);
+  scene.tweens.add({ targets: rock, alpha: 1, duration: 90 });
+  scene.tweens.add({ targets: rock, y: floor, duration: 260, ease: 'Quad.easeIn', onComplete: () => rock.active && dustBurst(scene, x + tile / 2, floor - 4) });
+  return rock;
 }

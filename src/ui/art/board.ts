@@ -120,4 +120,32 @@ export class Board {
       return { x: (i % cols) * dx + (row % 2) * (dx / 2) + (r() - 0.5) * jitter, y: row * dy + (r() - 0.5) * jitter * 0.7, v: r(), w: r(), i };
     });
   }
+  /**
+   * Losas irregulares que casan en los bordes: de cada píxel, de qué losa es (`id`), lo que le falta hasta la junta
+   * (`gap`) y dónde queda respecto a su centro. `flat`: cuánto más anchas que altas.
+   */
+  cells(cols: number, rows: number, jitter: number, seed: number, flat = 1) {
+    const r = mulberry32(seed);
+    const [cw, ch] = [this.s / cols, this.h / rows];
+    const pts = Array.from({ length: cols * rows }, (_, i) => ({ x: ((i % cols) + 0.5 + (r() - 0.5) * jitter) * cw, y: (Math.floor(i / cols) + 0.5 + (r() - 0.5) * jitter) * ch, v: r() }));
+    return (x: number, y: number) => {
+      const [i, j] = [Math.floor(x / cw), Math.floor(y / ch)];
+      const best = { id: 0, v: 0, gap: 0, dx: 0, dy: 0 };
+      let [a, b] = [Infinity, Infinity];
+      for (let q = -2; q <= 2; q++) for (let p = -2; p <= 2; p++) {
+        const [u, w] = [((i + p) % cols + cols) % cols, ((j + q) % rows + rows) % rows];
+        const c = pts[w * cols + u];
+        const dx = x + 0.5 - c.x - (i + p - u) * cw;
+        const dy = y + 0.5 - c.y - (j + q - w) * ch;
+        const d = dx * dx + dy * dy * flat * flat;
+        if (d < a) {
+          b = a;
+          a = d;
+          [best.id, best.v, best.dx, best.dy] = [w * cols + u, c.v, dx, dy];
+        } else if (d < b) b = d;
+      }
+      best.gap = (Math.sqrt(b) - Math.sqrt(a)) / 2;
+      return best;
+    };
+  }
 }

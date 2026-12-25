@@ -168,7 +168,7 @@ import { drawFusedSlotFrame, fusionFlash } from '../ui/art/fusionArt';
 import type { FusionData } from './FusionScene';
 import { bossCinematic, bossTitle } from '../ui/art/bossIntro';
 import { bossHud } from '../ui/art/bossHud';
-import { bossAmbience } from '../ui/art/bossArena';
+import { addArenaGround, bossAmbience } from '../ui/art/bossArena';
 import { bossDeathFlourish, finalBossDeath, finalDeathMs, finaleVictoryBanner } from '../ui/art/bossDeath';
 import { ARENA_AT, fallTheme } from '../level/arenaPhase';
 import { BOSS_PHASE2_AT, BOSS_ATTACK_LABEL as PATTERN_LABEL, isPatternAttack, patternMs, patternWarnAngles, patternWaves, type PatternAttack } from '../data/bossPatterns';
@@ -176,7 +176,7 @@ import { shotSfx } from '../data/sounds';
 import { forceMood, initialMood, stepMood, type MoodState, type MusicMood } from '../audio/musicState';
 import { drawHudFrame, drawSlotFrame } from '../ui/art/hud';
 import { bakeProjectile, bakeProjectiles, projMode, projOf, projRotation, statusPuff, typeImpact, typeTrail } from '../ui/art/typeFx';
-import { ARENA_WARN_MS, EVENT_GAP_MS, arenaFall, arenaPhase, FALL_FADE_MS, FALL_GLOW, FALL_HAZARD, FALL_HOLD_MS, FALL_LANDING, FALL_SHAKE_MS, FALL_TINT, FALL_TOTAL_MS, FALL_WARNING, nextBossEvent, type ArenaPhase } from '../level/arenaPhase';
+import { ARENA_WARN_MS, EVENT_GAP_MS, arenaFall, arenaPhase, FALL_FADE_MS, FALL_GLOW, FALL_HAZARD, FALL_HOLD_MS, FALL_LANDING, FALL_SHAKE_MS, FALL_TOTAL_MS, FALL_WARNING, nextBossEvent, type ArenaPhase } from '../level/arenaPhase';
 import { MEGA_DAMAGE_MUL, MEGA_SPEED_MUL, MEGA_WARN_MS, megaHelpersToSummon, megaInvulnerable, megaName, megaWarning, shouldMegaEvolve, legendMegaAtPhase } from '../data/megaBoss';
 import { rollTemperament, tempoCooldown, tempoShot, type Temperament } from '../data/temperament';
 import { adminAllowed, godStats, isCheatRun, isGodMode, markCheatRun, setAdminFloorPick, setAdminNextDark, adminNextDarkPending, takeAdminNextDark, setGodMode, stepValue, takeAdminFloorPick, type AdminFloorPick } from '../data/admin';
@@ -187,11 +187,11 @@ import { POWER_METER_MAX } from '../data/powerMeter';
 import { loadSpeciesIndex as loadSpeciesFacts } from '../data/speciesIndex';
 import { MODE_LABEL as ADMIN_MODE_LABEL, RUN_MODES, TOWER_FLOORS } from '../data/modes';
 import { bombExplosion, bombFuse } from '../ui/art/bombFx';
-import { fallConceptFx, sacredFlame } from '../ui/art/fallArt';
+import { fallConceptFx } from '../ui/art/fallArt';
 import { clearWave, pixBlast, pixDebris, pixRing } from '../ui/art/pixelFx';
 import { onStage, openStages, stageGraphics } from '../ui/art/pixelStage';
 import { armMuzzle, drawBossLaser, drawShockRing, hazardBlast, hazardWarn, laserWarn, patternMuzzle, patternWarn, ringWarn, shockLaunch, shockWarn, shotTrails, spiralEndBurst, spiralWarn, vortexCharge } from '../ui/art/bossPatternFx';
-import { arenaBackdrop, arenaChasm, arenaFallFx, fallStyleOf, arenaCrack, arenaLanding, arenaLetterbox, arenaQuake, arenaIce, arenaLava, arenaPuddle, arenaRubble, arenaWarnTile } from '../ui/art/arenaArt';
+import { arenaChasm, arenaFallFx, fallStyleOf, arenaLanding, arenaLetterbox, arenaQuake } from '../ui/art/arenaArt';
 import { zImpactFx, zMoveFx } from '../ui/art/formsFx';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark } from '../data/darkMon';
@@ -224,8 +224,9 @@ import { ballEscape, ballShake, ballSuccess, ballThrow, dayNightLayer, megaAura,
 import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAura, evolveBurst, evolveGlow, phaseShock, clawMarks, dustBurst, cheerPlayer, damageNumber, starBurst, faintBoss, faintEnemy, faintPlayer, hitSpark, muzzle, wallPop } from '../ui/art/combatFx';
 import { bakeIcons, iconKey } from '../ui/art/icons';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
-import { bakeBiomeTiles, TILE as ART_TILE } from '../ui/art/tiles';
-import { addGrass, addPillar, addPools, addRock } from '../ui/art/obstacles';
+import { bakeBiomeTiles, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
+import { addFissure, addGrass, addPillar, addPools, addRock, addTileWarn, arenaLook, dropRock, hazardLook } from '../ui/art/obstacles';
+import type { OpenSides } from '../ui/art/poolArt';
 import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
 import { buildCenterArt, type CenterArt } from '../ui/art/centerArt';
@@ -6975,6 +6976,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.renderObstacles(room, grid);
   }
 
+  /** Lados por los que la sala sigue en otra, sin pared. */
+  private openSides(room: Room): OpenSides {
+    return Object.fromEntries(DIRS.map((d) => [d, this.mergedSide(room, d)]));
+  }
+
   /** Quita los obstáculos de una sala ya montada y la deja despejada. */
   private emptyRoom(room: Room) {
     const old = this.obstacleObjs.get(room.id);
@@ -6992,7 +6998,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
    * Dibuja los obstáculos de la cuadrícula y crea sus cuerpos. Todo lo que se crea aquí se apunta en obstacleObjs
    * (T78: al caer a la arena nueva de la fase 2 se quita entero y se dibuja la nueva).
    */
-  private renderObstacles(room: Room, grid: Grid) {
+  private renderObstacles(room: Room, grid: Grid, look: BiomeLook = this.biome) {
     this.grids.set(room.id, grid);
     const n0 = this.children.list.length;
     const i = this.interior(room);
@@ -7003,7 +7009,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         switch (c) {
           case 'R': {
             // Cada roca va aparte para que una bomba pueda romperla
-            const rock = addRock(this, this.biome, x, y, TILE, ((tx * 73856093) ^ (ty * 19349663) ^ room.id) >>> 0);
+            const rock = addRock(this, look, x, y, TILE, ((tx * 73856093) ^ (ty * 19349663) ^ room.id) >>> 0);
             this.rocks.set(`${room.id}:${tx},${ty}`, [rock, this.addWall(x, y, TILE, TILE)]);
             break;
           }
@@ -7012,7 +7018,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             this.addWall(x, y, TILE, TILE);
             break;
           case 'P':
-            addPillar(this, this.biome, x, y, TILE);
+            addPillar(this, look, x, y, TILE);
             this.addWall(x, y, TILE, TILE);
             break;
           case 'H':
@@ -7020,7 +7026,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             this.holes.add(this.add.rectangle(x + TILE / 2, y + TILE / 2, TILE - 6, TILE - 6).setVisible(false));
             break;
           case 'B':
-            addGrass(this, this.bushes, this.biome, x, y, TILE, tx, ty).setData('hp', 2).setData('room', room.id).setData('tile', [tx, ty]);
+            addGrass(this, this.bushes, look, x, y, TILE, tx, ty).setData('hp', 2).setData('room', room.id).setData('tile', [tx, ty]);
             break;
         }
       }),
@@ -7028,7 +7034,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (grid.some((row) => row.includes('X'))) {
       drawShapedWalls(this, grid, i, TILE, WALL, this.biome, this.tiles.wall, TILE / ART_TILE, { x: room.gx * VIEW.w, y: room.gy * VIEW.h });
     }
-    addPools(this, this.biome, grid, i, TILE, Object.fromEntries(DIRS.map((d) => [d, this.mergedSide(room, d)])));
+    addPools(this, look, grid, i, TILE, this.openSides(room));
     this.obstacleObjs.set(room.id, this.children.list.slice(n0));
   }
 
@@ -7969,7 +7975,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const i = this.arena();
     this.bossFx?.destroy();
     this.bossHot = false;
-    this.bossFx = bossAmbience(this, { x0: i.x0, y0: i.y0, w: i.x1 - i.x0, h: i.y1 - i.y0, glow: FALL_GLOW[theme], tint: FALL_TINT[theme], final, low: lowFx(), theme, seed: (this.floorSeed ^ Math.imul(this.current.id + 3, 0x85ebca6b)) >>> 0 });
+    this.bossFx = bossAmbience(this, { x0: i.x0, y0: i.y0, w: i.x1 - i.x0, h: i.y1 - i.y0, glow: FALL_GLOW[theme], final, theme, seed: (this.floorSeed ^ Math.imul(this.current.id + 3, 0x85ebca6b)) >>> 0 });
     // ¿Intro de cine? (data/bossCine.ts) La primera vez en la arena del jefe de cada piso y partida, siempre; solo se
     // salta al reanudar dentro de esa misma arena si ya se había visto
     const arenaIds = this.groupIds(this.current);
@@ -8260,7 +8266,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (phase.cells.length === 0) continue;
       parts.push({ roomId: id, phase });
       const i = this.interior(room);
-      for (const c of phase.cells) marks.push(arenaWarnTile(this, i.x0 + c.x * TILE, i.y0 + c.y * TILE, TILE, c.kind === 'grieta' ? 'grieta' : c.kind === 'charco' ? 'charco' : 'escombro'));
+      for (const c of phase.cells) marks.push(addTileWarn(this, i.x0 + c.x * TILE, i.y0 + c.y * TILE, TILE, c.kind));
     }
     return parts.length > 0 ? { at: time, parts, marks } : undefined;
   }
@@ -8922,18 +8928,19 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const k = `${roomId}:${c.x},${c.y}`;
       if (c.kind === 'grieta') {
         this.arenaCracks.set(k, 'grieta');
-        this.arenaObjs.push(arenaCrack(this, x, y, TILE));
+        this.arenaObjs.push(addFissure(this, x, y, TILE, c.x * 7 + c.y * 3));
       } else if (c.kind === 'charco') {
         grid[c.y][c.x] = 'W';
-        this.arenaObjs.push(arenaPuddle(this, x, y, TILE));
       } else {
         grid[c.y][c.x] = 'R';
         rocks = true;
-        const rock = arenaRubble(this, x, y, TILE);
+        const rock = dropRock(this, this.biome, x, y, TILE, ((c.x * 73856093) ^ (c.y * 19349663)) >>> 0);
         this.arenaObjs.push(rock);
         this.rocks.set(k, [rock, this.addWall(x, y, TILE, TILE)]);
       }
     }
+    // Los charcos se dibujan juntos, para que los que se tocan se unan
+    this.arenaObjs.push(...addPools(this, this.biome, grid.map((row) => row.map((c) => (c === 'W' ? c : '.'))), i, TILE));
     this.flow = undefined;
     this.nav = undefined;
     if (rocks) this.unstickAll();
@@ -9082,9 +9089,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.towerHazardG?.destroy();
       this.towerHazardG = undefined;
     }
-    // Fondo animado de la arena en TODA la sala grande (no solo la casilla del jefe): el de su tipo o el del concepto
+    // Suelo de la arena en TODA la sala grande (no solo la casilla del jefe): el de su tipo o el del concepto
     const a = this.groupIds(room).includes(this.current.id) ? this.arena() : this.interior(room);
-    this.arenaObjs.push(arenaBackdrop(this, a.x0, a.y0, a.x1 - a.x0, a.y1 - a.y0, fall.theme, FALL_TINT[fall.theme]));
+    this.arenaObjs.push(...addArenaGround(this, { x0: a.x0, y0: a.y0, w: a.x1 - a.x0, h: a.y1 - a.y0 }, fall.theme));
     for (const id of this.groupIds(room)) {
       const cell = this.floor.rooms[id];
       // Cada casilla con su propia arena nueva (misma temática) y obstáculos/colisiones a juego con lo dibujado
@@ -9116,21 +9123,16 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     for (const k of [...this.arenaCracks.keys()]) if (k.startsWith(`${room.id}:`)) this.arenaCracks.delete(k);
     for (const k of [...this.arenaIce]) if (k.startsWith(`${room.id}:`)) this.arenaIce.delete(k);
     const i = this.interior(room);
-    this.renderObstacles(room, fall.grid);
+    this.renderObstacles(room, fall.grid, arenaLook(fall.theme));
+    const hz = FALL_HAZARD[fall.theme];
+    if (!hz) return;
+    const cells = fall.grid.map((row) => row.map(() => '.'));
     for (const [tx, ty] of fall.hazards) {
-      const k = `${room.id}:${tx},${ty}`;
-      const cx = i.x0 + tx * TILE + TILE / 2;
-      const cy = i.y0 + ty * TILE + TILE / 2;
-      const hz = FALL_HAZARD[fall.theme];
-      if (hz === 'lava') {
-        this.arenaCracks.set(k, 'lava');
-        // Ho-Oh y Reshiram: fuego sagrado; el resto (cueva de lava, magma de Groudon), lava
-        this.arenaObjs.push(fall.theme === 'arcoiris' ? sacredFlame(this, cx - TILE / 2, cy - TILE / 2, TILE) : arenaLava(this, cx - TILE / 2, cy - TILE / 2, TILE));
-      } else if (hz === 'hielo') {
-        this.arenaIce.add(k);
-        this.arenaObjs.push(arenaIce(this, cx - TILE / 2, cy - TILE / 2, TILE, 0.5, fall.theme === 'psique' ? 0xe8a8f8 : 0xcfeeff));
-      }
+      cells[ty][tx] = 'W';
+      if (hz === 'lava') this.arenaCracks.set(`${room.id}:${tx},${ty}`, 'lava');
+      else this.arenaIce.add(`${room.id}:${tx},${ty}`);
     }
+    this.arenaObjs.push(...addPools(this, hazardLook(fall.theme), cells, i, TILE, this.openSides(room)));
   }
 
   /**

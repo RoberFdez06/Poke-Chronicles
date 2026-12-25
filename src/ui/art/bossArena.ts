@@ -1,194 +1,188 @@
-// Ambiente de la sala del jefe (pedido por Roberto, 27/10): la sala se tiñe del color del tema del jefe (el mismo de
-// su arena de caída, arenaPhase.fallTheme), con viñeta que late, luz en el suelo y motas de su color que suben. En la
-// fase 2 se intensifica. El reto final tiene una sala propia: gran sello dorado en el suelo, pilares con antorchas
-// que se encienden al empezar y relámpagos. Con pocos efectos, solo el tinte y la viñeta quietos.
+// La sala del jefe. Al entrar (bossAmbience): su dibujo en el suelo, cosas suyas por los rincones, luz de su color y lo
+// que flota en el aire (brasas, burbujas, nieve, lluvia…). Al caer a la arena nueva (addArenaGround): suelo propio de cada
+// tema (arenaPhase.fallTheme). El reto final lleva un sello de oro y cuatro pilares que se encienden. Con pocos efectos,
+// todo quieto. Los dibujos están en arenaFloor.ts y arenaRelic.ts.
 import Phaser from 'phaser';
-import { darkOf, lightOf, mixColor, pixBolt, pixFlash } from './pixelFx';
-import { bossDecor } from './bossDecor';
-import { pixOval } from '../theme';
 import type { FallTheme } from '../../level/arenaPhase';
+import { mulberry32 } from '../../level/floorGen';
+import { lowFx } from '../theme';
+import { ARENA_TILE, arenaFloorPixels } from './arenaFloor';
+import { AIR, airPixels, type Emblem, EMBLEM_FRAMES, emblemPixels, finalPillarPixels, RELIC_KINDS, RELIC_SIZE, relicPixels } from './arenaRelic';
+import { lightOf, pixBolt, pixFlash } from './pixelFx';
+import { boardTexture, tileTexture } from './pixTexture';
+import { PILLAR_FOOT, PILLAR_SIZE } from './obstacleParts';
+import { poolPixels } from './wallArt';
 
-export interface BossAmbienceOpts {
-  x0: number;
-  y0: number;
-  w: number;
-  h: number;
-  /** Luz del tema (FALL_GLOW) y tinte (FALL_TINT). */
-  glow: number;
-  tint: number;
-  final?: boolean;
-  low?: boolean;
-  /** Tema del jefe (decoración propia) y semilla de su reparto. */
-  theme?: FallTheme;
-  seed?: number;
+/** Unidades del mundo por píxel del dibujo. */
+const GP = 1.25;
+type Obj = Phaser.GameObjects.GameObject;
+type Image = Phaser.GameObjects.Image;
+export interface ArenaRect { x0: number; y0: number; w: number; h: number }
+
+/** El dibujo del centro, que gira o late si es de los que se mueven. */
+function addEmblem(sc: Phaser.Scene, kind: Emblem, cx: number, cy: number, depth: number, alpha: number): Obj[] {
+  const n = lowFx() ? 1 : EMBLEM_FRAMES[kind as FallTheme] ?? 1;
+  const keys = Array.from({ length: n }, (_, k) => boardTexture(sc, `emblema-${kind}-${k}`, () => emblemPixels(kind, k)));
+  const im = sc.add.image(Math.round(cx / GP) * GP, Math.round(cy / GP) * GP, keys[0]).setScale(GP).setDepth(depth).setAlpha(alpha);
+  const out: Obj[] = [im];
+  let step: (() => void) | undefined;
+  if (n > 1) {
+    let k = 0;
+    step = () => im.setTexture(keys[(k = (k + 1) % n)]);
+  } else if (kind === 'tiempo') {
+    // Agujas del reloj: la larga da una vuelta cada doce pasos
+    const g = sc.add.graphics().setDepth(depth + 0.001).setAlpha(alpha);
+    out.push(g);
+    let k = 0;
+    const hand = (a: number, len: number, c: number) => {
+      for (let d = 4; d < len; d += 1.5) {
+        const [x, y] = [cx + Math.sin(a) * d * GP, cy - Math.cos(a) * d * GP * 0.64];
+        g.fillStyle(c, 1).fillRect(Math.round(x / GP) * GP - GP, Math.round(y / GP) * GP - GP, GP * 3, GP * 2);
+      }
+    };
+    step = () => {
+      g.clear();
+      hand((k / 144) * Math.PI * 2 + 1, 52, 0xffe49a);
+      hand((k++ / 12) * Math.PI * 2, 88, 0xffffff);
+    };
+    step();
+  }
+  if (step && !lowFx()) {
+    const ev = sc.time.addEvent({ delay: kind === 'tiempo' ? 500 : 130, loop: true, callback: step });
+    im.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
+  }
+  return out;
 }
 
-const snap = (v: number, s = 6) => Math.round(v / s) * s;
+/** Suelo de la arena a la que se cae, con su dibujo: tapa el del bioma y queda debajo de las sombras de la sala. */
+export function addArenaGround(sc: Phaser.Scene, r: ArenaRect, theme: FallTheme): Obj[] {
+  const key = tileTexture(sc, `arena-${theme}`, ARENA_TILE, () => arenaFloorPixels(theme));
+  const floor = sc.add.tileSprite(r.x0, r.y0, r.w, r.h, key).setOrigin(0).setTileScale(GP).setTilePosition(Math.round(r.x0 / GP), Math.round(r.y0 / GP)).setDepth(0.285);
+  return [floor, ...addEmblem(sc, theme, r.x0 + r.w / 2, r.y0 + r.h / 2, 0.286, theme === 'raices' || theme === 'arcoiris' ? 0.7 : 0.82)];
+}
+
+export interface BossAmbienceOpts extends ArenaRect {
+  /** Tema del jefe, su luz (FALL_GLOW) y la semilla del reparto. */
+  theme: FallTheme;
+  glow: number;
+  seed: number;
+  final?: boolean;
+}
 
 export function bossAmbience(sc: Phaser.Scene, o: BossAmbienceOpts) {
-  const { x0, y0, w, h } = o;
-  const cx = x0 + w / 2;
-  const cy = y0 + h / 2;
-  const final = !!o.final;
-  const low = !!o.low;
-  const gold = 0xffd34d;
-  const glow = final ? mixColor(o.glow, gold, 0.5) : o.glow;
-  const objs: Phaser.GameObjects.GameObject[] = [];
-  const timers: Phaser.Time.TimerEvent[] = [];
+  const { x0, y0, w, h, final } = o;
+  const [cx, cy] = [x0 + w / 2, y0 + h / 2];
+  const low = lowFx();
+  let theme = o.theme;
   let level = 1;
+  const timers: Phaser.Time.TimerEvent[] = [];
+  const snap = (v: number) => Math.round(v / GP) * GP;
+
+  // Luz de su color en el centro de la sala, que respira
+  const halo = sc.add.image(cx, cy, boardTexture(sc, 'halo-jefe', () => poolPixels(0xffffff, 560, 360, 0.3))).setScale(GP).setDepth(0.283).setTint(o.glow);
+  if (!low) sc.tweens.add({ targets: halo, alpha: { from: 0.55, to: 1 }, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  const fixed: Obj[] = [halo];
+
+  /** Pilares del reto final (pie de cada uno). */
+  const posts = final ? [[70, 94], [w - 70, 94], [70, h - 40], [w - 70, h - 40]].map(([x, y]) => [x0 + x, y0 + y]) : [];
+
+  // --- Lo propio del tema: cambia al caer a otra arena ---
+  let own: Obj[] = [];
+  let motes: { im: Image; x: number; y: number; k: number; p: number }[] = [];
+  const dress = (ground: boolean) => {
+    own.forEach((x) => x.destroy());
+    own = [];
+    const rng = mulberry32((o.seed ^ (theme.length * 0x9e37)) >>> 0);
+    // El dibujo del suelo (en la arena nueva ya lo pone addArenaGround)
+    if (ground) own.push(...addEmblem(sc, final ? 'final' : theme, cx, cy, 0.284, final ? 0.85 : 0.5));
+    // Pegadas a las paredes y lejos de las puertas, que están en medio de cada lado
+    const n = Math.round((w + h) / 150);
+    for (let i = 0; i < n; i++) {
+      const side = i % 4;
+      const u = (rng() < 0.5 ? 0.06 : 0.62) + rng() * 0.32;
+      const d = 20 + rng() * 22;
+      const x = side < 2 ? x0 + u * w : side === 2 ? x0 + d + 6 : x0 + w - d - 6;
+      const y = side >= 2 ? y0 + 40 + u * (h - 60) : side === 0 ? y0 + d + 26 : y0 + h - d + 8;
+      const k = Math.floor(rng() * RELIC_KINDS);
+      if (posts.some(([px, py]) => Math.hypot(px - x, py - y) < 74)) continue;
+      own.push(sc.add.image(snap(x), snap(y), boardTexture(sc, `reliquia-${theme}-${k}`, () => relicPixels(theme, k))).setOrigin(0.5, 45 / RELIC_SIZE[1]).setScale(GP).setFlipX(rng() < 0.5).setDepth(0.46));
+    }
+    const air = AIR[theme];
+    const total = low ? 0 : Math.round(air.n * Math.max(1, (w * h) / (880 * 560)) ** 0.7);
+    motes = Array.from({ length: total }, (_, i) => {
+      const a = i % air.art.length;
+      const im = sc.add.image(0, 0, boardTexture(sc, `aire-${theme}-${a}`, () => airPixels(theme, a))).setScale(GP).setDepth(theme === 'tormenta' ? 11 : 4.2);
+      own.push(im);
+      return { im, x: rng() * w, y: rng() * h, k: 0.6 + rng() * 0.8, p: rng() * 6.3 };
+    });
+  };
+  dress(true);
+
   const t0 = sc.time.now;
-
-  // Sin tinte ni viñeta a franjas sobre el suelo: en arenas grandes se veían como un filtro con bandas y costuras
-  const decor = o.theme ? bossDecor(sc, { x0, y0, w, h, theme: o.theme, seed: o.seed ?? 1, low }) : undefined;
-  if (decor) objs.push(decor.g);
-  let glowC = glow;
-  const floor = sc.add.graphics().setDepth(0.44);
-  objs.push(floor);
-  const motes = sc.add.graphics().setDepth(4.2);
-  objs.push(motes);
-
-  // Motas que suben (posiciones fijas por semilla, se mueven con el tiempo)
-  const N = Math.round((final ? 34 : 20) * Math.max(1, (w * h) / (880 * 560)));
-  const seeds = Array.from({ length: N }, (_, i) => ({ x: ((i * 7919) % 997) / 997, sp: 0.4 + ((i * 131) % 17) / 17, ph: ((i * 613) % 101) / 101, big: i % 5 === 0 }));
-
-  // Sala del final: sello, pilares y antorchas
-  const pillars = final
-    ? [[x0 + 70, y0 + 80], [x0 + w - 70, y0 + 80], [x0 + 70, y0 + h - 60], [x0 + w - 70, y0 + h - 60]].map(([x, y], i) => ({ x, y, litAt: t0 + (low ? 0 : 500 + i * 260) }))
-    : [];
-  const sealR = Math.min(w, h) * 0.36;
-  const torches = sc.add.graphics().setDepth(1.2);
-  if (final) objs.push(torches);
-
-  const drawSeal = (g: Phaser.GameObjects.Graphics, t: number) => {
-    const a = Math.min(1, (t - 200) / 900);
-    if (a <= 0) return;
-    const pulse = low ? 1 : 0.75 + 0.25 * Math.sin(t / 400);
-    const ring = (r: number, c: number, alpha: number, n: number) => {
-      for (let i = 0; i < n; i++) {
-        const ang = (i / n) * Math.PI * 2;
-        g.fillStyle(c, alpha).fillRect(snap(cx + Math.cos(ang) * r) - 3, snap(cy + Math.sin(ang) * r * 0.62) - 3, 6, 6);
-      }
-    };
-    ring(sealR, darkOf(gold), 0.55 * a, 120);
-    ring(sealR - 8, gold, 0.75 * a * pulse, 110);
-    ring(sealR * 0.62, gold, 0.6 * a * pulse, 76);
-    // Estrella de 8 puntas que gira despacio
-    const rot = low ? 0 : t / 6000;
-    for (let k = 0; k < 8; k++) {
-      const a1 = rot + (k / 8) * Math.PI * 2;
-      const a2 = rot + ((k + 3) / 8) * Math.PI * 2;
-      const steps = 22;
-      for (let s = 0; s <= steps; s++) {
-        const u = s / steps;
-        const px = cx + (Math.cos(a1) * (1 - u) + Math.cos(a2) * u) * sealR * 0.6;
-        const py = cy + (Math.sin(a1) * (1 - u) + Math.sin(a2) * u) * sealR * 0.6 * 0.62;
-        g.fillStyle(lightOf(gold), 0.45 * a * pulse).fillRect(snap(px) - 2, snap(py) - 2, 4, 4);
-      }
-    }
-    // Runas alrededor (bloques que se encienden por turnos)
-    for (let k = 0; k < 12; k++) {
-      const ang = -rot * 2 + (k / 12) * Math.PI * 2;
-      const rx = snap(cx + Math.cos(ang) * sealR * 0.82);
-      const ry = snap(cy + Math.sin(ang) * sealR * 0.82 * 0.62);
-      const on = low || Math.floor(t / 180) % 12 === k;
-      g.fillStyle(on ? 0xffffff : gold, (on ? 0.9 : 0.5) * a).fillRect(rx - 6, ry - 3, 12, 6).fillRect(rx - 3, ry - 6, 6, 12);
-    }
-    // Brillo central
-    pixOval(g.fillStyle(gold, 0.12 * a * pulse), cx, cy, sealR * 1.1, sealR * 0.7, 6);
-  };
-
-  const drawPillar = (g: Phaser.GameObjects.Graphics, x: number, y: number, lit: number, t: number) => {
-    // Columna de piedra con capitel
-    g.fillStyle(0x101828, 1).fillRect(x - 17, y - 66, 34, 80);
-    g.fillStyle(0x5a5470, 1).fillRect(x - 14, y - 60, 28, 72);
-    g.fillStyle(0x7a7494, 1).fillRect(x - 14, y - 60, 8, 72);
-    g.fillStyle(0x3a3650, 1).fillRect(x + 8, y - 60, 6, 72);
-    g.fillStyle(0x101828, 1).fillRect(x - 22, y - 74, 44, 12).fillRect(x - 22, y + 10, 44, 10);
-    g.fillStyle(0x8a84a8, 1).fillRect(x - 20, y - 72, 40, 8).fillRect(x - 20, y + 12, 40, 6);
-    // Brasero
-    g.fillStyle(0x101828, 1).fillRect(x - 14, y - 86, 28, 14);
-    g.fillStyle(0x8a6a10, 1).fillRect(x - 12, y - 84, 24, 10);
-    if (lit <= 0) return;
-    // Llama pixel (animada) y halo
-    const f = Math.min(1, lit);
-    const fl = low ? 0 : Math.floor(t / 90);
-    pixOval(g.fillStyle(gold, 0.14 * f), x, y - 96, 92, 92, 6);
-    const col = [0xff6a1a, 0xffa030, 0xffe066, 0xffffff];
-    for (let i = 0; i < 4; i++) {
-      const hgt = (32 - i * 7) * f + ((fl + i) % 3) * 3;
-      const wid = 22 - i * 5;
-      const sway = ((fl + i * 2) % 3) - 1;
-      g.fillStyle(col[i], 1).fillRect(snap(x - wid / 2 + sway * 2, 2), snap(y - 86 - hgt, 2), wid, hgt);
+  const mod = (v: number, n: number) => ((v % n) + n) % n;
+  const drift = () => {
+    const t = (sc.time.now - t0) / 1000;
+    const { vx, vy, sway, blink } = AIR[theme];
+    for (const m of motes) {
+      const s = m.k * (level > 1 ? 1.5 : 1);
+      const x = mod(m.x + vx * s * t + Math.sin(t * 1.7 * m.k + m.p) * sway, w);
+      const y = mod(m.y + vy * s * t, h);
+      m.im.setPosition(snap(x0 + x), snap(y0 + y)).setVisible(!blink || Math.sin(t * 5 * m.k + m.p) > -0.55);
     }
   };
-
-  const paint = () => {
-    const now = sc.time.now;
-    const t = now - t0;
-    floor.clear();
-    motes.clear();
-    // Luz del suelo: halo del color del tema que respira
-    const breath = low ? 0.5 : 0.5 + 0.5 * Math.sin(t / (level > 1 ? 380 : 700));
-    pixOval(floor.fillStyle(glowC, (0.06 + 0.05 * breath) * (level > 1 ? 1.5 : 1)), cx, cy, w * 0.9, h * 0.8, 6);
-    if (!final) pixOval(floor.fillStyle(glowC, 0.04 * breath), cx, cy, w * 0.5, h * 0.45, 6);
-    if (final) drawSeal(floor, t);
-    if (low) return;
-    // Motas que suben y parpadean
-    for (const s of seeds) {
-      const speed = (final ? 46 : 34) * s.sp * (level > 1 ? 1.6 : 1);
-      const yy = y0 + h - (((t / 1000) * speed + s.ph * h) % h);
-      const xx = x0 + s.x * w + Math.sin(t / 500 + s.ph * 6) * 10;
-      const tw = 0.5 + 0.5 * Math.sin(t / 160 + s.ph * 20);
-      const sz = s.big ? 8 : 4;
-      motes.fillStyle(s.big ? lightOf(glow) : glow, 0.35 + 0.45 * tw).fillRect(snap(xx, 2), snap(yy, 2), sz, sz);
-      if (final && s.big) motes.fillStyle(0xffffff, 0.6 * tw).fillRect(snap(xx, 2) + 2, snap(yy, 2) + 2, sz - 4, sz - 4);
-    }
-    if (final) {
-      torches.clear();
-      for (const p of pillars) drawPillar(torches, p.x, p.y, (now - p.litAt) / 300, t);
-    }
-  };
-  if (final && low) {
-    torches.clear();
-    for (const p of pillars) drawPillar(torches, p.x, p.y, 1, 0);
+  if (!low) {
+    drift();
+    timers.push(sc.time.addEvent({ delay: 48, loop: true, callback: drift }));
   }
-  paint();
-  if (!low) timers.push(sc.time.addEvent({ delay: 60, loop: true, callback: paint }));
-  // Antorchas: chispazo al encenderse
-  if (final && !low) {
-    for (const p of pillars) timers.push(sc.time.delayedCall(p.litAt - t0, () => pixFlash(sc, p.x, p.y - 96, 40, gold, 260, 4.3)));
-  }
-  // Relámpagos del final (cada 3-6 s; más a menudo en la fase 2)
-  if (final && !low) {
-    const strike = () => {
-      const tx = x0 + 80 + Math.random() * (w - 160);
-      const ty = y0 + 80 + Math.random() * (h - 160);
-      pixBolt(sc, tx + (Math.random() - 0.5) * 120, y0 - 20, tx, ty, Math.random() < 0.5 ? 0xffffff : lightOf(glow), 4.4);
-      pixFlash(sc, tx, ty, 50, lightOf(glow), 200, 4.4);
+
+  // --- Rayos: en la tormenta y en el reto final (más a menudo en la fase 2) ---
+  const strike = () => {
+    if (final || AIR[theme].bolts) {
+      const [tx, ty] = [x0 + 80 + Math.random() * (w - 160), y0 + 80 + Math.random() * (h - 160)];
+      const c = final ? lightOf(o.glow) : 0xffe450;
+      pixBolt(sc, tx + (Math.random() - 0.5) * 120, y0 - 20, tx, ty, Math.random() < 0.5 ? 0xffffff : c, 4.4);
+      pixFlash(sc, tx, ty, 50, c, 200, 4.4);
       sc.cameras.main.flash(90, 255, 250, 220);
-      timers.push(sc.time.delayedCall((level > 1 ? 1800 : 3000) + Math.random() * 3000, strike));
-    };
-    timers.push(sc.time.delayedCall(1600, strike));
+    }
+    timers.push(sc.time.delayedCall((level > 1 ? 1800 : 3000) + Math.random() * 3000, strike));
+  };
+  if (!low) timers.push(sc.time.delayedCall(1600, strike));
+
+  // --- Reto final: pilares que se encienden uno tras otro ---
+  if (final) {
+    const key = (f: number) => boardTexture(sc, `pilar-final-${f}`, () => finalPillarPixels(f));
+    posts.forEach(([x, y], i) => {
+      const im = sc.add.image(snap(x), snap(y), key(low ? 0 : -1)).setOrigin(0.5, PILLAR_FOOT / PILLAR_SIZE[1]).setScale(GP * 1.2).setDepth(1.2);
+      fixed.push(im);
+      if (low) return;
+      timers.push(sc.time.delayedCall(500 + i * 260, () => {
+        pixFlash(sc, im.x, im.y - 80, 40, 0xffd34d, 260, 4.3);
+        let f = i;
+        timers.push(sc.time.addEvent({ delay: 110, loop: true, callback: () => im.active && im.setTexture(key(f++ % 4)) }));
+      }));
+    });
   }
 
-  const api = {
-    /** Fase 2: más luz, viñeta más fuerte y motas más rápidas. */
+  const stop = () => timers.forEach((e) => e.remove());
+  sc.events.once(Phaser.Scenes.Events.SHUTDOWN, stop);
+  return {
+    /** Fase 2: más luz y todo más deprisa. */
     intensify() {
       if (level > 1) return;
       level = 2;
-      paint();
+      halo.setScale(GP * 1.25);
     },
-    /** La arena cambia de tema (fase/evolución): decoración y luz nuevas en toda la arena. */
-    setTheme(th: FallTheme, newGlow: number) {
-      decor?.setTheme(th);
-      glowC = final ? mixColor(newGlow, gold, 0.5) : newGlow;
-      paint();
+    /** Se ha caído a la arena de otro tema: cambian la luz, las cosas de los rincones y el aire. */
+    setTheme(next: FallTheme, glow: number) {
+      theme = next;
+      halo.setTint(glow).setDepth(0.287);
+      dress(false);
     },
     destroy() {
-      timers.forEach((e) => e.remove());
-      sc.tweens.add({ targets: objs, alpha: 0, duration: 900, onComplete: () => objs.forEach((g) => g.destroy()) });
+      stop();
+      const all = [...fixed, ...own];
+      sc.tweens.killTweensOf(halo);
+      sc.tweens.add({ targets: all, alpha: 0, duration: 900, onComplete: () => all.forEach((x) => x.destroy()) });
     },
   };
-  sc.events.once(Phaser.Scenes.Events.SHUTDOWN, () => timers.forEach((e) => e.remove()));
-  return api;
 }
