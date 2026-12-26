@@ -10325,6 +10325,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const px = this.touch ? 5 : 4;
     const size = 11 * px;
     const margin = size / 2 + 10;
+    // Sin pisar los datos de los bordes: vida y avisos arriba, contadores a la izquierda, poderes abajo
+    const [side, top, low] = this.touch ? [0, 68, 0] : [58, 68, 72];
+    const free = { x: view.x + side, y: view.y + top, w: view.w - side * 2, h: view.h - top - low };
     let prev: { x: number; y: number } | undefined;
     for (const kind of ['boss', 'trapdoor'] as const) {
       const a = gd.arrows[kind];
@@ -10335,12 +10338,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       }
       const sx = view.x + (t.x - cam.worldView.x) * cam.zoom;
       const sy = view.y + (t.y - cam.worldView.y) * cam.zoom;
-      const spot = edgePlacement(view, sx, sy, margin, 8);
-      if (spot.onScreen) {
+      if (edgePlacement(view, sx, sy, margin, 8).onScreen) {
         a.c.setVisible(false);
         continue;
       }
-      const at = prev ? separate(prev, spot, size + 8, view, margin) : spot;
+      const spot = edgePlacement(free, sx, sy, margin);
+      const at = prev ? separate(prev, spot, size + 8, free, margin) : spot;
       prev = at;
       const bob = lowFx() ? 0 : Math.sin(now / 180) * px * 0.6;
       const cos = Math.cos(spot.angle);
