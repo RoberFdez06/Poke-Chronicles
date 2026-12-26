@@ -361,7 +361,7 @@ export function decorateRoom(
   const snowy = lum(b.colors.floor) > 0.8;
   const dim = snowy ? shade(b.colors.wall, 0.1) : 0x000000;
   const whole = !open.up && !open.down && !open.left && !open.right;
-  if (whole) scene.add.image(room.x0, room.y0, boardTexture(scene, `luz-sala-${dim.toString(16)}`, () => shadePixels(dim, snowy ? 0.7 : 1))).setOrigin(0).setScale(GP).setDepth(0.29);
+  if (whole) scene.add.image(room.x0, room.y0, boardTexture(scene, `luz-sala-${dim.toString(16)}`, () => shadePixels(dim, snowy ? 0.7 : 1))).setOrigin(0).setDisplaySize(w, h).setDepth(0.29);
   const sh = scene.add.graphics().setDepth(0.3);
   for (let s = 0; s < (whole ? 0 : 4); s++) {
     if (!open.up) sh.fillStyle(0x000000, 0.16 - s * 0.035).fillRect(room.x0 - tl, room.y0 + s * scale * 2, W2 + tl, scale * 2);

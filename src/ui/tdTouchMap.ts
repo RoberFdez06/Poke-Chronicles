@@ -1,11 +1,12 @@
-// Defensa de torres en táctil (rama `tdmovil`): el mapa en su propia cámara con zoom (pellizco), arrastre y lupa.
-// Solo se crea en dispositivos táctiles (TowerDefenseScene). Lo que se dibuja con profundidad ≥ TD_UI_DEPTH es
-// interfaz (cámara de diseño, la principal, que se pinta la última) y lo de debajo es el mapa (cámara del mapa y
-// lupa). Los gestos son la máquina pura MapGesture (data/towerDefense/touchTd.ts), con su seguro de dedos.
+// Cámara del mapa de la Defensa de torres: llena la pantalla (con el paisaje del bioma alrededor del mapa) y la interfaz va
+// encima. Lo que se dibuja con profundidad ≥ TD_UI_DEPTH es interfaz (cámara de diseño, la principal, que se pinta la última)
+// y lo de debajo, el mapa. En táctil, además, zoom (pellizco), arrastre y lupa: los gestos son la máquina pura MapGesture
+// (data/towerDefense/touchTd.ts), con su seguro de dedos.
 import Phaser from 'phaser';
 import {
   MapGesture, canvasToDesign, clampCenter, clampZoom, designToCanvas, fitZoom, loupeRect, maxZoom, zoomAbout, type GestureOut, type Rect,
 } from '../data/towerDefense/touchTd';
+import { touchOnlyDevice } from '../data/controls';
 import { LW, H } from './layout';
 
 /** Desde esta profundidad, todo es interfaz (barra, columnas, avisos, pausa). */
@@ -45,11 +46,13 @@ export class TdTouchMap {
   private fit = 1;
   private zMax = 1;
   private center = { x: 0, y: 0 };
-  /** Visor del mapa (px de lienzo) y px CSS por px de lienzo. */
+  /** Hueco libre de botones donde cabe el mapa entero (px de lienzo; la cámara llega más allá) y px CSS por px de lienzo. */
   private vp: Rect = { x: 0, y: 0, w: 1, h: 1 };
   private cssPx = 1;
   private loupeAt: { x: number; y: number } | null = null;
   private loupeBox: Rect | null = null;
+  /** Reloj de los gestos (ms): sin los tirones, que convertían un toque en dejar el dedo quieto (la lupa). */
+  private clock = 0;
   private onPreRender = () => this.sweep();
 
   constructor(
@@ -58,7 +61,7 @@ export class TdTouchMap {
     private cell: number,
     private h: TdTouchHandlers,
   ) {
-    this.cam = scene.cameras.add(0, 0, 1, 1, false, 'tdMapa').setBackgroundColor(0x18202c);
+    this.cam = scene.cameras.add(0, 0, LW, H, false, 'tdMapa').setBackgroundColor(0x18202c);
     this.loupe = scene.cameras.add(0, 0, 1, 1, false, 'tdLupa').setBackgroundColor(0x18202c).setVisible(false);
     // Orden de pintado: mapa, lupa y por último la interfaz (la cámara principal, transparente)
     const list = scene.cameras.cameras;
@@ -69,7 +72,7 @@ export class TdTouchMap {
     main.setBackgroundColor('rgba(0,0,0,0)');
     this.gesture = new MapGesture(SLOP_CSS);
     // Dos dedos a la vez (pellizco): Phaser trae uno; los punteros son del juego entero
-    const need = 3 - scene.input.manager.pointersTotal;
+    const need = touchOnlyDevice() ? 3 - scene.input.manager.pointersTotal : 0;
     if (need > 0) scene.input.addPointer(need);
     scene.input.on('pointerdown', this.onDown, this);
     scene.input.on('pointermove', this.onMove, this);
@@ -79,12 +82,12 @@ export class TdTouchMap {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
   }
 
-  /** Coloca el visor del mapa en `mapDesign` (unidades de diseño) y recalcula el zoom de encaje. */
+  /** El mapa cabe entero en `mapDesign` (unidades de diseño), con la cámara a pantalla completa; recalcula el zoom de encaje. */
   layout(mapDesign: Rect, cssPerCanvas: number) {
     this.vp = designToCanvas(mapDesign, LW);
     this.cssPx = cssPerCanvas;
     this.gesture.setSlop(SLOP_CSS / Math.max(1e-6, cssPerCanvas));
-    this.cam.setViewport(Math.round(this.vp.x), Math.round(this.vp.y), Math.max(1, Math.round(this.vp.w)), Math.max(1, Math.round(this.vp.h)));
+    this.cam.setViewport(0, 0, LW, H);
     const oldFit = this.fit;
     this.fit = fitZoom(this.vp, this.world);
     this.zMax = maxZoom(this.fit, this.cell, MAX_CELL_CSS, cssPerCanvas);
@@ -122,7 +125,8 @@ export class TdTouchMap {
   private apply() {
     const c = clampCenter(this.center.x, this.center.y, this.vp.w / this.zoom, this.vp.h / this.zoom, this.world);
     this.center = c;
-    this.cam.setZoom(this.zoom).centerOn(c.x, c.y);
+    // El centro del hueco libre no es el de la pantalla
+    this.cam.setZoom(this.zoom).centerOn(c.x + (LW / 2 - this.vp.x - this.vp.w / 2) / this.zoom, c.y + (H / 2 - this.vp.y - this.vp.h / 2) / this.zoom);
   }
 
   /** Punto del lienzo → mundo (con el zoom y el desplazamiento de la cámara del mapa). */
@@ -155,16 +159,12 @@ export class TdTouchMap {
     this.cam.shake(ms, k);
   }
 
-  private inVp(p: Phaser.Input.Pointer) {
-    return p.x >= this.vp.x && p.y >= this.vp.y && p.x <= this.vp.x + this.vp.w && p.y <= this.vp.y + this.vp.h;
-  }
-
   private onDown(p: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) {
     if (!p.wasTouch || this.h.blocked()) return;
     // Un botón de la interfaz bajo el dedo se lo queda (la cámara de la interfaz se prueba antes)
     const ui = over.some((o) => topDepth(o) >= TD_UI_DEPTH);
-    if (ui || !this.inVp(p)) return;
-    this.run(this.gesture.down(p.id, p.x, p.y, this.scene.time.now));
+    if (ui) return;
+    this.run(this.gesture.down(p.id, p.x, p.y, this.clock));
   }
 
   private onMove(p: Phaser.Input.Pointer) {
@@ -206,9 +206,10 @@ export class TdTouchMap {
   }
 
   /** Cada fotograma: lupa por tiempo, dedos que el sistema ya no tiene pulsados y la cámara de la lupa. */
-  update(time: number) {
+  update(delta: number) {
+    this.clock += Math.min(delta, 50);
     if (this.h.blocked() && this.gesture.active.length) this.release();
-    this.run(this.gesture.tick(time));
+    this.run(this.gesture.tick(this.clock));
     const pointers = this.scene.input.manager.pointers;
     this.run(this.gesture.sync((id) => pointers.some((q) => q.id === id && q.isDown)));
     this.updateLoupe();

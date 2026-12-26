@@ -16,15 +16,18 @@ import Phaser from 'phaser';
 import { decimal } from '../data/decimal';
 import { fitDesign, LW } from '../ui/layout';
 import { touchOnlyDevice } from '../data/controls';
-import { DESIGN_ZOOM, designView, cssPerUnit, infoSide, nearestCell, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type TdTouchLayout } from '../data/towerDefense/touchTd';
+import { DESIGN_ZOOM, designToCanvas, designView, cssPerUnit, infoSide, nearestCell, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type Rect, type TdTouchLayout } from '../data/towerDefense/touchTd';
 import { TdTouchMap } from '../ui/tdTouchMap';
 import { fitTextIn, tdTouchBox, useTdTouch } from '../ui/tdTouchScene';
 import { NavInput, PadButtons, UI, MenuList } from '../ui/nav';
 import { mobileUi } from '../ui/uiScale';
+import { metalPanel, STEEL_EDGE } from '../ui/art/skillArt';
+import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
+import { tdDeskLayout, type TdDeskLayout } from '../data/towerDefense/deskTd';
+import { fitTextLine } from '../ui/fitText';
 import { COLORS, drawBox, fadeIn, goTo, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
 import { habitatPixels } from '../ui/art/habitatArt';
 import { boardTexture } from '../ui/art/pixTexture';
-import { wallPixels } from '../ui/art/scenery';
 import { mixColor } from '../ui/art/tint';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
 import { ToastStack } from '../ui/toast';
@@ -54,6 +57,7 @@ import {
   drawRange, drawRoad, pickDecor, tdIcon, tdIconKey, type Decor, type MapGeom, drawWarnZone, drawStun, drawBoost, drawFog, drawBossBar,
 } from '../ui/art/tdArt';
 import { biomeById } from '../level/biomes';
+import type { BiomeLook } from '../ui/art/tiles';
 import { TD_COLS, TD_MAPS, TD_ROWS, baseCell, buildableCells, entryCells, type TdMap } from '../data/towerDefense/maps';
 import { TARGETING_LABEL, TdGame, type TdEnemy, type TdEvent, type TdTower, type TeamMon } from '../data/towerDefense/engine';
 import { ABILITIES, ABILITY_INFO, isZoneAbility, type AbilityId } from '../data/towerDefense/abilities';
@@ -76,7 +80,10 @@ import { tdMonKey, type TowerDefenseData } from './TowerDefenseMenuScene';
 import { openConfirm } from './ConfirmScene';
 import { onFocusLost } from '../ui/focusPause';
 import { openControls } from './ControlsScene';
-import { showTdTip } from '../ui/tdTips';
+import { shouldTeachTd, TD_LESSONS, type TdLessonId, type TdLessonSpot } from '../data/towerDefense/lessons';
+import { disableTips, markTipSeen } from '../data/tutorial';
+import { loadTutorial, saveTutorial } from '../data/save';
+import { openTalk } from './TutorTalkScene';
 import { accountInfo } from '../net/cloud';
 import type { BaseStats } from '../data/pokeStats';
 
@@ -84,13 +91,13 @@ const CELL = 48;
 const OX = 12;
 const OY = 62;
 const GEO: MapGeom = { ox: OX, oy: OY, cell: CELL };
-const PANEL_X = 792;
 const NAVY = UI.text;
 const SPEEDS = [1, 2, 3] as const;
 const spriteUrl = (id: number) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
-/** Zona de avisos de arriba a la derecha del mapa (barra del jefe y evento de la oleada). */
-const EV_X = 470;
-const EV_W = 306;
+/** Tamaño del mapa y grosor de las paredes de alrededor, como en las salas. */
+const MAP_W = TD_COLS * CELL;
+const MAP_H = TD_ROWS * CELL;
+const WALL = 40;
 const sx = (x: number) => OX + x * CELL;
 const sy = (y: number) => OY + y * CELL;
 
@@ -105,6 +112,9 @@ function tdFrame(g: Phaser.GameObjects.Graphics, b: { x: number; y: number; w: n
   g.fillStyle(mixColor(edge, 0x140c3c, 0.45), 1).fillRect(x + 2, y + h - 2, w - 2, 2);
   ring(2, 2, COLORS.ink);
 }
+
+/** Placa de la interfaz, del mismo metal que la de las partidas. */
+const steel = (g: Phaser.GameObjects.Graphics, r: Rect) => metalPanel(g, r.x + 2, r.y + 2, r.w - 4, r.h - 4, STEEL_EDGE, false, 2);
 
 /** Botón de la barra o del panel: placa del color dado (sin color: apagada). */
 function tdPlate(g: Phaser.GameObjects.Graphics, b: { x: number; y: number; w: number; h: number }, edge?: number, on = false) {
@@ -239,8 +249,16 @@ export class TowerDefenseScene extends Phaser.Scene {
   private hudIcons: Phaser.GameObjects.Image[] = [];
   private themeIcon: Phaser.GameObjects.Image | null = null;
   private allCells: { x: number; y: number }[] = [];
-  /** Dónde van la barra del jefe y el aviso del evento (arriba a la derecha del mapa) y su escala. */
-  private ev = { x: EV_X, y: 68, w: EV_W, s: 1 };
+  /** Dónde van el aviso del evento y la barra del jefe (arriba) y su escala. */
+  private ev = { x: 0, y: 0, w: 1, s: 1, bossX: 0, bossY: 0, bossW: 1 };
+  /** Colocación con ratón, teclado o mando (en táctil, `tl`). */
+  private dl: TdDeskLayout | null = null;
+  /** Lo que trae la oleada (columna izquierda) y para qué oleada se escribió. */
+  private infoTexts: Phaser.GameObjects.Text[] = [];
+  private infoKey = '';
+  /** Lecciones de Nora por dar, y cuándo se puede (deja ver primero lo que ha pasado). */
+  private lessons: TdLessonId[] = [];
+  private lessonAt = 0;
 
   constructor() {
     super('TowerDefense');
@@ -295,7 +313,11 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.touchHint = null;
     this.hudIcons = [];
     this.themeIcon = null;
-    this.ev = { x: EV_X, y: 68, w: EV_W, s: 1 };
+    this.dl = null;
+    this.lessons = [];
+    this.lessonAt = 0;
+    this.infoTexts = [];
+    this.infoKey = '';
   }
 
   /** Tipo tema del nivel para la música. */
@@ -311,8 +333,6 @@ export class TowerDefenseScene extends Phaser.Scene {
       fitDesign(this);
     }
     this.cameras.main.setBackgroundColor(0x0c1024);
-    // Alrededor del mapa y de los paneles, el muro en azul noche de la partida
-    this.add.tileSprite(480, 320, 1800, 1000, boardTexture(this, 'td-muro', () => wallPixels(0x26305c))).setTileScale(2).setDepth(-20);
     bakeTdArt(this);
     bakeProjectiles(this);
     bakeCombatFx(this);
@@ -401,7 +421,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.loadingText.destroy();
     this.build();
     this.ready = true;
-    showTdTip(this, 'td_place');
+    this.teach('td_place');
     const v = this.td.map.variant;
     this.toast(`${v.name}: ${v.desc.charAt(0).toLowerCase()}${v.desc.slice(1)}`, v.id >= 3 ? 'warning' : 'info');
     this.showThemeBanner();
@@ -411,8 +431,9 @@ export class TowerDefenseScene extends Phaser.Scene {
   private showThemeBanner() {
     const theme = this.td.theme;
     const W = 330;
-    const x = OX + TD_COLS * CELL - W - 8;
-    const y = OY + 8;
+    const m = this.mapArea();
+    const x = m.x + m.w - W - 8;
+    const y = m.y + 8;
     const c = this.add.container(0, 0).setDepth(72);
     const g = this.add.graphics();
     const head = this.add.text(x + 44, y + 8, themeBanner(theme), { fontFamily: UI.FONT, fontSize: '13px', fontStyle: 'bold', color: NAVY, wordWrap: { width: W - 54 } });
@@ -426,16 +447,60 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.tweens.add({ targets: c, alpha: 0, delay: 5200, duration: 500, onComplete: () => c.destroy() });
   }
 
+  // --- Nora enseña (data/towerDefense/lessons.ts) ---
+
+  /** Pide una lección: sale en cuanto no haya nada a medias, y solo la primera vez. */
+  private teach(id: TdLessonId) {
+    if (this.lessons.includes(id) || !shouldTeachTd(loadTutorial(), id)) return;
+    saveTutorial(markTipSeen(loadTutorial(), id));
+    this.lessons.push(id);
+    this.lessonAt = Math.max(this.lessonAt, this.time.now + 650);
+  }
+
+  private lessonTick() {
+    const id = this.lessons[0];
+    if (!id || this.time.now < this.lessonAt || !this.canAct() || this.perkUi || this.aiming || this.moving !== null) return;
+    this.lessons.shift();
+    const spots = this.lessonSpots();
+    const touch = this.touch || currentInput() === 'touch';
+    // Sin lo que señala una página (en móvil no hay cuadro de la oleada; la ficha se ha podido cerrar), se salta
+    const pages = TD_LESSONS[id].flatMap((p) => {
+      const at = p.spot && spots[p.spot];
+      return p.spot && !at ? [] : [{ text: touch ? p.touch ?? p.text : p.text, spot: at ? designToCanvas(at, LW) : undefined }];
+    });
+    if (!pages.length) return;
+    openTalk(this, pages, () => (this.lessonAt = this.time.now + 400), () => {
+      // «Salir»: no más lecciones
+      saveTutorial(disableTips(loadTutorial()));
+      this.lessons = [];
+    });
+  }
+
+  /** Dónde está en la pantalla cada cosa de la que habla Nora (diseño). */
+  private lessonSpots(): Partial<Record<TdLessonSpot, Rect>> {
+    const join = (rs: readonly Rect[]): Rect => {
+      const [x, y] = [Math.min(...rs.map((r) => r.x)), Math.min(...rs.map((r) => r.y))];
+      return { x, y, w: Math.max(...rs.map((r) => r.x + r.w)) - x, h: Math.max(...rs.map((r) => r.y + r.h)) - y };
+    };
+    const b = this.basePos();
+    const at = this.tmap?.designOf(b.x, b.y);
+    const base = at && { x: at.x - 40, y: at.y - 44, w: 80, h: 76 };
+    const L = this.tl;
+    if (L) return { stats: L.strip, team: join(L.team), call: L.wave, skills: join(L.abilities), base, panel: this.sheetOpen() ? L.right : undefined };
+    const D = this.dl!;
+    const last = this.infoTexts[this.infoTexts.length - 1];
+    return { stats: D.stats, team: join(D.team), call: D.call, skills: join(D.abilities), base, panel: this.panelBtns.length ? { ...D.panel, h: Math.min(D.panel.h, Math.max(...this.panelBtns.map((q) => q.y + q.h)) + 10 - D.panel.y) } : undefined, info: last ? { ...D.info, h: Math.min(D.info.h, last.y + last.height + 10 - D.info.y) } : undefined };
+  }
+
   // --- Montaje ---
 
   private build() {
     const biome = biomeById(this.map.biome);
     const tiles = bakeBiomeTiles(this, biome);
-    const W = TD_COLS * CELL;
-    const H = TD_ROWS * CELL;
-    // Marco del mapa y suelo del bioma
-    const frame = this.add.graphics().setDepth(0);
-    tdFrame(frame, { x: OX - 4, y: OY - 4, w: W + 8, h: H + 8 }, COLORS.frame);
+    const W = MAP_W;
+    const H = MAP_H;
+    // Suelo del bioma, con sus paredes y su paisaje alrededor hasta donde llegue la pantalla, como en una sala
+    this.surround(biome, tiles.wall);
     this.add.tileSprite(OX, OY, W, H, tiles.floor).setOrigin(0).setTileScale(1.5).setDepth(0.1);
     const ground = this.add.graphics().setDepth(0.2);
     // Nivel temático: suelo teñido con las marcas del tipo (themes.ts, tdThemeArt.ts)
@@ -492,15 +557,32 @@ export class TowerDefenseScene extends Phaser.Scene {
       if (this.canAct() && dy) this.cycleTeam(dy > 0 ? 1 : -1);
     });
 
-    if (this.touch) this.setupTouch(W, H);
+    this.setupCamera(W, H);
     this.buildUi();
     this.drawAmbient(0);
   }
 
-  /** Barra, equipo, panel y avisos; en táctil con la disposición de ahora (y se guardan para rehacerlos). */
+  /** Paredes y paisaje del bioma alrededor del mapa: el mapa hace de suelo de una sala. */
+  private surround(biome: BiomeLook, wall: string) {
+    const room = { x0: OX, y0: OY, x1: OX + MAP_W, y1: OY + MAP_H };
+    const cell = { x: OX + MAP_W / 2 - 480, y: OY + MAP_H / 2 - 320, w: 960, h: 640 };
+    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) if (dx || dy) addOutside(this, biome, cell.x + dx * cell.w, cell.y + dy * cell.h, cell.w, cell.h, -1);
+    const outer = { x: OX - WALL, y: OY - WALL, w: MAP_W + WALL * 2, h: MAP_H + WALL * 2 };
+    const ts = WALL / 32;
+    for (const r of ringRects(outer, WALL)) this.add.tileSprite(r.x, r.y, r.w, r.h, wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
+    decorateRoom(this, biome, cell, room, WALL, this.args.mapIdx * 977 + this.args.level * 31, ts * 2.4);
+  }
+
+  /** Dónde se ve el mapa (diseño). */
+  private mapArea(): Rect {
+    return this.tl?.map ?? this.dl!.map;
+  }
+
+  /** Barra, equipo, panel y avisos, con la disposición de ahora (y se guardan para rehacerlos). */
   private buildUi() {
     const before = new Set(this.children.list);
     if (this.touch) this.tl = this.touchLayoutNow();
+    else this.dl = tdDeskLayout(designView(LW), MAP_W, MAP_H, this.td.team.length, ABILITIES.length);
     this.buildHud();
     this.buildTeam();
     this.buildBar();
@@ -508,22 +590,22 @@ export class TowerDefenseScene extends Phaser.Scene {
     // Avisos arriba a la izquierda del mapa (nunca en el centro): estrechos, como mucho 2 y breves para no tapar el camino
     this.toasts = L
       ? new ToastStack(this, L.map.x + L.pad, L.map.y + L.pad, Math.min(L.map.w * 0.48, L.font * 20), (c) => c.setDepth(70), 2, (px) => Math.max(px, L.fontMin))
-      : new ToastStack(this, OX + 6, OY + 6, 220, (c) => c.setDepth(70), 2);
+      : new ToastStack(this, this.mapArea().x + 6, this.mapArea().y + 6, 240, (c) => c.setDepth(70), 2);
     this.uiObjs = this.children.list.filter((o) => !before.has(o));
-    if (L) this.tmap?.layout(L.map, L.k / DESIGN_ZOOM);
+    this.tmap?.layout(this.mapArea(), L ? L.k / DESIGN_ZOOM : 1);
   }
 
-  // --- Táctil: disposición propia (rama `tdmovil`) ---
+  // --- Cámara del mapa y, en táctil, su disposición ---
 
   private touchLayoutNow(): TdTouchLayout {
     const b = tdTouchBox();
     return tdTouchLayout(designView(LW), cssPerUnit(b.w, b.h, LW), this.td.team.length, ABILITIES.length);
   }
 
-  private setupTouch(W: number, H: number) {
+  private setupCamera(W: number, H: number) {
     this.allCells = [];
     for (let y = 0; y < TD_ROWS; y++) for (let x = 0; x < TD_COLS; x++) this.allCells.push({ x, y });
-    this.tmap = new TdTouchMap(this, { x: OX - 8, y: OY - 8, w: W + 16, h: H + 16 }, CELL, {
+    this.tmap = new TdTouchMap(this, { x: OX, y: OY, w: W, h: H }, CELL, {
       tap: (wx, wy, px, py) => this.touchTap(wx, wy, px, py),
       hold: (wx, wy) => {
         this.hover = this.touchCellAt(wx, wy);
@@ -536,13 +618,13 @@ export class TowerDefenseScene extends Phaser.Scene {
     });
   }
 
-  /** Lo llama wideScreen al cambiar el ancho del lienzo (girar, barras del navegador): en táctil se rehace la interfaz. */
+  /** Lo llama wideScreen al cambiar el ancho del lienzo (girar, barras del navegador, ventana): se rehace la interfaz. */
   relayoutWide() {
     fitDesign(this);
-    if (!this.touch || !this.ready) return;
-    const next = this.touchLayoutNow();
-    const tl = this.tl;
-    if (tl && Math.abs(next.view.w - tl.view.w) < 0.5 && Math.abs(next.k - tl.k) < 1e-4) return;
+    if (!this.ready) return;
+    const next = this.touch ? this.touchLayoutNow() : null;
+    const [view, k] = [this.tl?.view ?? this.dl?.view, this.tl?.k ?? 1];
+    if (view && Math.abs(designView(LW).w - view.w) < 0.5 && Math.abs((next?.k ?? 1) - k) < 1e-4) return;
     for (const o of this.uiObjs) o.destroy();
     for (const o of this.panelTexts) o.destroy();
     for (const b of this.panelBtns) {
@@ -557,6 +639,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.themeBadges = [];
     this.panelBtns = [];
     this.panelTexts = [];
+    this.infoTexts = [];
+    this.infoKey = '';
     this.hudIcons = [];
     this.themeIcon = null;
     this.panelKey = '';
@@ -712,37 +796,34 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   private buildHud() {
     if (this.tl) return this.buildHudTouch(this.tl);
-    const top = this.add.graphics().setDepth(55);
-    drawBox(top, 4, 4, 780, 52, { radius: 10 });
-    tdIcon(this, 30, 30, 'heart', 3).setDepth(62);
-    tdIcon(this, 232, 30, 'coin', 3).setDepth(62);
-    const st = (x: number, size = 18, color = NAVY) =>
-      this.add.text(x, 30, '', { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: 'bold', color }).setOrigin(0, 0.5).setDepth(62);
-    this.hud = { hp: st(150, 15), money: st(252, 20, UI.gold), wave: st(340), next: st(470, 15), title: st(612, 12) };
-    this.hud.title.setText(shorten(`${this.map.name} · ${this.td.endless ? 'Infinito' : `Nv. ${this.args.level}`}`, 26));
-    // Insignia del tipo tema a la izquierda del nombre del mapa
-    typeIcon(this, 600, 30, this.td.theme, 1.8).setDepth(62);
-    const side = this.add.graphics().setDepth(55);
-    drawBox(side, PANEL_X, 4, 164, 588, { radius: 10 });
-    this.teamHead = new GlyphText(this, PANEL_X + 82, 24, 'Tu equipo', { size: 15, color: NAVY, originX: 0.5, auto: false, maxWidth: 156 }).setDepth(62);
-    const bottom = this.add.graphics().setDepth(55);
-    drawBox(bottom, 4, 596, 952, 42, { radius: 10 });
-    // Arriba a la derecha del mapa: barra del jefe y aviso del evento (nunca en el centro)
-    this.bossName = this.add.text(EV_X + EV_W, 86, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(1, 0).setStroke('#18202c', 4).setDepth(62);
-    this.eventIcon = tdIcon(this, EV_X + 16, 0, 'chief', 2).setDepth(62).setVisible(false);
+    const D = this.dl!;
+    const g = this.add.graphics().setDepth(55);
+    for (const r of [D.title, D.stats, D.wave]) steel(g, r);
+    const st = (x: number, y: number, size: number, color = NAVY) =>
+      this.add.text(x, y, '', { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: 'bold', color }).setOrigin(0, 0.5).setDepth(62);
+    // Nombre del mapa con la insignia de su tipo tema
+    typeIcon(this, D.title.x + 17, D.title.y + D.title.h / 2, this.td.theme, 1.8).setDepth(62);
+    const title = fitTextLine(st(D.title.x + 32, D.title.y + D.title.h / 2, 13).setText(`${this.map.name} · ${this.td.endless ? 'Infinito' : `Nv. ${this.args.level}`}`), D.title.w - 42, 8);
+    const x = D.stats.x;
+    tdIcon(this, x + 18, D.stats.y + 17, 'heart', 2.4).setDepth(62);
+    tdIcon(this, x + 18, D.stats.y + 43, 'coin', 2.4).setDepth(62);
+    this.hud = { hp: st(x + 98, D.stats.y + 17, 12), money: st(x + 34, D.stats.y + 43, 19, UI.gold), wave: st(x + 12, D.wave.y + 14, 14), next: st(x + 12, D.wave.y + 31, 11, UI.textSoft), title };
+    this.teamHead = new GlyphText(this, D.teamHead.x + D.teamHead.w / 2, D.teamHead.y + D.teamHead.h / 2, 'Tu equipo', { size: 13, color: NAVY, stroke: '#0b1120', strokeWidth: 4, originX: 0.5, auto: false, maxWidth: D.teamHead.w }).setDepth(62);
+    // Arriba, encima del mapa: el jefe a la izquierda y el evento a la derecha
+    this.ev = { x: D.event.x, y: D.event.y, w: D.event.w, s: 1, bossX: D.boss.x, bossY: D.boss.y, bossW: D.boss.w };
+    const e = this.ev;
+    this.bossName = this.add.text(e.bossX + e.bossW / 2, e.bossY + 15, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5, 0).setStroke('#18202c', 4).setDepth(62);
+    this.eventIcon = tdIcon(this, e.x + 16, 0, 'chief', 2).setDepth(62).setVisible(false);
     this.eventText = this.add
-      .text(EV_X + 32, 0, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff', wordWrap: { width: EV_W - 40 }, lineSpacing: 1 })
+      .text(e.x + 32, 0, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff', wordWrap: { width: e.w - 40 }, lineSpacing: 1 })
       .setStroke('#18202c', 4)
       .setDepth(62);
   }
 
   private buildTeam() {
     this.td.team.forEach((m, i) => {
-      // Táctil: casillas de la columna derecha (≥ 56 px CSS); todo se escala con su lado (`k`)
-      const r = this.tl?.team[i];
-      const x = r ? r.x : PANEL_X + 12 + (i % 2) * 72;
-      const y = r ? r.y : 42 + Math.floor(i / 2) * 72;
-      const side = r ? r.w : 66;
+      // Casillas de la columna derecha (en táctil, ≥ 56 px CSS); todo se escala con su lado (`k`)
+      const { x, y, w: side } = (this.tl ?? this.dl!).team[i];
       const k = side / 66;
       const b = this.makeBtn(x, y, side, side, '', () => this.pickSlot(i));
       const [pw, ph] = [Math.round((side - 8) / 2), Math.round((side - 8) / 2)];
@@ -766,13 +847,10 @@ export class TowerDefenseScene extends Phaser.Scene {
     });
   }
 
-  /** Táctil: columnas con su fondo, franja de datos encima del mapa y avisos del jefe/evento arriba a la derecha del mapa. */
+  /** Táctil: franja de datos encima del mapa y avisos del jefe y del evento arriba a la derecha del mapa. */
   private buildHudTouch(L: TdTouchLayout) {
     const g = this.add.graphics().setDepth(55);
-    const half = L.pad / 2;
-    drawBox(g, L.left.x - half, L.left.y - half, L.left.w + L.pad, L.left.h + L.pad, { radius: 10 });
-    drawBox(g, L.right.x - half, L.right.y - half, L.right.w + L.pad, L.right.h + L.pad, { radius: 10 });
-    drawBox(g, L.strip.x, L.strip.y, L.strip.w, L.strip.h, { radius: 8 });
+    steel(g, L.strip);
     const cy = L.strip.y + L.strip.h / 2;
     const k = L.font / 15;
     this.hudIcons = [tdIcon(this, 0, cy, 'heart', 3 * k).setDepth(62), tdIcon(this, 0, cy, 'coin', 3 * k).setDepth(62)];
@@ -782,7 +860,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.themeIcon = typeIcon(this, 0, cy, this.td.theme, 1.8 * k).setDepth(62);
     this.teamHead = new GlyphText(this, 0, 0, '', { size: 12, color: NAVY, auto: false }).setDepth(62).setVisible(false);
     const evW = Math.min(L.map.w * 0.5, L.font * 22);
-    this.ev = { x: L.map.x + L.map.w - evW - L.pad, y: L.map.y + L.pad, w: evW, s: L.fontMin / 12 };
+    const [ex, ey] = [L.map.x + L.map.w - evW - L.pad, L.map.y + L.pad];
+    this.ev = { x: ex, y: ey, w: evW, s: L.fontMin / 12, bossX: ex, bossY: ey, bossW: evW };
     const e = this.ev;
     this.bossName = this.add.text(e.x + e.w, e.y + 18 * e.s, '', { fontFamily: UI.FONT, fontSize: `${L.fontMin}px`, fontStyle: 'bold', color: '#ffffff' }).setOrigin(1, 0).setStroke('#18202c', 4).setDepth(62);
     this.eventIcon = tdIcon(this, e.x + 16 * e.s, 0, 'chief', 2 * e.s).setDepth(62).setVisible(false);
@@ -804,7 +883,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     });
     const R = (r: { x: number; y: number; w: number; h: number }, label: string, act: () => void, en: () => boolean = () => true, color?: number) => {
       const b = this.makeBtn(r.x, r.y, r.w, r.h, label, act, en, L.font, color);
-      b.text?.setWordWrapWidth(r.w - L.pad);
+      fitTextIn(b.text, r.w - L.pad * 2, r.h - L.pad, L.font, L.fontMin * 0.8);
       return b;
     };
     this.barBtns.push(R(L.wave, 'Siguiente oleada', () => this.callWave(), () => this.td.phase === 'prep'));
@@ -823,32 +902,31 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   private buildBar() {
     if (this.tl) return this.buildBarTouch(this.tl);
+    const D = this.dl!;
     // Tecla o botón del mando dibujado en pixel art (no escrito)
-    const keyText = (x: number, a: TdKeyAction, originX = 0, size = 13) => {
-      const t = new GlyphText(this, x, 617, '', { size, color: NAVY, auto: false, originX }).setDepth(64);
+    const keyText = (x: number, y: number, a: TdKeyAction, originX = 0, size = 12) => {
+      const t = new GlyphText(this, x, y, '', { size, color: NAVY, auto: false, originX }).setDepth(64);
       this.keyTexts.push({ t, a });
-      return t;
     };
     ABILITIES.forEach((id, i) => {
-      // Cada habilidad: su botón cuadrado y, al lado, la tecla o el botón del mando que la lanza
-      const b = this.makeBtn(12 + i * 50, 601, 32, 32, '', () => this.useAbility(id));
-      b.zone.setSize(48, 32);
-      b.icon = this.add.image(b.x + 16, b.y + 16, towerSkillIcon(this, id)).setDisplaySize(b.w, b.h).setDepth(62);
+      // Cada habilidad: su cuadro y, en la esquina, la tecla o el botón del mando que la lanza
+      const r = D.abilities[i];
+      const b = this.makeBtn(r.x, r.y, r.w, r.h, '', () => this.useAbility(id));
+      b.icon = this.add.image(r.x + r.w / 2, r.y + r.h / 2, towerSkillIcon(this, id)).setDisplaySize(r.w, r.h).setDepth(62);
       b.color = ABILITY_INFO[id].color;
-      this.cdTexts.push(this.add.text(b.x + 16, b.y + 16, '', { fontFamily: UI.FONT, fontSize: '14px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 4).setDepth(64));
-      keyText(b.x + 35, id, 0, 11);
+      this.cdTexts.push(this.add.text(r.x + r.w / 2, r.y + r.h / 2, '', { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 6).setDepth(64));
+      keyText(r.x + 6, r.y + r.h - 12, id);
       this.barBtns.push(b);
     });
-    this.barBtns.push(this.makeBtn(214, 601, 190, 32, 'Siguiente oleada', () => this.callWave(), () => this.td.phase === 'prep', 12));
-    this.barBtns.push(this.makeBtn(410, 601, 74, 32, 'x1', () => this.cycleSpeed(), () => true, 14));
-    this.barBtns.push(this.makeBtn(492, 601, 84, 32, 'Pausa', () => this.openPause(), () => true, 14));
-    keyText(214 + 190 - 4, 'wave', 1, 10);
-    keyText(410 + 74 - 4, 'speed', 1, 10);
-    keyText(492 + 84 - 4, 'pause', 1, 10);
-    // Barra de ayuda: cambia con lo elegido y con el dispositivo (drawUi)
-    for (let i = 0; i < 2; i++) {
-      this.help.push(new GlyphText(this, 586, 607 + i * 19, '', { size: 12, color: NAVY, bold: false, maxWidth: 362 }).setDepth(62));
-    }
+    const plate = (r: Rect, label: string, act: () => void, en: () => boolean, size: number, key: TdKeyAction) => {
+      this.barBtns.push(this.makeBtn(r.x, r.y, r.w, r.h, label, act, en, size));
+      keyText(r.x + r.w - 5, r.y + r.h / 2, key, 1, 10);
+    };
+    plate(D.call, 'Siguiente oleada', () => this.callWave(), () => this.td.phase === 'prep', 12, 'wave');
+    plate(D.speed, 'x1', () => this.cycleSpeed(), () => true, 14, 'speed');
+    plate(D.pause, 'Pausa', () => this.openPause(), () => true, 12, 'pause');
+    // Ayuda, debajo del mapa: cambia con lo elegido y con el dispositivo (updateHelp)
+    for (let i = 0; i < 2; i++) this.help.push(new GlyphText(this, D.help.x + D.help.w / 2, D.help.y + 8 + i * 15, '', { size: 11, color: '#ffffff', bold: false, originX: 0.5, stroke: '#0b1120', strokeWidth: 3, maxWidth: D.help.w - 16 }).setDepth(62));
   }
 
   private monTexture(id: number): { key: string; frame?: number; pmd: boolean } {
@@ -933,6 +1011,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       }
       const tw = this.td.place(this.placing, x, y)!;
       sfx('buy');
+      this.teach('td_wave');
       const cx = sx(x) + CELL / 2;
       const cy = sy(y) + CELL / 2;
       pixRing(this, cx, cy + 10, 30, RARITY_COLORS[tw.mon.rarity], 360, 5);
@@ -1314,7 +1393,8 @@ export class TowerDefenseScene extends Phaser.Scene {
   update(time: number, delta: number) {
     if (!this.ready) return;
     this.readInput(delta);
-    this.tmap?.update(time);
+    this.tmap?.update(delta);
+    this.lessonTick();
     if (!this.paused && !this.ended && !this.overlay) {
       this.td.step((Math.min(delta, 100) / 1000) * SPEEDS[this.speedIdx]);
       for (const e of this.td.drainEvents()) this.onEvent(e);
@@ -1478,7 +1558,7 @@ export class TowerDefenseScene extends Phaser.Scene {
         if (e.theme) this.toast(TRICK_INFO[e.theme as TrickKind].tip, 'warning');
         if (e.adapt) this.toast(`Los Adaptables resisten ${typeNameEs(e.adapt)} en esta oleada`, 'danger');
         for (const c of this.openEntries()) pixRing(this, sx(c.x) + CELL / 2, sy(c.y) + CELL / 2, 36, 0xb08aff, 500, 5);
-        if (e.wave >= 2) showTdTip(this, 'td_skills');
+        if (e.wave >= 2) this.teach('td_skills');
         break;
       case 'waveEnd':
         sfx('clear');
@@ -1686,8 +1766,9 @@ export class TowerDefenseScene extends Phaser.Scene {
     const name = CHIEF_NAMES[species] ?? 'Minijefe';
     const w = 300;
     const h = 62;
-    const x = EV_X + EV_W - w;
-    const y = 112;
+    const m = this.mapArea();
+    const x = m.x + m.w - w - 8;
+    const y = m.y + 44;
     const c = this.add.container(lowFx() ? 0 : 340, 0).setDepth(72);
     const g = this.add.graphics();
     drawBox(g, x, y, w, h, { radius: 10 });
@@ -2212,7 +2293,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const dev = currentInput() as TdDevice;
     const hr = game.hp / game.maxHp;
     const hpColor = hr > 0.5 ? 0x4cd964 : hr > 0.25 ? 0xffcc00 : 0xff3b30;
-    if (!this.tl) drawBar(g, 46, 24, 96, 12, hr, hpColor);
+    if (this.dl) drawBar(g, this.dl.stats.x + 34, this.dl.stats.y + 11, 58, 12, hr, hpColor);
     this.hud.hp.setText(`${game.hp}/${game.maxHp}`);
     this.hud.money.setText(`${game.money}`);
     this.hud.wave.setText(game.endless ? `Oleada ${Math.max(1, game.wave)}` : `Oleada ${Math.max(1, game.wave)}/${game.totalWaves}`);
@@ -2337,7 +2418,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const game = this.td;
     const boss = game.enemies.find((e) => e.def.kind === 'boss') ?? game.enemies.find((e) => e.def.kind === 'chief');
     if (boss) {
-      drawBossBar(g, this.ev.x, this.ev.y, this.ev.w, boss.hp / boss.def.maxHp, boss.maxShield ? boss.shield / boss.maxShield : 0, boss.def.kind === 'boss' ? 0xb08aff : 0xe53935);
+      drawBossBar(g, this.ev.bossX, this.ev.bossY, this.ev.bossW, boss.hp / boss.def.maxHp, boss.maxShield ? boss.shield / boss.maxShield : 0, boss.def.kind === 'boss' ? 0xb08aff : 0xe53935);
       const name = boss.def.kind === 'boss' ? `Jefe · ${CHIEF_NAMES[boss.def.species] ?? this.names.get(boss.def.species) ?? 'legendario'}` : `Minijefe · ${CHIEF_NAMES[boss.def.species] ?? ''}`;
       this.bossName.setText(`${name}  ${Math.max(0, Math.ceil(boss.hp))}/${boss.def.maxHp}`).setVisible(true);
     } else this.bossName.setVisible(false);
@@ -2355,7 +2436,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       if (Number.isFinite(info.duration)) ratio = game.eventLeft / info.duration;
     }
     const E = this.ev;
-    const y = boss ? E.y + 34 * E.s : E.y;
+    // En ordenador van uno al lado del otro; en táctil, el evento debajo de la barra del jefe
+    const y = boss && this.tl ? E.y + 34 * E.s : E.y;
     if (!line) {
       this.eventText.setVisible(false);
       this.eventIcon.setVisible(false);
@@ -2428,8 +2510,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       const c = currentInput() === 'touch' ? this.hover ?? this.cursor : this.cursor;
       this.placePreview(this.td.terrainAt(c.x, c.y), this.td.previewSynergy(this.placing, c.x, c.y));
     }
-    if (!this.tl) g.fillStyle(0x18202c, 0.1).fillRect(PANEL_X + 8, 264, 148, 322);
-    else this.layoutInfoTouch(g, this.tl, tw);
+    if (this.dl) this.drawPanels(g, this.dl);
+    else if (this.tl) this.layoutInfoTouch(g, this.tl, tw);
     const panelShown = !this.tl || this.moving === null;
     this.panelBtns.forEach((b, i) => {
       if (this.tl) {
@@ -2453,6 +2535,21 @@ export class TowerDefenseScene extends Phaser.Scene {
     }
   }
 
+  /** Ordenador: fondo de la ficha de lo elegido (solo si hay algo) y de lo que trae la oleada. */
+  private drawPanels(g: Phaser.GameObjects.Graphics, D: TdDeskLayout) {
+    if (this.panelTexts.length) {
+      const end = Math.max(...this.panelTexts.map((t) => (t.text ? t.y + t.height : 0)), ...this.panelBtns.map((b) => b.y + b.h));
+      steel(g, { ...D.panel, h: Math.min(D.panel.h, end + 10 - D.panel.y) });
+    }
+    const key = `${this.td.wave}-${this.td.phase}`;
+    if (key !== this.infoKey) {
+      this.infoKey = key;
+      this.rebuildInfo(D);
+    }
+    const last = this.infoTexts[this.infoTexts.length - 1];
+    if (last) steel(g, { ...D.info, h: Math.min(D.info.h, last.y + last.height + 10 - D.info.y) });
+  }
+
   /** Vista previa al colocar: terreno de la casilla del cursor y sinergias que activaría. */
   private placePreview(ter: string | null, syn: string[]) {
     const t = this.panelTexts.find((o) => o.getData('preview') !== undefined);
@@ -2469,11 +2566,13 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.panelTexts = [];
     this.panelBtns = [];
     if (this.tl) return this.rebuildPanelTouch(tw, this.tl);
-    const x = PANEL_X + 12;
-    const y0 = 268;
+    const D = this.dl!;
+    const x = D.panel.x + 8;
+    const y0 = D.panel.y + 10;
+    const pw = D.panel.w - 16;
     const txt = (y: number, s: string, size = 14, color = NAVY, bold = false) => {
       const t = this.add
-        .text(x, y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color, wordWrap: { width: 140 }, lineSpacing: 2 })
+        .text(x, y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color, wordWrap: { width: pw }, lineSpacing: 2 })
         .setDepth(62);
       this.panelTexts.push(t);
       return t;
@@ -2482,11 +2581,11 @@ export class TowerDefenseScene extends Phaser.Scene {
       const base = tw.evolved ? this.names.get(tw.evolved) ?? tw.mon.name : tw.mon.name;
       const name = tw.mega !== null ? `Mega ${base}` : base;
       txt(y0, `${shorten(name, 13)}\n${levelLabel(tw.level, tw.evolved !== null)}`, 15, NAVY, true);
-      showTdTip(this, 'td_upgrade');
+      this.teach('td_upgrade');
       txt(y0 + 40, '', 12);
-      let by = y0 + 124;
+      let by = y0 + 142;
       // Acciones numeradas: la tecla 1-5 hace la de su número
-      const btn = (label: string, act: () => void, en: () => boolean, color?: number, h = 34, w = 140, bx = x, gap = 8) => {
+      const btn = (label: string, act: () => void, en: () => boolean, color?: number, h = 34, w = pw, bx = x, gap = 8) => {
         this.panelBtns.push(this.makeBtn(bx, by, w, h, `${this.panelBtns.length + 1} · ${label}`, act, en, w < 100 ? 11 : 12, color));
         by += h + gap;
       };
@@ -2499,20 +2598,20 @@ export class TowerDefenseScene extends Phaser.Scene {
         const a = branchInfo(style, 'a');
         const bb = branchInfo(style, 'b');
         txt(by - 18, `Rama (${cost} $):`, 12, NAVY, true);
-        btn(`${a.name}\n${a.desc}`, () => this.doUpgrade('a'), () => this.td.money >= cost, 0xffb0a8, 46, 140, x, 6);
-        btn(`${bb.name}\n${bb.desc}`, () => this.doUpgrade('b'), () => this.td.money >= cost, 0xa8d0ff, 46, 140, x, 6);
-        for (const b of this.panelBtns) b.text?.setWordWrapWidth(132).setFontSize(10);
+        btn(`${a.name}\n${a.desc}`, () => this.doUpgrade('a'), () => this.td.money >= cost, 0xffb0a8, 46, pw, x, 6);
+        btn(`${bb.name}\n${bb.desc}`, () => this.doUpgrade('b'), () => this.td.money >= cost, 0xa8d0ff, 46, pw, x, 6);
+        for (const b of this.panelBtns) b.text?.setWordWrapWidth(pw - 6).setFontSize(10);
       } else {
         const evo = tw.level + 1 === MEGA_LEVEL ? '\nMegaevoluciona' : tw.level + 1 === MAX_TOWER_LEVEL ? (tw.mon.evolveId ? '\nEvoluciona' : '\nAura final') : '';
         btn(`Mejorar · ${cost} $${evo}`, () => this.doUpgrade(), () => this.td.money >= cost, 0xb8f0c8, evo ? 40 : 34);
       }
-      btn(`Objetivo: ${TARGETING_LABEL[tw.targeting]}`, () => this.td.cycleTargeting(tw.id), () => true, undefined, 30, 140, x, 6);
+      btn(`Objetivo: ${TARGETING_LABEL[tw.targeting]}`, () => this.td.cycleTargeting(tw.id), () => true, undefined, 30, pw, x, 6);
       // Mover y vender en la misma fila (en plena oleada cuesta más mover y vender da menos)
       const rowY = by;
       const mc = this.td.moveCost(tw);
-      btn(`Mover\n${mc} $`, () => this.startMove(), () => this.td.money >= mc, 0xa8d0ff, 34, 68, x);
+      btn(`Mover\n${mc} $`, () => this.startMove(), () => this.td.money >= mc, 0xa8d0ff, 34, (pw - 4) / 2, x);
       by = rowY;
-      btn(`Vender\n+${this.td.sellValue(tw)} $`, () => this.doSell(), () => true, 0xffe0a0, 34, 68, x + 72);
+      btn(`Vender\n+${this.td.sellValue(tw)} $`, () => this.doSell(), () => true, 0xffe0a0, 34, (pw - 4) / 2, x + (pw + 4) / 2);
       if (this.focus.zone === 'panel') this.focus.i = Math.min(this.focus.i, this.panelBtns.length - 1);
       return;
     }
@@ -2526,9 +2625,9 @@ export class TowerDefenseScene extends Phaser.Scene {
         `${trap ? `Aquí: ${TRAP_INFO[trap.kind].name}\n` : ''}${ter ? `${TERRAIN_INFO[ter].name}: ${TERRAIN_INFO[ter].desc.toLowerCase()}\n` : ''}Trampas: ${this.td.traps.length}/4. Las pisan los de tierra.`,
         11,
       );
-      let by = y0 + 112;
+      let by = y0 + 118;
       const btn = (label: string, act: () => void, en: () => boolean, color: number, h = 44) => {
-        this.panelBtns.push(this.makeBtn(x, by, 140, h, `${this.panelBtns.length + 1} · ${label}`, act, en, 11, color));
+        this.panelBtns.push(this.makeBtn(x, by, pw, h, `${this.panelBtns.length + 1} · ${label}`, act, en, 11, color));
         by += h + 8;
       };
       for (const k of TRAP_KINDS) {
@@ -2545,7 +2644,7 @@ export class TowerDefenseScene extends Phaser.Scene {
           0xd8b080,
         );
       } else txt(by, 'Pulsa en el tramo propio de una ruta (no compartido) para cerrarla con una barricada.', 10, UI.textSoft);
-      for (const b of this.panelBtns) b.text?.setWordWrapWidth(132);
+      for (const b of this.panelBtns) b.text?.setWordWrapWidth(pw - 6);
       if (this.focus.zone === 'panel') this.focus.i = Math.min(this.focus.i, this.panelBtns.length - 1);
       return;
     }
@@ -2565,34 +2664,48 @@ export class TowerDefenseScene extends Phaser.Scene {
       const syn = this.td.previewSynergy(this.placing, c.x, c.y);
       this.panelTexts.push(
         this.add
-          .text(x, y0 + 150, '', { fontFamily: UI.FONT, fontSize: '11px', fontStyle: 'bold', color: UI.good, wordWrap: { width: 140 }, lineSpacing: 2 })
+          .text(x, y0 + 150, '', { fontFamily: UI.FONT, fontSize: '11px', fontStyle: 'bold', color: UI.good, wordWrap: { width: pw }, lineSpacing: 2 })
           .setDepth(62)
           .setData('preview', this.placing),
       );
       this.placePreview(ter, syn);
       return;
     }
-    // Sin nada elegido: lo que trae la oleada
-    const next = this.td.phase === 'wave' ? this.td.wave : this.td.wave + 1;
+  }
+
+  /** Lo que trae la oleada que viene o la que está en marcha. */
+  private rebuildInfo(D: TdDeskLayout) {
+    for (const o of this.infoTexts) o.destroy();
+    this.infoTexts = [];
     if (this.td.over) return;
+    const next = this.td.phase === 'wave' ? this.td.wave : this.td.wave + 1;
+    let y = D.info.y + 10;
+    const txt = (s: string, size: number, color = NAVY, bold = false) => {
+      const t = this.add
+        .text(D.info.x + 10, y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color, wordWrap: { width: D.info.w - 18 }, lineSpacing: 2 })
+        .setDepth(62);
+      this.infoTexts.push(t);
+      y += t.height + 5;
+    };
     const spawns = waveSpawns(this.map, this.args.level, Math.max(1, next));
     const count = new Map<EnemyKind, number>();
     for (const s of spawns) count.set(s.kind, (count.get(s.kind) ?? 0) + 1);
-    txt(y0, this.td.phase === 'wave' ? `Oleada ${next}` : `Próxima: oleada ${next}`, 15, NAVY, true);
+    txt(this.td.phase === 'wave' ? 'Ahora en el mapa' : `Llega la oleada ${next}`, 13, NAVY, true);
     const lines = [...count.entries()].map(([k, n]) => `${ENEMY_KIND_LABEL[k]}: ${n}`);
     const up = this.td.phase === 'prep' ? this.td.upcomingEvent : this.td.waveEvent;
     if (up) lines.push(`Evento: ${WAVE_EVENT_INFO[up].name}`);
     const contra = spawns.filter((q) => q.contra).length;
     if (contra) lines.push(`Contra-tipos: ${contra}`);
-    txt(y0 + 24, lines.join('\n'), 13);
+    txt(lines.join('\n'), 12);
     const trick = [...count.keys()].find((k) => (TRICK_KINDS as readonly string[]).includes(k)) as TrickKind | undefined;
     if (trick) {
-      txt(y0 + 34 + lines.length * 17, TRICK_INFO[trick].tip, 11, '#d49cff');
+      txt(TRICK_INFO[trick].tip, 11, '#d49cff');
     } else if (count.get('flying')) {
-      showTdTip(this, 'td_air');
-      txt(y0 + 34 + lines.length * 17, '¡Voladores! Solo los alcanzan Volador, Eléctrico, Psíquico, Dragón, Fantasma, Hada y Hielo (o la rama Táctica).', 11, '#a04040');
+      this.teach('td_air');
+      txt('¡Voladores! Solo los alcanzan Volador, Eléctrico, Psíquico, Dragón, Fantasma, Hada y Hielo (o la rama Táctica).', 11, '#ff9a8a');
     }
   }
+
   /**
    * Táctil: la hoja de la torre o del camino en la columna derecha (botones ≥ 56 px CSS, medias filas o enteras) y su
    * ficha de texto sobre el mapa, en la mitad contraria a la casilla. Al colocar, solo la ficha (el equipo sigue).
@@ -2615,7 +2728,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       const name = tw.mega !== null ? `Mega ${base}` : base;
       const cost = this.td.upgradeCost(tw);
       txt(`${shorten(name, 16)} · ${levelLabel(tw.level, tw.evolved !== null)}${cost === null ? ' · máximo' : ''}`, L.font, '#ffe9a8', true);
-      showTdTip(this, 'td_upgrade');
+      this.teach('td_upgrade');
       // [1]: estadísticas (las rellena updatePanel en cada fotograma)
       txt('', L.fontMin);
       if (cost !== null && tw.level + 1 === BRANCH_LEVEL && !tw.branch) {

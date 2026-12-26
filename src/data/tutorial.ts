@@ -1,8 +1,11 @@
 // Tutorial (T25): consejos cortos que salen la primera vez que pasa algo en la partida. Lógica pura; el guardado
 // (qué consejos ya se han visto y si se han desactivado) está en save.ts.
 
-export const TIP_IDS = ['move', 'shoot', 'pause', 'powers', 'items', 'active', 'center', 'shop', 'chest', 'forms', 'td_place', 'td_upgrade', 'td_air', 'td_skills', 'defend'] as const;
+export const TIP_IDS = ['move', 'shoot', 'pause', 'powers', 'items', 'active', 'center', 'shop', 'chest', 'forms', 'defend'] as const;
 export type TipId = (typeof TIP_IDS)[number];
+/** Lo que se apunta como visto: los consejos y las lecciones de la Defensa de torres (towerDefense/lessons.ts). */
+const SEEN_IDS = [...TIP_IDS, 'td_place', 'td_wave', 'td_upgrade', 'td_skills', 'td_air'] as const;
+export type SeenId = (typeof SEEN_IDS)[number];
 
 /** Texto de cada consejo, con los tres controles (teclado, ratón y mando). */
 export const TIPS: Readonly<Record<TipId, { title: string; text: string }>> = {
@@ -46,23 +49,6 @@ export const TIPS: Readonly<Record<TipId, { title: string; text: string }>> = {
     title: 'Formas de poder',
     text: 'Abajo tienes el selector con las formas que puedes usar (Mega, Dinamax, Teracristal, Movimiento Z) y cuál está elegida. Elige con X, la cruceta izquierda/derecha, la rueda o clic en su casilla; M, cruceta arriba o clic en el icono junto a la Poké Ball usa SOLO la elegida. Se llenan con el medidor de poder.',
   },
-  // Defensa de torres (salen en TowerDefenseScene la primera vez que toca)
-  td_place: {
-    title: 'Colocar torres',
-    text: 'Elige un Pokémon del equipo (clic, rueda, Q/E o LB/RB), mueve el cursor a una casilla libre fuera del camino y pulsa clic, Enter o A. Abajo tienes siempre la ayuda. Oleada: N, X o su botón.',
-  },
-  td_upgrade: {
-    title: 'Mejorar torres',
-    text: 'Abre una torre (clic, Enter o A) y elige en el panel: teclas 1-4, cruceta y A o clic. Al nivel 3 eliges rama; al 5 evoluciona y, si puede, megaevoluciona al 6. Esc, B o clic derecho la cierran.',
-  },
-  td_air: {
-    title: 'Voladores',
-    text: 'Los voladores siguen el camino pero solo los alcanzan torres aéreas (Volador, Eléctrico, Psíquico, Dragón, Fantasma, Hada, Hielo) o la rama Táctica. Mira el panel de la derecha, o haz clic en una torre para ver si es "aéreo".',
-  },
-  td_skills: {
-    title: 'Habilidades',
-    text: 'Rayo, Ventisca y Curar base: teclas Z, X y C, LT, RT e Y en el mando o clic en su botón de abajo (cada botón enseña su tecla). Tardan en recargarse.',
-  },
   defend: {
     title: 'Parry y esquiva',
     text: 'Parry: F, clic central o RT justo antes del golpe (cuando la marca ! se pone blanca): lo anula y lo devuelve. Esquiva: Mayús, doble clic derecho o cruceta abajo: impulso corto invulnerable.',
@@ -70,7 +56,7 @@ export const TIPS: Readonly<Record<TipId, { title: string; text: string }>> = {
 };
 
 export interface TutorialState {
-  seen: TipId[];
+  seen: SeenId[];
   /** "No más consejos". */
   off: boolean;
   /** Modos cuyo tutorial de práctica (bossTutorial.ts) ya se ha jugado o se ha rechazado. */
@@ -83,7 +69,7 @@ export function parseTutorial(raw: string | null): TutorialState {
   try {
     const d = raw ? JSON.parse(raw) : null;
     if (!d || typeof d !== 'object' || !Array.isArray(d.seen)) return emptyTutorial();
-    const seen = TIP_IDS.filter((id) => d.seen.includes(id));
+    const seen = SEEN_IDS.filter((id) => d.seen.includes(id));
     const practice = Array.isArray(d.practice) ? [...new Set((d.practice as unknown[]).filter((m): m is string => typeof m === 'string'))] : [];
     return { seen, off: d.off === true, practice };
   } catch {
@@ -91,9 +77,9 @@ export function parseTutorial(raw: string | null): TutorialState {
   }
 }
 
-export const shouldShowTip = (s: TutorialState, id: TipId): boolean => !s.off && !s.seen.includes(id);
+export const shouldShowTip = (s: TutorialState, id: SeenId): boolean => !s.off && !s.seen.includes(id);
 
-export const markTipSeen = (s: TutorialState, id: TipId): TutorialState =>
+export const markTipSeen = (s: TutorialState, id: SeenId): TutorialState =>
   s.seen.includes(id) ? s : { ...s, seen: [...s.seen, id] };
 
 export const disableTips = (s: TutorialState): TutorialState => ({ ...s, off: true });

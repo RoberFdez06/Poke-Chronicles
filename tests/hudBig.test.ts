@@ -147,9 +147,8 @@ test('avisos: en plena pelea solo los urgentes; los demás esperan, sin repetirs
   assert.ok(q.some((x) => x.urgent), 'el urgente no se tira');
 });
 
-test('los consejos caben en dos líneas de su tarjeta (los de la defensa de torres no salen aquí)', () => {
+test('los consejos caben en dos líneas de su tarjeta', () => {
   for (const id of TIP_IDS) {
-    if (id.startsWith('td_')) continue;
     assert.ok(bigTipText(id, false).length <= 80, `${id}: ${bigTipText(id, false).length} letras`);
     assert.ok(!bigTipText(id, false).includes('\n'));
   }
