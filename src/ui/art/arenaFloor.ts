@@ -221,7 +221,8 @@ const FLOORS: Record<FallTheme, (b: Board) => void> = {
   // Mar de nubes visto desde encima
   cielo: (b) => {
     const list = b.scatter(6, 9, 26, 101).map((o) => ({ ...o, r: 17 + o.v * 13 }));
-    b.each((x, y) => [0x7cace0, 0x8cbaea][b.step(b.noise(102, 5)(x, y) * 2, x, y, 1, 0.8)]);
+    const n = b.noise(102, 5);
+    b.each((x, y) => [0x7cace0, 0x8cbaea][b.step(n(x, y) * 2, x, y, 1, 0.8)]);
     b.stack(list, (o, y) => {
       for (let j = Math.floor(-o.r * 0.8); j <= o.r * 0.62; j++) for (let i = Math.floor(-o.r * 1.35); i <= o.r * 1.35; i++) {
         // Tres bultos pegados

@@ -1,8 +1,8 @@
 // Cuentas con colores sueltos (0xRRGGBB): mezclar, aclarar tirando a su tono cálido y oscurecer.
 
 export function mixColor(a: number, b: number, t: number): number {
-  const ch = (sh: number) => Math.round(((a >> sh) & 255) * (1 - t) + ((b >> sh) & 255) * t);
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+  const k = 1 - t;
+  return (Math.round(((a >> 16) & 255) * k + ((b >> 16) & 255) * t) << 16) | (Math.round(((a >> 8) & 255) * k + ((b >> 8) & 255) * t) << 8) | Math.round((a & 255) * k + (b & 255) * t);
 }
 /** Versión «caliente» de un color: el rojo tira a amarillo, el azul a cian, el morado a rosa… Con blanco a secas quedaba lavado. */
 export function lightOf(c: number): number {

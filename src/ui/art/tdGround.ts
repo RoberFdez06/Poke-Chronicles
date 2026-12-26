@@ -6,7 +6,7 @@ import { baseCell, buildableCells, TD_COLS, TD_ROWS } from '../../data/towerDefe
 import type { TerrainCell, TerrainKind } from '../../data/towerDefense/variants.ts';
 import { typeColor } from '../../data/types.ts';
 import { mulberry32 } from '../../level/floorGen.ts';
-import { Board, clamp, type Painted } from './board.ts';
+import { Board, clamp, hyp, type Painted, remember } from './board.ts';
 import { DECAL_FOOT, DECALS, decalPixels } from './groundArt.ts';
 import { shards } from './outsideArt.ts';
 import { mixColor } from './tint.ts';
@@ -23,9 +23,7 @@ class Ground extends Board {
   constructor(m: TdMargin) {
     super(W + m.left + m.right, H + m.top + m.bottom, true);
     this.m = m;
-  }
-  set(x: number, y: number, c: number, a = 1) {
-    super.set(x + this.m.left, y + this.m.top, c, a);
+    [this.ox, this.oy] = [m.left, m.top];
   }
 }
 const TAU = Math.PI * 2;
@@ -63,12 +61,23 @@ function segments(map: TdMap, m: TdMargin): Seg[] {
 }
 /** Distancia de un punto al camino, si el tramo más cercano va en horizontal y lo que lleva andado. */
 function near(segs: readonly Seg[], x: number, y: number) {
-  let [d, flat, along] = [Infinity, true, 0];
-  for (const [ax, ay, bx, by] of segs) {
-    const [vx, vy] = [bx - ax, by - ay];
-    const t = clamp(((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy || 1), 0, 1);
-    const q = Math.hypot(x - ax - vx * t, y - ay - vy * t);
-    if (q < d) [d, flat, along] = [q, Math.abs(vx) >= Math.abs(vy), Math.abs(vx) >= Math.abs(vy) ? x : y];
+  let d = Infinity;
+  let flat = true;
+  let along = 0;
+  for (let k = 0; k < segs.length; k++) {
+    const g = segs[k];
+    const vx = g[2] - g[0];
+    const vy = g[3] - g[1];
+    const t = clamp(((x - g[0]) * vx + (y - g[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1);
+    const ex = x - g[0] - vx * t;
+    const ey = y - g[1] - vy * t;
+    // Más lejos en una sola dirección que lo mejor hasta ahora: no hace falta medir
+    if (Math.abs(ex) >= d || Math.abs(ey) >= d) continue;
+    const q = hyp(ex, ey);
+    if (q >= d) continue;
+    d = q;
+    flat = Math.abs(vx) >= Math.abs(vy);
+    along = flat ? x : y;
   }
   return { d, flat, along };
 }
@@ -81,19 +90,29 @@ function road(b: Ground, map: TdMap, segs: readonly Seg[], floor: number) {
   const stony = kind === 'roca' || kind === 'lava' || kind === 'cristal';
   const cell = stony ? b.cells(kind === 'cristal' ? 34 : 40, kind === 'cristal' ? 24 : 28, 0.75, map.tier + 11, 1.15) : null;
   const soft = kind === 'tierra' || kind === 'arena' || kind === 'nieve' ? 3.4 : 0;
-  const inset = (x: number, y: number) => R - near(segs, x + 0.5, y + 0.5).d + (wob(x, y) - 0.5) * soft;
+  // De cada píxel se mira también a los de alrededor: la distancia al camino se mide una vez
+  const [x0, y0] = [-b.m.left - 1, -b.m.top - 6];
+  const far = remember((x, y) => near(segs, x + 0.5, y + 0.5).d, x0, y0, b.s + 2, b.h + 12);
+  const inset = (x: number, y: number) => R - far(x, y) + (wob(x, y) - 0.5) * soft;
   const rim = mixColor(t[0], DARK, 0.45);
   // Solo se mira lo que queda cerca del camino
   const box = segs.map(([ax, ay, bx, by]) => [Math.min(ax, bx) - 20, Math.min(ay, by) - 20, Math.max(ax, bx) + 20, Math.max(ay, by) + 20]);
-  for (let y = -b.m.top; y < H + b.m.bottom; y++) for (let x = -b.m.left; x < W + b.m.right; x++) {
-    if (!box.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) continue;
+  const close = new Uint8Array(b.s);
+  for (let y = -b.m.top; y < H + b.m.bottom; y++) {
+    close.fill(0);
+    for (const [bx, by, ex, ey] of box) if (y >= by && y <= ey) close.fill(1, Math.max(0, Math.ceil(bx) + b.m.left), Math.max(0, Math.floor(ex) + b.m.left + 1));
+    for (let x = -b.m.left; x < W + b.m.right; x++) if (close[x + b.m.left]) paint(x, y);
+  }
+  trim(b, map, inset);
+
+  function paint(x: number, y: number) {
     const v = inset(x, y);
-    if (v < -4) continue;
+    if (v < -4) return;
     if (v < 0) {
       // Fuera: la sombra que deja el borde en el suelo
       if (v < -1) b.set(x, y, mixColor(floor, DARK, 0.7), v < -2.6 ? 0.14 : 0.3);
       else b.set(x, y, rim, kind === 'nieve' || kind === 'arena' ? 0.55 : 0.92);
-      continue;
+      return;
     }
     const { d, flat, along } = near(segs, x + 0.5, y + 0.5);
     const up = inset(x, y - 3) < 0 ? -1.3 : inset(x, y - 5) < 0 ? -0.6 : 0;
@@ -139,12 +158,11 @@ function road(b: Ground, map: TdMap, segs: readonly Seg[], floor: number) {
       // Pasarela de tablas, de lado a lado, con sus clavos y largueros
       const k = ((along % 7) + 7) % 7;
       const id = b.speck(Math.floor(along / 7), flat ? 3 : 9, 21);
-      if (v < 1.4 && k < 6 && id > 0.55) continue;
+      if (v < 1.4 && k < 6 && id > 0.55) return;
       const nail = Math.abs(d - 8) < 0.8 && k > 2.4 && k < 3.6;
       b.set(x, y, k < 1 ? t[0] : nail ? 0xd8dce8 : tone(1.7 + id * 2 + (k < 2 ? 1.1 : k > 5.6 ? -0.9 : 0) + (n(flat ? x * 3 : x, flat ? y : y * 3) - 0.5), 0.3));
     }
   }
-  trim(b, map, inset);
 }
 
 /** Lo que crece o se amontona en los bordes del camino, y las piedrecillas de encima. */
@@ -277,11 +295,13 @@ function stampSoft(b: Board, x: number, y: number, rows: readonly string[], pal:
 function blot(cx: number, cy: number, rx: number, ry: number, seed: number) {
   const r = mulberry32(seed);
   const w = [2, 3, 5].map((k) => ({ k, a: (0.2 / k) * (0.7 + r() * 0.8), p: r() * TAU }));
-  return (x: number, y: number) => {
+  return remember((x, y) => {
     const [dx, dy] = [(x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry];
     const a = Math.atan2(dy, dx);
-    return 1 - Math.hypot(dx, dy) / (1 + w.reduce((s, o) => s + o.a * Math.sin(o.k * a + o.p), 0));
-  };
+    let s = 0;
+    for (const o of w) s += o.a * Math.sin(o.k * a + o.p);
+    return 1 - hyp(dx, dy) / (1 + s);
+  }, Math.floor(cx) - 26, Math.floor(cy) - 30, 52, 60);
 }
 
 /** Charco hundido de lo que sea: `t` de lo hondo a la luz, con orilla, brillos y burbujas. */
