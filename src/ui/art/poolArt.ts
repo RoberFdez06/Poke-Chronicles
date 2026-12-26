@@ -62,18 +62,32 @@ const floes = (() => {
   return (x: number, y: number) => ({ gap: gap[N.wrap(y) * S + N.wrap(x)], who: who[N.wrap(y) * S + N.wrap(x)] });
 })();
 
-/** Lo dentro que queda cada píxel (negativo, fuera) y si le toca pintarlo a esta casilla. */
-function zone(mask: number, ox: number, oy: number, rough: number) {
+/** Cuánto cubre a cada píxel una casilla corrida -1, 0 o 1 sitios: su parte a lo ancho y a lo alto. */
+const cover = (t: number) => clamp((t + R) / (2 * R), 0, 1) - clamp((t - T + R) / (2 * R), 0, 1);
+const COVER = [-1, 0, 1].map((i) => Float64Array.from({ length: T + M * 2 + UP + 2 }, (_, k) => cover(k - UP + 0.5 - i * T)));
+type Zone = ReturnType<typeof shape>;
+let last: { key: string; zone: Zone } | undefined;
+/** Lo dentro que queda cada píxel (negativo, fuera) y si le toca pintarlo a esta casilla. Se guarda la última: los momentos de una charca salen seguidos. */
+function zone(mask: number, ox: number, oy: number, rough: number): Zone {
+  const key = `${mask}-${ox}-${oy}-${rough}`;
+  if (last?.key !== key) last = { key, zone: shape(mask, ox, oy, rough) };
+  return last.zone;
+}
+function shape(mask: number, ox: number, oy: number, rough: number) {
   const on = (i: number, j: number) => (mask >> ((j + 1) * 3 + i + 1)) & 1;
-  const cover = (t: number) => clamp((t + R) / (2 * R), 0, 1) - clamp((t - T + R) / (2 * R), 0, 1);
   const w = T + M * 2 + 2;
   const h = T + M + UP + 1;
   const field = new Float32Array(w * h);
+  // Lo que falta hasta la orilla de arriba, bajando por cada columna
+  const above = new Uint8Array(w * h);
+  const cells = [-1, 0, 1].flatMap((j) => [-1, 0, 1].filter((i) => on(i, j)).map((i) => [COVER[i + 1], COVER[j + 1]] as const));
   for (let y = -UP; y < h - UP; y++) for (let x = -M - 1; x < w - M - 1; x++) {
     let f = 0;
-    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (on(i, j)) f += cover(x + 0.5 - i * T) * cover(y + 0.5 - j * T);
+    for (let k = 0; k < cells.length; k++) f += cells[k][0][x + UP] * cells[k][1][y + UP];
     const bump = (wide(x + ox, y + oy) - 0.5) * rough + (fine(x + ox, y + oy) - 0.5) * rough * 0.6;
-    field[(y + UP) * w + x + M + 1] = (f - 0.5) * 2 * R + (f > 0.98 ? 0 : bump);
+    const at = (y + UP) * w + x + M + 1;
+    field[at] = (f - 0.5) * 2 * R + (f > 0.98 ? 0 : bump);
+    above[at] = y === -UP ? UP : Math.min(UP, field[at - w] <= 0 ? 1 : above[at - w] + 1);
   }
   const d = (x: number, y: number) => field[clamp(y + UP, 0, h - 1) * w + clamp(x + M + 1, 0, w - 1)];
   /** La orilla que pisa una casilla ajena la pinta una sola de las que la tocan (si no, lo transparente saldría doble). */
@@ -85,10 +99,7 @@ function zone(mask: number, ox: number, oy: number, rough: number) {
     return false;
   };
   /** Píxeles que hay hasta la orilla de arriba (`UP` si queda lejos). */
-  const drop = (x: number, y: number) => {
-    for (let k = 1; k < UP; k++) if (d(x, y - k) <= 0) return k;
-    return UP;
-  };
+  const drop = (x: number, y: number) => above[(y + UP) * w + x + M + 1];
   return { d, mine, drop, full: mask === 511 };
 }
 

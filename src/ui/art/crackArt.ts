@@ -3,7 +3,7 @@
 // de la sala de detrás. Cada bioma, con su piedra y lo que le crece alrededor. La luz va aparte, para que lata.
 // Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
-import { Board, clamp, type Painted } from './board.ts';
+import { Board, clamp, hyp, type Painted, remember } from './board.ts';
 import type { Side } from './doorArt.ts';
 import { FOREST, FOREST_COLD, FOREST_WARM, MARSH, MARSH_DRY } from './outsideArt.ts';
 import {
@@ -117,16 +117,21 @@ function shatter(seed: number): (p: number, q: number) => Bit {
     }
   }
   return (p, q) => {
-    let [i, a, b] = [0, Infinity, Infinity];
+    let i = 0;
     let j = 0;
-    pts.forEach((o, k) => {
-      const d = Math.hypot(p - o.x, q - o.y);
+    let a = Infinity;
+    let b = Infinity;
+    for (let k = 0; k < pts.length; k++) {
+      const dx = p - pts[k].x;
+      const dy = q - pts[k].y;
+      if (Math.abs(dx) >= b || Math.abs(dy) >= b) continue;
+      const d = hyp(dx, dy);
       if (d < a) [b, j, a, i] = [a, i, d, k];
       else if (d < b) [b, j] = [d, k];
-    });
+    }
     const [o, z] = [pts[i], pts[j]];
     // Distancia de verdad al borde entre los dos trozos
-    return { gap: (b * b - a * a) / (2 * Math.hypot(o.x - z.x, o.y - z.y)), u: o.x, v: o.y, tint: o.tint, gone: o.gone };
+    return { gap: (b * b - a * a) / (2 * hyp(o.x - z.x, o.y - z.y)), u: o.x, v: o.y, tint: o.tint, gone: o.gone };
   };
 }
 
@@ -137,7 +142,7 @@ function courses(b: Board, w: number, h: number): (p: number, q: number) => Bit 
     const off = row % 2 ? w / 2 : 0;
     const col = Math.floor((p + off) / w);
     const [u, v] = [(col + 0.5) * w - off, (row + 0.5) * h - HIT];
-    const far = Math.hypot(u, v * 1.3);
+    const far = hyp(u, v * 1.3);
     const seed = (k: number) => b.speck(col + 40, row + 9, k);
     const loose = Math.max(0, 1 - far / 34);
     const [du, dv] = [(seed(1) - 0.5) * 2.6 * loose, (seed(2) - 0.5) * 1.6 * loose];
@@ -157,19 +162,22 @@ export function crackPixels(look: WallLook, side: Side, layer: 'wall' | 'glow'):
   const near = side === 'up' || side === 'left';
   /** (a lo largo desde el centro, de fuera hacia la sala) → píxel. */
   const at = (p: number, v: number): [number, number] => { const [u, w] = [p + C, near ? v + CRACK_BACK : CRACK_DEEP - 1 - CRACK_BACK - v]; return flat ? [u, w] : [w, u]; };
-  const where = kind.brick ? courses(b, ...kind.brick) : shatter(seed);
+  const piece = kind.brick ? courses(b, ...kind.brick) : shatter(seed);
+  // Cada píxel se mira varias veces (él, sus vecinos y lo que lleva encima): lo que cuesta se calcula una
+  const bits: (Bit | undefined)[] = [];
+  const where = (p: number, q: number): Bit => (p % 1 || q % 1 ? piece(p, q) : (bits[(p + C + 4) * 128 + q + 64] ??= piece(p, q)));
   const wob = [r() * TAU, r() * TAU, r() * TAU];
-  const edge = (v: number, s: number) => HALF + Math.sin(v * 0.34 + wob[s > 0 ? 0 : 1]) * 2.6 + Math.sin(v * 1.1 + wob[2]) * 1.1;
-  const foot = (p: number) => WALL_T + 1 + Math.sin(p * 0.3 + wob[0]) * 1.1;
+  const edge = remember((v, s) => HALF + Math.sin(v * 0.34 + wob[s > 0 ? 0 : 1]) * 2.6 + Math.sin(v * 1.1 + wob[2]) * 1.1, -CRACK_BACK - 2, -1, CRACK_DEEP + 4, 3);
+  const foot = remember((p) => WALL_T + 1 + Math.sin(p * 0.3 + wob[0]) * 1.1, -C - 2, 0, CRACK_LONG + 4, 1);
   // Los sillares acaban rectos; la piedra, en joroba
-  const top = (p: number) => (kind.brick ? 0 : (Math.abs(p) / HALF) ** 5 * 9 - 3.5 + Math.sin(p * 0.33 + wob[1]) * 1.5);
-  const inside = (p: number, v: number) => v >= top(p) && v < foot(p) && Math.abs(p) < (kind.frame ? HALF : edge(v, Math.sign(p)));
+  const top = remember((p) => (kind.brick ? 0 : (Math.abs(p) / HALF) ** 5 * 9 - 3.5 + Math.sin(p * 0.33 + wob[1]) * 1.5), -C - 2, 0, CRACK_LONG + 4, 1);
+  const inside = (p: number, v: number) => v >= top(p, 0) && v < foot(p, 0) && Math.abs(p) < (kind.frame ? HALF : edge(v, Math.sign(p)));
   /** Cuánto se abre la grieta a esa distancia del golpe. */
   const open = (d: number) => (kind.brick ? 0.95 - 0.45 * Math.min(1, d / 30) : 1.45 - 1.05 * Math.min(1, d / 36));
   const hole = (p: number, v: number) => {
     if (!inside(p, v)) return false;
     const o = where(p, v - HIT);
-    return o.gone || o.gap < open(Math.hypot(p, v - HIT));
+    return o.gone || o.gap < open(hyp(p, v - HIT));
   };
   /** Si hay un tablón: a cuánto de su eje y de su punta. */
   const plank = (p: number, v: number): [number, number] | undefined => {
@@ -181,7 +189,7 @@ export function crackPixels(look: WallLook, side: Side, layer: 'wall' | 'glow'):
     return undefined;
   };
   /** De 0 (lejos) a 1 (en el golpe). */
-  const heat = (p: number, v: number) => clamp(1 - Math.hypot(p * 0.92, (v - HIT) * 1.1) / 42, 0, 1);
+  const heat = (p: number, v: number) => clamp(1 - hyp(p * 0.92, (v - HIT) * 1.1) / 42, 0, 1);
 
   if (layer === 'glow') {
     const L = [0x5a34b0, 0x7e52e8, 0xa67cff, 0xd2b4ff, 0xffffff];
@@ -198,10 +206,10 @@ export function crackPixels(look: WallLook, side: Side, layer: 'wall' | 'glow'):
       } else if (inside(p, v)) {
         // El filo de los trozos, bañado
         const o = where(p, v - HIT);
-        if (o.gap < open(Math.hypot(p, v - HIT)) + 1.4) b.set(x, y, L[2], t * 0.3);
+        if (o.gap < open(hyp(p, v - HIT)) + 1.4) b.set(x, y, L[2], t * 0.3);
       } else {
         // El charco de luz en el suelo
-        const q = b.step((1 - Math.hypot(p / 30, (v - WALL_T + 3) / 19)) * 4, x, y, 4, 1);
+        const q = b.step((1 - hyp(p / 30, (v - WALL_T + 3) / 19)) * 4, x, y, 4, 1);
         if (v > WALL_T - 2 && q) b.set(x, y, 0x9a6cff, q * 0.075);
       }
     }
@@ -212,7 +220,7 @@ export function crackPixels(look: WallLook, side: Side, layer: 'wall' | 'glow'):
   for (let i = 0; i < CRACK_LONG; i++) for (let v = WALL_T - 1; v < CRACK_DEEP - CRACK_BACK; v++) {
     const p = i - C;
     const [x, y] = at(p, v);
-    const q = b.step((1 - Math.hypot(p / 40, (v - WALL_T + 2) / 17)) * 3.6, x, y, 3, 1);
+    const q = b.step((1 - hyp(p / 40, (v - WALL_T + 2) / 17)) * 3.6, x, y, 3, 1);
     if (q && !inside(p, v)) b.set(x, y, v < WALL_T + 4 ? NIGHT : T[4], v < WALL_T + 4 ? q * 0.11 : q * 0.1);
   }
   const DARK = [0x0a0616, 0x170c30, 0x2a1850, 0x43297c];
@@ -224,7 +232,7 @@ export function crackPixels(look: WallLook, side: Side, layer: 'wall' | 'glow'):
       continue;
     }
     const o = where(p, v - HIT);
-    const far = Math.hypot(p, v - HIT);
+    const far = hyp(p, v - HIT);
     if (o.gone || o.gap < open(far)) {
       // Lo que queda debajo de un trozo, más oscuro: da el grueso del muro
       const [sx, sy] = flat ? [p, near ? v - 1 : v + 1] : [p - 1, v];
@@ -234,7 +242,7 @@ export function crackPixels(look: WallLook, side: Side, layer: 'wall' | 'glow'):
     const [cx, cy] = at(o.u, o.v + HIT);
     const lit = (x - cx) * 0.6 + (y - cy) * 0.8 < 0;
     const rim = o.gap - open(far);
-    let k = 2.9 + o.tint + (rim < 1 ? (lit ? 1.7 : -1.5) : rim < 2 ? (lit ? 0.7 : -0.6) : 0) + (v < top(p) + 1.2 ? 1.4 : 0) - (v > 28 ? 0.7 : 0);
+    let k = 2.9 + o.tint + (rim < 1 ? (lit ? 1.7 : -1.5) : rim < 2 ? (lit ? 0.7 : -0.6) : 0) + (v < top(p, 0) + 1.2 ? 1.4 : 0) - (v > 28 ? 0.7 : 0);
     const g = b.speck(x, y, 5);
     k += g > 0.92 ? -0.9 : g < 0.06 ? 0.8 : 0;
     const c = T[b.step(k, x, y, T.length - 1, 0.3)];
