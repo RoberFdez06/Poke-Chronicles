@@ -5,6 +5,7 @@
 // normal con el tono girado por código (hueRotatePixels), así el shiny también anda con sus patas.
 import Phaser from 'phaser';
 import { animDataUrl, animSheetUrl, parseAnimData, ticksToMs, type AnimInfo } from '../data/pmdAnim';
+import { packed } from '../data/pokeData';
 import { decodePmd, hueRotatePixels, pmdAvailable, pmdPlain, shinyHue } from '../data/pmdForms';
 
 export interface PmdSheet {
@@ -17,18 +18,17 @@ export interface PmdSheet {
 
 const dataCache = new Map<number, Promise<Record<string, AnimInfo> | null>>();
 
-/** AnimData.xml de un Pokémon (con caché); null si no tiene sprite en SpriteCollab. */
+/** AnimData.xml de SpriteCollab; null si no tiene sprite allí. */
+const fetchXml = (id: number): Promise<Record<string, AnimInfo> | null> =>
+  fetch(animDataUrl(id))
+    .then((r) => (r.ok ? r.text() : null))
+    .then((t) => (t ? parseAnimData(t) : null))
+    .catch(() => null);
+
+/** Tamaño y duración de las animaciones de un Pokémon (con caché), de pokedata.json; null si no tiene sprite en SpriteCollab. */
 export function fetchAnimData(id: number): Promise<Record<string, AnimInfo> | null> {
   if (!pmdAvailable(id)) return Promise.resolve(null);
-  if (!dataCache.has(id)) {
-    dataCache.set(
-      id,
-      fetch(animDataUrl(id))
-        .then((r) => (r.ok ? r.text() : null))
-        .then((t) => (t ? parseAnimData(t) : null))
-        .catch(() => null),
-    );
-  }
+  if (!dataCache.has(id)) dataCache.set(id, packed((d) => d.anims(id)).then((hit) => (hit === undefined ? fetchXml(id) : hit)));
   return dataCache.get(id)!;
 }
 
@@ -60,6 +60,27 @@ function recolor(scene: Phaser.Scene, from: string, to: string, deg: number, inf
   } catch {
     return false; // imagen sin permiso de lectura (CORS): se queda el dibujo de PokeAPI
   }
+}
+
+/**
+ * ¿La hoja mide lo que dicen sus datos? (Las de SpriteCollab tienen siempre 8 filas y una columna por fotograma.) Si no, la
+ * han cambiado allí después de generar pokedata.json: se lee su AnimData.xml y se corta otra vez.
+ */
+async function recut(scene: Phaser.Scene, s: Pending): Promise<boolean> {
+  const image = (anim: 'walk' | 'idle') => (scene.textures.exists(pmdKey(s.src, anim)) ? (scene.textures.get(pmdKey(s.src, anim)).getSourceImage() as HTMLImageElement) : null);
+  const fits = (img: HTMLImageElement | null, a: AnimInfo) => !img || (img.width === a.frameWidth * a.durations.length && img.height === a.frameHeight * 8);
+  if (fits(image('walk'), s.walk) && (!s.hasIdle || fits(image('idle'), s.idle))) return true;
+  dataCache.set(s.src, fetchXml(s.src));
+  const d = await dataCache.get(s.src);
+  if (!d?.Walk) return false;
+  Object.assign(s, { walk: d.Walk, idle: d.Idle ?? d.Walk, hasIdle: !!d.Idle });
+  for (const [anim, a] of [['walk', s.walk], ['idle', s.idle]] as const) {
+    const img = image(anim);
+    if (!img || !scene.textures.exists(pmdKey(s.src, anim))) continue;
+    scene.textures.remove(pmdKey(s.src, anim));
+    scene.textures.addSpriteSheet(pmdKey(s.src, anim), img, { frameWidth: a.frameWidth, frameHeight: a.frameHeight });
+  }
+  return true;
 }
 
 /** Carga lo que falte de estos Pokémon y devuelve los que se pueden animar (por id, codificado o no). */
@@ -99,6 +120,7 @@ export async function loadPmd(scene: Phaser.Scene, ids: readonly number[]): Prom
 
   const out = new Map<number, PmdSheet>();
   for (const s of sheets) {
+    if (!(await recut(scene, s))) continue;
     if (s.src !== s.id) {
       if (!recolor(scene, pmdKey(s.src, 'walk'), pmdKey(s.id, 'walk'), shinyHue(s.id), s.walk)) continue;
       if (s.hasIdle && !recolor(scene, pmdKey(s.src, 'idle'), pmdKey(s.id, 'idle'), shinyHue(s.id), s.idle)) s.hasIdle = false;

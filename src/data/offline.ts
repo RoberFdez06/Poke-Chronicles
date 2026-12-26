@@ -22,6 +22,12 @@ export function offlinePath(url: string): string | null {
 /** Sprite genérico (una Poké Ball) para los sustitutos. */
 export const PLACEHOLDER_SPRITE = 'data/offline/placeholder.png';
 
+/** Copia guardada de un sprite de PokeAPI (puede no estar), o null si `url` no es uno de ellos. */
+export function offlineSprite(url: string | undefined): string | null {
+  const m = url?.match(/\/PokeAPI\/sprites\/master\/sprites\/pokemon\/(back\/)?(shiny\/)?(\d+)\.png$/);
+  return m ? `data/offline/sprites/${m[3]}${m[2] ? '-s' : ''}${m[1] ? '-back' : ''}.png` : null;
+}
+
 /**
  * Respuesta de `pokemon/{id}` inventada a partir del índice de especies: tipos de verdad, estadísticas repartidas
  * a partes iguales según su suma, sin habilidad y con el sprite genérico. Sirve para no colgarse nunca.

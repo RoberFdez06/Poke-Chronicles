@@ -1,9 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { offlinePath, PLACEHOLDER_SPRITE, substitutePokemon, withTimeout } from '../src/data/offline.ts';
+import { offlinePath, offlineSprite, PLACEHOLDER_SPRITE, substitutePokemon, withTimeout } from '../src/data/offline.ts';
 import { REGIONS } from '../src/data/regions.ts';
 import { FALLBACK_ENEMIES } from '../src/data/enemies.ts';
+import { spritesFor } from '../src/data/packedDex.ts';
 import { parseApiStats } from '../src/data/pokeStats.ts';
 
 test('cada URL de PokeAPI tiene su sitio en el paquete', () => {
@@ -27,6 +28,16 @@ test('el sustituto tiene tipos, estadísticas y el sprite genérico', () => {
   assert.equal(p.sprites.front_default, PLACEHOLDER_SPRITE);
   // Sin datos del índice: Normal y estadísticas medias
   assert.deepEqual((substitutePokemon(9999, []) as { types: { type: { name: string } }[] }).types.map((t) => t.type.name), ['normal']);
+});
+
+test('el sprite que no llega de PokeAPI tiene su copia en el paquete', () => {
+  const m = JSON.parse(readFileSync('public/data/offline/manifest.json', 'utf8')) as { pokemon: number[] };
+  for (const id of m.pokemon) {
+    const saved = JSON.parse(readFileSync(`public/data/offline/pokemon/${id}.json`, 'utf8')).sprites;
+    const s = spritesFor(id, 15);
+    assert.deepEqual([s.front, s.back, s.shinyFront, s.shinyBack].map(offlineSprite), [saved.front_default, saved.back_default, saved.front_shiny, saved.back_shiny]);
+  }
+  for (const url of [undefined, PLACEHOLDER_SPRITE, 'data/offline/sprites/25.png', spritesFor(25, 16).front]) assert.equal(offlineSprite(url), null);
 });
 
 test('withTimeout: falla si tarda y deja pasar si no', async () => {

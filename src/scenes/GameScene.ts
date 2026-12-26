@@ -248,6 +248,7 @@ import type { FinalChoice } from './FinalPromptScene';
 import { castPattern, setMotion, updateShots, type AttackHost, type ShootOpts, type Side } from './attacks';
 import { basicShotFor, bossStyles, foeStyleFor, styleForMove, TYPE_STYLES, type Anim, type Motion, type MoveStyle } from '../data/movePatterns';
 import { loadPmd, pmdAnimKey, pmdKey, PmdSheet } from '../ui/pmdSprites';
+import '../ui/spriteFallback';
 import { dir8Row, pmdScale } from '../data/pmdAnim';
 import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';
@@ -1523,7 +1524,7 @@ export class GameScene extends Phaser.Scene {
     if (foes.length === 0) foes = [await fetchPokemonCard(FALLBACK_ENEMIES[0])];
     this.foeKinds = this.toFoeKinds(foes, index);
     this.summonKinds = this.toFoeKinds(summonCards, index);
-    if (isArceus(bossId) || this.finale?.ids.includes(ARCEUS_ID)) await this.loadArceusHelpers((id) => !bundled || bundled.has(id), index);
+    const helpers = isArceus(bossId) || this.finale?.ids.includes(ARCEUS_ID) ? this.loadArceusHelpers(okGuard, index) : null;
     this.bossType = boss.types[0] ?? 'normal';
     this.bossName = boss.name;
     this.bossTypes = boss.types.length > 0 ? boss.types : ['normal'];
@@ -1552,6 +1553,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.load.crossOrigin = 'anonymous';
+    // Todo en una sola tanda: son 60 ficheros pequeños y Phaser pide 32 a la vez (6 en Android, que ahí se queda corto de red)
+    if (this.load.maxParallelDownloads >= 32) this.load.maxParallelDownloads = 100;
     // Cada hoja: clave y sprites (los enemigos también en shiny, por si sale uno)
     const sheets: [string, { front: string; back: string }][] = [
       [this.playerKey, pickSprites(starter.sprites, this.shiny)],
@@ -1566,6 +1569,10 @@ export class GameScene extends Phaser.Scene {
       if (!this.textures.exists(`${key}-front`)) this.load.image(`${key}-front`, urls.front);
       if (!this.textures.exists(`${key}-back`)) this.load.image(`${key}-back`, urls.back);
     }
+    // Sprites animados de 8 direcciones (T31), a la vez que los de PokeAPI. El shiny usa la hoja shiny de SpriteCollab (o la
+    // normal recoloreada)
+    const pmdIds = [bossId!, ...this.finaleMembers.map((m) => m.id), ...foes.map((c) => c.id), ...summonCards.map((c) => c.id), ...(legendCard ? [legendCard.id] : []), ...[miniCard, guardCard].flatMap((c) => (c ? [c.id] : [])), ...(helpers ? this.arceusHelpers(okGuard) : []), this.playerPmdId()];
+    const pmd = loadPmd(this, pmdIds).catch(() => new Map<number, PmdSheet>());
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       // Sprites pixel: escalado sin suavizar para que se vean nítidos
       for (const [key] of sheets) {
@@ -1574,17 +1581,13 @@ export class GameScene extends Phaser.Scene {
           if (this.textures.exists(tex)) this.textures.get(tex).setFilter(Phaser.Textures.FilterMode.NEAREST);
         }
       }
-      // Sprites animados de 8 direcciones (T31). El shiny usa la hoja shiny de SpriteCollab (o la normal recoloreada)
-      const pmdIds = [bossId!, ...this.finaleMembers.map((m) => m.id), ...foes.map((c) => c.id), ...summonCards.map((c) => c.id), ...(legendCard ? [legendCard.id] : []), ...[miniCard, guardCard].flatMap((c) => (c ? [c.id] : [])), ...this.arceusKinds.map((k) => Number(k.key.slice(4))), this.playerPmdId()];
-      loadPmd(this, pmdIds)
-        .catch(() => new Map<number, PmdSheet>())
-        .then((m) => {
-          this.pmd = m;
-          loading.destroy();
-          this.startFloor();
-          // Misiones de "llega al piso N (sin curarte)"
-          this.mission({ kind: 'floor', floor: this.floorNum, healed: this.healedRun });
-        });
+      Promise.all([pmd, helpers]).then(([m]) => {
+        this.pmd = m;
+        loading.destroy();
+        this.startFloor();
+        // Misiones de "llega al piso N (sin curarte)"
+        this.mission({ kind: 'floor', floor: this.floorNum, healed: this.healedRun });
+      });
     });
     this.load.start();
   }
@@ -7425,11 +7428,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.scene.pause();
   }
 
-  /** Carga los ayudantes de Arceus (legendarios/singulares y ultraentes). */
+  /** Ayudantes de Arceus de este piso (legendarios/singulares y ultraentes). */
+  private arceusHelpers = (ok: (id: number) => boolean) => arceusHelperIds(mulberry32((this.floorSeed ^ 0x493a7c15) >>> 0), 6, ok);
+
+  /** Carga los ayudantes de Arceus. */
   private async loadArceusHelpers(ok: (id: number) => boolean, index: readonly SpeciesFact[]) {
-    const ids = arceusHelperIds(mulberry32((this.floorSeed ^ 0x493a7c15) >>> 0), 6, ok);
-    const cards = (await Promise.all(ids.map((id) => fetchPokemonCard(id).catch(() => null)))).filter((c) => c !== null);
-    // Sus sprites (como en adminBossHere): se cargan aquí para no tocar la carga del piso
+    const cards = (await Promise.all(this.arceusHelpers(ok).map((id) => fetchPokemonCard(id).catch(() => null)))).filter((c) => c !== null);
+    // Sus sprites (como en adminBossHere), a la vez que los del piso
     await new Promise<void>((done) => {
       let n = 0;
       for (const c of cards) {
