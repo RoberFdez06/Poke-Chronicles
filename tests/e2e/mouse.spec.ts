@@ -42,7 +42,7 @@ test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', a
   // Primera partida: modo Normal → hueco vacío → región ("Volver" a los huecos) → inicial → partida
   await clickText(page, 'Menu', 'Jugar');
   await waitScene(page, 'Mode');
-  await clickText(page, 'Mode', 'Normal'); // el cuadro del modo Normal es el primer texto con ese nombre
+  await clickText(page, 'Mode', 'Normal'); // el nombre de su cuadro
   await waitScene(page, 'Slots');
   await clickText(page, 'Slots', 'Hueco 1');
   await waitScene(page, 'FirstStarter');
@@ -85,7 +85,7 @@ test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', a
   // Continuar desde el hueco (diálogo: Cancelar primero, luego Continuar)
   await clickText(page, 'Menu', 'Jugar');
   await waitScene(page, 'Mode');
-  await clickText(page, 'Mode', 'Normal'); // el cuadro del modo Normal es el primer texto con ese nombre
+  await clickText(page, 'Mode', 'Normal'); // el nombre de su cuadro
   await waitScene(page, 'Slots');
   await clickText(page, 'Slots', 'Hueco 1');
   await page.waitForTimeout(300);

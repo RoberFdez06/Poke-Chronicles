@@ -3164,7 +3164,7 @@ fuera, tutorial de verdad en cada modo y «pulir todo que no falte nada».
   los menús (azul noche con metal labrado), pantalla de modos con ocho escenas (`modeArt.ts`), VS de los jefes y cartel de piso
   con una panorámica por bioma.
 - **Una sola interfaz de partida**: a pantalla completa en todos los modos, también en móvil y en la Defensa de torres. Se
-  quita la clásica y su ajuste («Interfaz de partida»). Los datos y botones van sobre las paredes: nunca tapan suelo ni puertas.
+  quita la clásica y su ajuste («Interfaz de partida»).
 - **Tutorial con Nora** (`bossTutorial.ts`, `tutorialPanel.ts`, `tutorialProps.ts`): sala a sala, cada paso se hace de verdad y no
   se puede perder. Los siete modos de salas comparten lo básico (solo la primera vez) y añaden lo suyo: rondas, trampilla,
   avisos del jefe, trampas de la Torre, diario y código. La Defensa tiene el suyo (`towerDefense/lessons.ts`). Los pasos se
@@ -3175,7 +3175,7 @@ fuera, tutorial de verdad en cada modo y «pulir todo que no falte nada».
   de luz para subir.
 - **Defensa de torres** (`tdGround.ts`, `tdThings.ts`, puestos por `tdStage.ts`): todo el suelo del nivel es un solo dibujo a 32
   píxeles por casilla (camino de cada bioma, casillas libres, marcas del tipo y 23 terrenos), y encima el refugio con sus
-  daños, los remolinos, las peanas por nivel, los obstáculos de cada tipo, barreras y trampas. Antes se repintaban con
+  daños, las peanas por nivel, los obstáculos de cada tipo, barreras y trampas. Antes se repintaban con
   `Graphics` en cada fotograma; ahora son imágenes y solo se redibuja lo que se mueve.
 - **Pies en el suelo** (`spriteFeet.ts`): la medida de los pies de cada fotograma sale de GameScene y la usa también la Defensa:
   los enemigos flotaban sobre su sombra y las torres sobre su peana.
@@ -3184,3 +3184,28 @@ fuera, tutorial de verdad en cada modo y «pulir todo que no falte nada».
 - Detalles: hojas y tallos al cortar la hierba, ojos inclinados que parpadean en la sala a oscuras, sombras con píxeles finos
   (las pequeñas eran un rectángulo) y las flores que quedaban a medias bajo una charca ya no se ven.
 - Sin dependencias nuevas. `RunSave` no cambia. Daños, vidas, recargas y cuerpos de colisión, tampoco.
+
+## 26/12/2026 · Sin franjas a los lados y salas nuevas (rama `rediseno`)
+Roberto: «¿Por qué mantienes las franjas laterales? El juego a pantalla completa» y «currarnos más el diseño de las salas, las
+puertas y las paredes, que el gameplay sea bonito».
+
+- **Pantalla completa de verdad** (`hudBig.ts`): la cámara se acerca hasta que las paredes de la sala tocan los dos bordes
+  (`coverZoom`), mida lo que mida la ventana. En 16:9 la sala cabe entera; en pantallas más largas la cámara sigue al jugador.
+  Las cinemáticas tampoco enseñan lo de fuera (`keepInside`). Los datos van pequeños, por las paredes y las esquinas.
+- **Salas de 22 columnas** (antes 20) para llenar 16:9 sin deformar nada: las plantillas siguen dibujadas en 20 y
+  `parseTemplate` las ensancha. `RUN_VERSION` pasa a 31; `migrateV30` mueve lo que había en el suelo de una partida guardada.
+- **Defensa de torres** (`deskTd.ts`): sin columnas. El mapa pasa de 16 a 20 columnas (`cell16` reparte las plantillas) y es
+  una sala que llega a los cuatro bordes; la ficha de lo elegido flota en el lado contrario. Como los caminos son más largos,
+  `BASE_SPEED` sube de 1,35 a 1,45: probado con el jugador automático, cada nivel queda igual de difícil que antes.
+- **Los enemigos de la Defensa salen por puertas** en la pared, que se abren al empezar la oleada y se cierran al acabar; las de
+  las rutas selladas, cerradas. En sus primeras casillas se dibujan viniendo de dentro (`enemyPos`); la lógica no cambia.
+- **Paredes** (`roomWalls.ts`, puestas por `wallSet.ts`): tiras que casan a lo largo, esquinas y salientes de cada bioma (árboles,
+  peñascos con cristales, arrecife, basalto con lava, sillares góticos, fachadas, ventisqueros, manglar y cristal entre nubes).
+  Lo que crece asoma por el suelo. Valen para salas normales, grandes, en L, con entrantes y para la Defensa. Antes era la
+  misma pared de ladrillo con otro color.
+- **Puertas** (`doorArt.ts`, `doors.ts`): pilares, dintel y hojas de lo que hay en cada bioma, con la luz y el medallón de adónde
+  llevan. La del jefe es de hierro, con cuernos y fuego en todos. La de arriba sale un poco hacia la sala para verse entera.
+- **Suelos** (`floorArt.ts`): cueva, volcán, torre, ciudad y cumbre se pintan ya como los demás. Fuera las baldosas viejas de
+  `tiles.ts` y los adornos sueltos de `wallArt.ts`.
+- Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
+- Sin dependencias nuevas.

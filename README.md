@@ -121,7 +121,8 @@ y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el prin
 | Pausa | Esc o P | Botón ❚❚ | Start |
 
 La partida ocupa toda la pantalla en todos los modos, también en el móvil: los datos y los botones van en las esquinas y
-sobre las paredes, sin tapar el suelo ni las puertas.
+sobre las paredes, sin tapar las puertas. Cada bioma tiene sus paredes, sus puertas y su suelo, y la luz de cada puerta dice
+adónde lleva: azul, otra sala; rojo, el jefe; dorado, un objeto; verde, la tienda; rosa, el Centro; blanco, un reto.
 
 En **Ajustes > Ayudas y accesibilidad** puedes bajar el daño que recibes, frenar el juego, activar el apuntado automático y
 quitar las sacudidas y los destellos.

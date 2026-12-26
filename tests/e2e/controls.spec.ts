@@ -53,11 +53,11 @@ test.describe('Móvil', () => {
     await toGame(page);
     expect(await gameProp(page, (g) => g.touch !== undefined)).toBe(true);
     await page.screenshot({ path: 'test-results/screens/22-tactil.png' });
-    // Joystick izquierdo: centro en (120, 968) de 1920×1080; se arrastra hacia la derecha
+    // El joystick sale donde se pone el dedo, en la mitad izquierda y fuera de los botones; se arrastra hacia la derecha
     const box = (await page.locator('canvas').boundingBox())!;
     const at = (x: number, y: number) => [box.x + (x * box.width) / 1920, box.y + (y * box.height) / 1080] as const;
-    const [sx, sy] = at(120, 968);
-    const [ex, ey] = at(200, 968);
+    const [sx, sy] = at(480, 640);
+    const [ex, ey] = at(560, 640);
     await page.mouse.move(sx, sy);
     await page.mouse.down();
     await page.mouse.move(ex, ey, { steps: 4 });

@@ -32,7 +32,7 @@ export const useLocalSave = (page: Page) =>
   page.addInitScript(() => {
     localStorage.setItem('pokeisaac.dev.local', '1');
     if (localStorage.getItem('pokeisaac.tutorial') === null) {
-      localStorage.setItem('pokeisaac.tutorial', JSON.stringify({ seen: [], off: false, practice: ['normal', 'waves', 'endless', 'bossrush', 'tower'] }));
+      localStorage.setItem('pokeisaac.tutorial', JSON.stringify({ seen: [], off: false, practice: ['normal', 'waves', 'endless', 'bossrush', 'tower', 'daily', 'code', 'towerdef'] }));
     }
   });
 
@@ -288,7 +288,8 @@ export const padAxes = (page: Page, axes: [number, number, number, number]) =>
 // --- Ratón (T29): clic sobre un texto de la pantalla, esté donde esté (cámaras con zoom y bandas incluidas) ---
 
 /**
- * Hace clic en el centro del primer texto de la escena `key` que contiene `label` (también dentro de contenedores).
+ * Hace clic en el centro del primer texto de la escena `key` que contiene `label` (también dentro de contenedores); si alguno
+ * está dentro de un contenedor que se pulsa (un cuadro o un botón), en ese.
  * `cam`: nombre de la cámara que lo pinta (en la partida, el HUD va en la cámara 'hud').
  */
 export async function clickText(page: Page, key: string, label: string, cam = '') {
@@ -303,7 +304,8 @@ export async function clickText(page: Page, key: string, label: string, cam = ''
           if ((o as Phaser.GameObjects.Container).list) walk((o as Phaser.GameObjects.Container).list);
         });
       walk(sc.children.list);
-      const t = all.find((o) => o.type === 'Text' && (o as Phaser.GameObjects.Text).visible && (o as Phaser.GameObjects.Text).text.includes(l)) as Phaser.GameObjects.Text | undefined;
+      const found = all.filter((o) => o.type === 'Text' && (o as Phaser.GameObjects.Text).visible && (o as Phaser.GameObjects.Text).text.includes(l)) as Phaser.GameObjects.Text[];
+      const t = found.find((o) => o.parentContainer?.input) ?? found[0];
       if (!t) return null;
       const b = t.getBounds();
       const cam = (cn && sc.cameras.getCamera(cn)) || sc.cameras.main;

@@ -151,7 +151,10 @@ export class ModeScene extends Phaser.Scene {
       drawBox(bg.clear(), -w / 2, -h / 2, w, h, { selected: on });
       // Móvil: zona de toque de al menos 64 de alto
       const hitH = mobileUi() ? Math.max(h, 64) : h;
-      box.setSize(w, h).setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, (h - hitH) / 2, w, hitH), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
+      box.setSize(w, h);
+      // La zona crece con el texto: volver a llamar a setInteractive no cambia la que ya tiene
+      if (box.input) (box.input.hitArea as Phaser.Geom.Rectangle).setTo(0, (h - hitH) / 2, w, hitH);
+      else box.setInteractive({ hitArea: new Phaser.Geom.Rectangle(0, (h - hitH) / 2, w, hitH), hitAreaCallback: Phaser.Geom.Rectangle.Contains, useHandCursor: true });
     };
     paint(false);
     box.on('pointerover', () => paint(true));
