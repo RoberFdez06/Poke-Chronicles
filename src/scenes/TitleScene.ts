@@ -91,7 +91,6 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private startIntro(ball: Phaser.GameObjects.Image, logo: Phaser.GameObjects.Image, sub: Phaser.GameObjects.Text, press: Phaser.GameObjects.Text) {
-    const u = DH / 640;
     const H = DH;
     playMenuMusic();
     softMusicIn(2600);

@@ -184,11 +184,10 @@ import { POWER_METER_MAX } from '../data/powerMeter';
 import { loadSpeciesIndex as loadSpeciesFacts } from '../data/speciesIndex';
 import { MODE_LABEL as ADMIN_MODE_LABEL, RUN_MODES, TOWER_FLOORS } from '../data/modes';
 import { bombExplosion, bombFuse } from '../ui/art/bombFx';
-import { fallConceptFx } from '../ui/art/fallArt';
 import { clearWave, pixBlast, pixDebris, pixRing } from '../ui/art/pixelFx';
 import { onStage, openStages, stageGraphics } from '../ui/art/pixelStage';
 import { armMuzzle, drawBossLaser, drawShockRing, hazardBlast, hazardWarn, laserWarn, patternMuzzle, patternWarn, ringWarn, shockLaunch, shockWarn, shotTrails, spiralEndBurst, spiralWarn, vortexCharge } from '../ui/art/bossPatternFx';
-import { arenaChasm, arenaFallFx, fallStyleOf, arenaLanding, arenaLetterbox, arenaQuake } from '../ui/art/arenaArt';
+import { collapse, dropIn, letterbox } from '../ui/art/collapse';
 import { zImpactFx, zMoveFx } from '../ui/art/formsFx';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark } from '../data/darkMon';
@@ -8553,39 +8552,35 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     sfx('enrage');
     this.notify(FALL_WARNING, { kind: 'danger', icon: 'star' });
     const cam = this.cameras.main;
-    // Derrumbe épico: el temblor crece, la cámara se acerca, salen grietas desde el jefe y las losas caen (arenaQuake)
-    cam.shake(FALL_SHAKE_MS + FALL_FADE_MS, 0.014);
-    if (!lowFx()) {
-      this.time.delayedCall(FALL_SHAKE_MS * 0.55, () => cam.flash(140, 255, 220, 160));
-      this.time.delayedCall(FALL_SHAKE_MS * 0.85, () => cam.flash(140, 255, 220, 160));
-    }
+    // El jefe ruge y el suelo se parte desde sus pies; las losas caen de fuera hacia dentro y al final caen ellos (collapse.ts)
     const i = this.arena();
-    const AW = i.x1 - i.x0;
-    const AH = i.y1 - i.y0;
-    this.arenaObjs.push(...arenaQuake(this, i.x0, i.y0, AW, AH, b.x, b.y, FALL_SHAKE_MS));
+    const ids = this.groupIds(room);
+    const actors = () => [b, this.player, ...(this.enemies.getChildren() as Sprite[]).filter((e) => e !== b)].filter((e) => e.active && e.visible);
+    const glow = FALL_GLOW[fall.theme];
+    this.arenaObjs.push(collapse(this, {
+      x0: i.x0, y0: i.y0, w: i.x1 - i.x0, h: i.y1 - i.y0,
+      theme: fall.theme, glow, rock: this.biome.colors.rock, seed,
+      actors: actors(),
+      props: [...ids.flatMap((id) => this.obstacleObjs.get(id) ?? []), ...[...this.rocks].filter(([k]) => ids.includes(Number(k.split(':')[0]))).flatMap(([, v]) => v)],
+      ms: FALL_SHAKE_MS, last: FALL_FADE_MS,
+    }));
+    cam.shake(FALL_SHAKE_MS + FALL_FADE_MS, 0.005);
+    pixRing(this, b.x, b.y + 16, 260, glow, 520, 4.4);
+    this.tweens.add({ targets: b, scale: b.scale * 1.12, duration: 160, yoyo: true });
     if (!lowFx()) {
-      // Cinemática corta: bandas de cine, gran grieta que parte la sala por el jefe, rugido con cámara lenta y sacudida del jefe
-      arenaLetterbox(this, this.scale.width, this.scale.height, 260, FALL_SHAKE_MS - 260 + FALL_FADE_MS, 300);
-      // Derrumbe propio de cada jefe según su concepto (Dialga rebobina el tiempo, Palkia rasga el espacio, Giratina voltea
-      // el suelo…); los de un solo elemento y los demás, el de su tipo (Moltres fuego, Articuno ventisca…)
-      this.arenaObjs.push(arenaChasm(this, i.x0, i.y0, AW, AH, b.x, b.y, FALL_SHAKE_MS, FALL_GLOW[fall.theme]));
-      const style = fallStyleOf(b.getData('speciesId') as number | undefined, (b.getData('btypes') as string[] | undefined) ?? this.bossTypes);
-      this.arenaObjs.push(fallConceptFx(this, fall.theme, i.x0, i.y0, AW, AH, b.x, b.y, FALL_SHAKE_MS) ?? arenaFallFx(this, style, i.x0, i.y0, AW, AH, b.x, b.y, FALL_SHAKE_MS));
-      this.time.delayedCall(FALL_SHAKE_MS * 0.3, () => {
-        sfx('enrage');
-        cam.flash(180, 255, 255, 255);
-        this.tweens.timeScale = 0.4;
-        this.tweens.add({ targets: b, scale: b.scale * 1.12, duration: 160, yoyo: true, repeat: 2 });
-        this.time.delayedCall(450, () => { this.tweens.timeScale = 1; });
-      });
+      cam.flash(160, 255, 255, 255);
+      letterbox(this, 260, FALL_SHAKE_MS - 260 + FALL_FADE_MS, 300);
     }
+    this.time.delayedCall(FALL_SHAKE_MS * 0.4, () => sfx('boom'));
     this.time.delayedCall(FALL_SHAKE_MS, () => cam.fadeOut(FALL_FADE_MS, 0, 0, 0));
     this.time.delayedCall(FALL_SHAKE_MS + FALL_FADE_MS, () => this.swapArena(room, fall, b));
     this.time.delayedCall(FALL_SHAKE_MS + FALL_FADE_MS + FALL_HOLD_MS, () => {
       fadeCameraIn(cam, FALL_FADE_MS);
-      cam.shake(320, 0.018);
-      sfx('boom');
-      arenaLanding(this, this.player.x, this.player.y + 10, FALL_GLOW[fall.theme]);
+      dropIn(this, actors(), glow, (n) => {
+        if (n > 1) return;
+        cam.shake(n ? 160 : 260, n ? 0.006 : 0.014);
+        sfx('boom');
+      });
     });
     this.time.delayedCall(FALL_TOTAL_MS + FALL_LOOK_MS, () => this.releaseArenaHold());
   }
