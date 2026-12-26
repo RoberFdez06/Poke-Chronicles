@@ -120,6 +120,12 @@ function startGame() {
     // Sin suavizar los bordes de las formas (cuatro muestras por píxel): en pixel art no aporta nada y en una gráfica
     // integrada es lo que más pesa. Las texturas y las letras no cambian
     render: { antialiasGL: false, powerPreference: 'high-performance' },
+    // Los efectos de Phaser (brillos, desenfoques…) no se usan: prepararlos reservaba 100 lienzos en la gráfica (más de
+    // 150 MB) y 14 programas en cada arranque. El filtro de la partida (ui/art/pixelStage.ts) se registra aparte
+    disablePreFX: true,
+    disablePostFX: true,
+    // El sonido va por ui/audio.ts, con su propio contexto
+    audio: { noAudio: true },
     physics: { default: 'arcade', arcade: { debug: false } },
     input: { gamepad: true },
     // Una imagen que tarda más de 8 s cuenta como fallida (y se usa la genérica)
