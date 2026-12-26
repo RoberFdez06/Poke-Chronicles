@@ -13,7 +13,7 @@ import { mixColor } from './tint.ts';
 
 /** Lo que asoma por detrás del muro (copas, peñascos), el largo del dibujo y lo hondo: eso, la pared y los cascotes del suelo (píxeles; uno son 1,25 unidades del mundo). */
 export const CRACK_BACK = 16;
-export const CRACK_LONG = 136;
+export const CRACK_LONG = 156;
 export const CRACK_DEEP = CRACK_BACK + WALL_T + 22;
 const C = CRACK_LONG / 2;
 /** Dónde está el golpe, de fuera hacia la sala, y hasta dónde llega el muro a cada lado. */
