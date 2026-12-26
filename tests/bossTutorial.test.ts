@@ -1,14 +1,14 @@
-// Ejecutar con `npm test`. Tutorial de práctica (bossTutorial.ts): sala de entrenamiento, dos combates y Arceus.
+// Ejecutar con `npm test`. Tutorial (bossTutorial.ts): el curso de Nora por salas, las lecciones cortas y Arceus.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  advance, bossHpFloor, currentStep, enterSandbox, enterStage, hasTutorial, inSandbox, leaveSandbox, markPracticed, needsMoreFoes,
-  newTutorial, practiced, PRACTICE_FOES, refillHp, shortCooldown, shouldOfferTutorial, skipAll, stageCounter, stageOf, stageOfRoom,
-  stepCounter, stepText, storageCopy, TUT_ROOM, TUT_STAGES, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, tutButtons, tutorialFloor,
-  tutorialModeFor, tutorialStats, tutorialSteps,
+  advance, bossHpFloor, currentStep, enterSandbox, enterStage, goalCount, hasTutorial, inSandbox, isLesson, knowsBasics, leaveSandbox, LOOT_ROCKS,
+  markPracticed, newTutorial, nextWave, pageText, pendingTalk, practiced, PRACTICE_FOES, refillHp, shortCooldown, shouldOfferTutorial, skipAll,
+  stageInfo, stageOf, stageOfRoom, storageCopy, talkDone, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, tutButtons, tutorialFloor,
+  tutorialModeFor, tutorialPlan, tutorialStats, tutorialSteps, type TutProgress,
 } from '../src/data/bossTutorial.ts';
 import { DIR_DELTA, DIRS, OPPOSITE, repairBossArena, BOSS_ARENA_MIN } from '../src/level/floorGen.ts';
-import { layoutFor } from '../src/level/roomLayouts.ts';
+import { COLS, layoutFor, ROWS } from '../src/level/roomLayouts.ts';
 import { activeById } from '../src/data/synergies.ts';
 import { activeStorage, MemoryStorage, setActiveStorage } from '../src/data/storage.ts';
 import { emptyTutorial, parseTutorial } from '../src/data/tutorial.ts';
@@ -22,190 +22,207 @@ test('modos con tutorial: todos los de GameScene; el diario y el código usan el
   assert.equal(hasTutorial('towerdef'), false);
 });
 
-test('los pasos cubren jefe, escudo, fases, frenesí, parry, esquiva, formas, fusiones, guía y el modo', () => {
+const LESSONS = TUTORIAL_MODES.flatMap((m) => [false, true].map((short) => ({ m, short, tag: `${m}${short ? ' corta' : ''}` })));
+/** Lleva la guía hasta el paso `id`, escuchando a Nora y saltando los objetivos. */
+const goTo = (p: TutProgress, id: string) => {
+  for (let i = 0; i < 80 && currentStep(p) && currentStep(p)!.id !== id; i++) if (pendingTalk(p).length) talkDone(p) || advance(p, 'continue'); else advance(p, 'continue');
+  assert.equal(currentStep(p)?.id, id);
+};
+
+test('el curso enseña a jugar entero antes del jefe, y la lección corta solo lo que cambia', () => {
+  const ids = (m: (typeof TUTORIAL_MODES)[number], short = false) => tutorialSteps(m, short).map((s) => s.id);
   for (const m of TUTORIAL_MODES) {
-    const ids = tutorialSteps(m).map((s) => s.id);
-    for (const id of ['move', 'shoot', 'power', 'active', 'fight', 'bars', 'phases', 'frenzy', 'parry', 'dash', 'transform', 'fusion', 'guide', 'mode', 'finish']) assert.ok(ids.includes(id), `${m}: ${id}`);
-    assert.equal(new Set(ids).size, ids.length);
-    const all = tutorialSteps(m).map((s) => s.text).join(' ');
-    assert.match(all, /33 %/);
-    assert.match(all, /Mega Piedra/);
+    for (const id of ['move', 'shoot', 'power', 'active', 'dash', 'parry', 'key', 'chest', 'item', 'bomb', 'potion', 'fight', 'map', 'mode', 'form', 'win']) assert.ok(ids(m).includes(id), `${m}: ${id}`);
+    assert.equal(new Set(ids(m)).size, ids(m).length);
+    const all = tutorialSteps(m).flatMap((s) => (s.talk ?? []).map((t) => t.text)).join(' ');
+    for (const word of ['poderes', 'parry', 'esquiva', 'llave', 'bomba', 'poción', 'mapa', 'Poké Ball', 'escudo azul', 'fusionar']) assert.ok(all.includes(word), `${m}: habla de ${word}`);
   }
-  // El paso del modo cambia según el modo
-  const modeText = (m: (typeof TUTORIAL_MODES)[number]) => tutorialSteps(m).find((s) => s.id === 'mode')!.text;
-  assert.equal(new Set(TUTORIAL_MODES.map(modeText)).size, TUTORIAL_MODES.length);
+  // Normal no tiene lección corta: es donde se aprende todo
+  assert.deepEqual(ids('normal', true), ids('normal'));
+  assert.deepEqual(ids('waves', true), ['mode', 'door1', 'fight', 'bye']);
+  assert.deepEqual(ids('endless', true), ['mode', 'door1', 'fight', 'bye']);
+  assert.deepEqual(ids('bossrush', true), ['mode', 'door1', 'form', 'win']);
+  assert.deepEqual(ids('tower', true), ['mode', 'door1', 'form', 'win']);
+  // Lo que se cuenta del modo cambia de uno a otro
+  const text = (m: (typeof TUTORIAL_MODES)[number]) => tutorialSteps(m).find((s) => s.id === 'mode')!.talk!.map((t) => t.text).join(' ');
+  assert.equal(new Set(TUTORIAL_MODES.map(text)).size, TUTORIAL_MODES.length);
 });
 
-test('en táctil los pasos no hablan de teclas ni del mando', () => {
-  for (const s of tutorialSteps('normal')) {
-    const t = stepText(s, true);
-    assert.doesNotMatch(t, /W A S D|stick|cruceta|Mayús|\bRT\b|\bF,|\bLB\b|Espacio|teclas|clic/, s.id);
+test('las salas van en orden y cada una acaba con su puerta', () => {
+  for (const { m, short, tag } of LESSONS) {
+    const plan = tutorialPlan(m, short);
+    const steps = tutorialSteps(m, short);
+    const order = steps.map((s) => plan.indexOf(s.stage));
+    assert.ok(order.every((n) => n >= 0), tag);
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), tag);
+    assert.deepEqual([...new Set(steps.map((s) => s.stage))], [...plan], tag);
+    for (const st of plan.slice(0, -1)) assert.equal(steps.filter((s) => s.stage === st).at(-1)!.goal?.until, 'room', `${tag}: ${st}`);
+    // Todo paso explica algo o pide algo, y nada de antes del jefe pide algo que solo pasa contra él
+    assert.ok(steps.every((s) => s.talk?.length || s.goal), tag);
+    assert.ok(steps.filter((s) => s.stage !== 'boss').every((s) => s.goal?.until !== 'transform' && s.goal?.until !== 'win'), tag);
   }
-  assert.doesNotMatch(Object.values(tutButtons(true)).join(' '), /R3|L3|\bT\b|\bN\b/);
-  assert.match(tutButtons(false).next, /T/);
-});
-
-test('avance: los pasos de acción esperan su acción; continuar avanza cualquiera; saltar acaba', () => {
-  const p = newTutorial('waves');
-  assert.equal(currentStep(p)!.id, 'intro');
-  assert.equal(advance(p, 'parry'), false);
-  assert.equal(advance(p, 'continue'), true);
-  assert.equal(currentStep(p)!.id, 'move');
-  assert.equal(advance(p, 'shoot'), false);
-  assert.equal(advance(p, 'move'), true);
-  assert.equal(advance(p, 'shoot'), true);
-  assert.equal(stepCounter(p), `Paso 4/${tutorialSteps('waves').length}`);
-  assert.equal(currentStep(p)!.id, 'power');
-  assert.equal(advance(p, 'active'), false);
-  assert.equal(advance(p, 'power'), true);
-  assert.equal(advance(p, 'active'), true);
-  assert.equal(advance(p, 'dash'), true);
-  assert.equal(currentStep(p)!.id, 'door');
-  while (currentStep(p)?.id !== 'parry') advance(p, 'continue');
-  assert.equal(advance(p, 'dash'), false);
-  assert.equal(advance(p, 'clear'), false);
-  assert.equal(advance(p, 'parry'), true);
-  assert.equal(currentStep(p)!.id, 'finishoff');
-  assert.equal(advance(p, 'clear'), true);
-  while (!p.done) advance(p, 'continue');
-  assert.equal(currentStep(p), null);
-  assert.equal(advance(p, 'continue'), false);
-  const q = newTutorial('tower');
-  skipAll(q);
-  assert.ok(q.done);
-});
-
-test('orden de las salas: lo básico se aprende sin enemigos y Arceus no sale hasta la última', () => {
-  for (const m of TUTORIAL_MODES) {
-    const steps = tutorialSteps(m);
-    // Las etapas van seguidas y en orden: entrenamiento, primer combate, defensa y jefe
-    const order = steps.map((s) => TUT_STAGES.indexOf(s.stage));
-    assert.deepEqual(order, [...order].sort((a, b) => a - b), m);
-    assert.deepEqual([...new Set(steps.map((s) => s.stage))], [...TUT_STAGES], m);
-    const stage = (id: string) => steps.find((s) => s.id === id)!.stage;
-    for (const id of ['intro', 'move', 'shoot', 'power', 'active', 'dash']) assert.equal(stage(id), 'calm', id);
-    assert.equal(stage('fight'), 'fight');
-    assert.equal(stage('parry'), 'defend');
-    for (const id of ['bars', 'phases', 'frenzy', 'transform', 'mode', 'finish']) assert.equal(stage(id), 'boss', id);
-    // La guía empieza en la sala sin enemigos y ya no dice que sea un combate contra el jefe
-    assert.equal(steps[0].stage, 'calm');
-    assert.match(steps[0].text, /no hay enemigos/);
-    // Cada sala menos la última acaba con «cruza la puerta» (espera a entrar en la siguiente)
-    for (const st of ['calm', 'fight', 'defend'] as const) assert.equal(steps.filter((s) => s.stage === st).at(-1)!.until, 'room', st);
-    // Ningún paso anterior a la sala del jefe se gatea a algo que solo pasa contra un jefe
-    assert.ok(steps.filter((s) => s.stage !== 'boss').every((s) => s.until !== 'transform'));
-    // Solo el parry necesita enemigos vivos, y está en una sala de combate de práctica
-    assert.deepEqual(steps.filter((s) => s.needsFoes).map((s) => s.id), ['parry']);
-  }
-  assert.equal(PRACTICE_FOES.calm, 0);
-  assert.ok(PRACTICE_FOES.fight >= 1 && PRACTICE_FOES.fight <= PRACTICE_FOES.defend && PRACTICE_FOES.defend <= 4);
+  // Solo hay enemigos en la sala de combate; las demás nacen limpias
+  for (const st of tutorialPlan('normal', false)) assert.equal(PRACTICE_FOES[st] > 0, st === 'fight', st);
+  assert.deepEqual(tutorialPlan('normal', false).filter((s) => !isLesson(s)), ['fight', 'boss']);
   assert.ok(activeById(TUTORIAL_ACTIVE), 'el objeto activo del tutorial existe');
 });
 
-test('piso del tutorial: tres salas en fila y la arena del jefe al final, con las puertas emparejadas', () => {
-  const f = tutorialFloor(1234);
-  assert.equal(f.startId, TUT_ROOM.calm);
-  assert.equal(f.bossId, TUT_ROOM.boss);
-  assert.deepEqual(f.rooms.map((r) => r.id), f.rooms.map((_, i) => i));
-  assert.deepEqual(f.rooms.slice(0, 3).map((r) => r.kind), ['start', 'combat', 'combat']);
-  const boss = f.rooms.filter((r) => r.kind === 'boss');
-  assert.ok(boss.length >= BOSS_ARENA_MIN);
-  assert.deepEqual(f.groups, [boss.map((r) => r.id)]);
-  assert.ok(boss.every((r) => r.group === 0));
-  assert.ok(f.rooms.filter((r) => r.kind !== 'boss').every((r) => r.group === undefined));
-  // La arena ya es una sola sala grande: el seguro de GameScene no la toca
-  assert.equal(repairBossArena(f), f);
-  const at = new Map(f.rooms.map((r) => [`${r.gx},${r.gy}`, r.id]));
-  assert.equal(at.size, f.rooms.length);
-  for (const r of f.rooms) {
-    assert.ok(r.gx >= 0 && r.gx < f.cols && r.gy >= 0 && r.gy < f.rows);
-    for (const d of DIRS) {
-      const to = r.doors[d];
-      if (to === undefined) continue;
-      // Cada puerta da a la casilla vecina de ese lado y esa casilla tiene la puerta de vuelta
-      assert.equal(at.get(`${r.gx + DIR_DELTA[d].dx},${r.gy + DIR_DELTA[d].dy}`), to, `${r.id}:${d}`);
-      assert.equal(f.rooms[to].doors[OPPOSITE[d]], r.id, `${to}:${OPPOSITE[d]}`);
+test('en táctil no se habla de teclas ni del mando, y en ninguno se nombran: van dibujadas', () => {
+  for (const { m, short, tag } of LESSONS)
+    for (const s of tutorialSteps(m, short))
+      for (const t of [...(s.talk ?? []).flatMap((p) => [pageText(p, true), pageText(p, false)]), s.goal?.text ?? '']) assert.doesNotMatch(t, /W A S D|stick|cruceta|Mayús|\bRT\b|\bLB\b|Espacio|tecla|clic/, `${tag} ${s.id}`);
+  assert.doesNotMatch(Object.values(tutButtons(true)).join(' '), /R3|L3|\bT\b|\bN\b/);
+  assert.match(tutButtons(false).next, /T/);
+  assert.equal(pageText({ text: 'a', touch: 'b' }, true), 'b');
+  assert.equal(pageText({ text: 'a', touch: 'b' }, false), 'a');
+  assert.equal(pageText({ text: 'a' }, true), 'a');
+});
+
+test('primero habla Nora y luego se hace: el objetivo no cuenta hasta haberla oído', () => {
+  const p = newTutorial('normal');
+  assert.equal(currentStep(p)!.id, 'move');
+  assert.ok(pendingTalk(p).length > 1);
+  assert.equal(advance(p, 'mark'), 'no');
+  assert.equal(advance(p, 'continue'), 'no');
+  assert.equal(talkDone(p), false); // tiene objetivo: no cambia de paso
+  assert.deepEqual(pendingTalk(p), []);
+  assert.deepEqual(goalCount(p), { n: 0, of: 3 });
+  assert.equal(advance(p, 'target'), 'no');
+  assert.equal(advance(p, 'mark'), 'count');
+  assert.equal(advance(p, 'mark'), 'count');
+  assert.deepEqual(goalCount(p), { n: 2, of: 3 });
+  assert.equal(advance(p, 'mark'), 'step');
+  assert.equal(currentStep(p)!.id, 'shoot');
+  assert.deepEqual(goalCount(p), { n: 0, of: 3 });
+  // Saltar el paso lo da por hecho entero
+  talkDone(p);
+  assert.equal(advance(p, 'continue'), 'step');
+  assert.equal(currentStep(p)!.id, 'door1');
+  // Cruzar la puerta cuenta aunque no haya dado tiempo a oírla
+  assert.equal(advance(p, 'room'), 'step');
+  assert.equal(currentStep(p)!.id, 'power');
+  // Un paso sin objetivo acaba al cerrar la charla
+  goTo(p, 'map');
+  assert.equal(advance(p, 'continue'), 'no');
+  assert.equal(talkDone(p), true);
+  assert.equal(currentStep(p)!.id, 'mode');
+});
+
+test('cada lección se puede acabar jugando y también saltando pasos', () => {
+  for (const { m, short, tag } of LESSONS) {
+    const p = newTutorial(m, short);
+    for (let i = 0; i < 200 && !p.done; i++) {
+      const s = currentStep(p)!;
+      if (pendingTalk(p).length) { talkDone(p); continue; }
+      assert.ok(s.goal, `${tag} ${s.id}`);
+      p.heard = true;
+      advance(p, s.goal.until);
     }
+    assert.ok(p.done, tag);
+    assert.equal(currentStep(p), null);
+    assert.equal(advance(p, 'continue'), 'no');
+    assert.equal(talkDone(p), false);
+    const q = newTutorial(m, short);
+    skipAll(q);
+    assert.ok(q.done && !pendingTalk(q).length);
   }
-  // Camino único de izquierda a derecha: inicio → combate → combate → jefe
-  assert.deepEqual(f.rooms[0].doors, { right: 1 });
-  assert.deepEqual(f.rooms[1].doors, { left: 0, right: 2 });
-  assert.deepEqual(f.rooms[2].doors, { left: 1, right: TUT_ROOM.boss });
-  // A la arena solo se entra desde la sala de defensa
-  const outside = boss.flatMap((r) => Object.values(r.doors)).filter((id) => f.rooms[id!].kind !== 'boss');
-  assert.deepEqual(outside, [TUT_ROOM.defend]);
-  // Etapa de cada sala
-  assert.deepEqual(f.rooms.map((r) => stageOfRoom(r)), ['calm', 'fight', 'defend', 'boss', 'boss', 'boss', 'boss']);
-  // La sala de entrenamiento no tiene obstáculos (solo las de combate los llevan)
-  assert.ok(layoutFor(f.seed, f.startId, f.rooms[f.startId].kind).every((row) => row.every((c) => c === '.')));
+});
+
+test('piso del tutorial: las salas del plan en fila, con las puertas emparejadas, y la arena del jefe al final', () => {
+  for (const { m, short, tag } of LESSONS) {
+    const plan = tutorialPlan(m, short);
+    const f = tutorialFloor(1234, plan);
+    assert.equal(f.startId, 0);
+    assert.deepEqual(f.rooms.map((r) => r.id), f.rooms.map((_, i) => i), tag);
+    const at = new Map(f.rooms.map((r) => [`${r.gx},${r.gy}`, r.id]));
+    assert.equal(at.size, f.rooms.length, tag);
+    for (const r of f.rooms) {
+      assert.ok(r.gx >= 0 && r.gx < f.cols && r.gy >= 0 && r.gy < f.rows, tag);
+      for (const d of DIRS) {
+        const to = r.doors[d];
+        if (to === undefined) continue;
+        // Cada puerta da a la casilla vecina de ese lado y esa casilla tiene la puerta de vuelta
+        assert.equal(at.get(`${r.gx + DIR_DELTA[d].dx},${r.gy + DIR_DELTA[d].dy}`), to, `${tag} ${r.id}:${d}`);
+        assert.equal(f.rooms[to].doors[OPPOSITE[d]], r.id, `${tag} ${to}:${OPPOSITE[d]}`);
+      }
+    }
+    plan.forEach((st, i) => assert.equal(stageOfRoom(f.rooms[i], plan), st, tag));
+    const boss = f.rooms.filter((r) => r.kind === 'boss');
+    if (plan.at(-1) === 'boss') {
+      assert.equal(f.bossId, plan.length - 1);
+      assert.ok(boss.length >= BOSS_ARENA_MIN);
+      assert.deepEqual(f.groups, [boss.map((r) => r.id)]);
+      // La arena ya es una sola sala grande: el seguro de GameScene no la toca
+      assert.equal(repairBossArena(f), f);
+      // Se entra solo desde la sala de antes
+      assert.deepEqual(boss.flatMap((r) => Object.values(r.doors)).filter((id) => f.rooms[id!].kind !== 'boss'), [plan.length - 2], tag);
+    } else assert.equal(boss.length, 0);
+    // El cofre, en la sala del botín
+    assert.deepEqual(f.chestRooms ?? [], plan.includes('loot') ? [plan.indexOf('loot')] : [], tag);
+    // Las salas donde se explica no tienen obstáculos
+    for (const r of f.rooms.filter((x) => x.kind !== 'boss' && isLesson(stageOfRoom(x, plan)))) assert.ok(layoutFor(f.seed, r.id, r.kind).every((row) => row.every((c) => c === '.')), `${tag} ${r.id}`);
+  }
+});
+
+test('las rocas de la bomba no tapan el camino, el cofre ni la llave', () => {
+  for (const [x, y] of LOOT_ROCKS) {
+    assert.ok(x > 11 && x < COLS - 2 && y > 7 && y < ROWS - 1, `${x},${y}`);
+  }
 });
 
 test('entrar en una sala lleva la guía a sus pasos; nunca retrocede', () => {
   const p = newTutorial('normal');
   assert.equal(stageOf(p), 'calm');
-  assert.equal(stageCounter(p), 'Sala 1/4 · Entrenamiento');
+  assert.deepEqual(stageInfo(p), { n: 1, of: 6, label: 'Moverse y disparar' });
   assert.equal(enterStage(p, 'calm'), false);
-  // En el paso de «cruza la puerta», entrar en la sala siguiente pasa a su primer paso
-  while (currentStep(p)?.id !== 'door') advance(p, 'continue');
-  assert.equal(enterStage(p, 'fight'), true);
-  assert.equal(currentStep(p)!.id, 'fight');
-  assert.equal(stageCounter(p), 'Sala 2/4 · Primer combate');
-  // Volver a la sala de entrenamiento no deshace nada
+  goTo(p, 'door1');
+  assert.equal(enterStage(p, 'skills'), true);
+  assert.equal(currentStep(p)!.id, 'power');
+  assert.ok(pendingTalk(p).length);
+  assert.equal(stageInfo(p).n, 2);
+  // Volver a la sala de antes no deshace nada
   assert.equal(enterStage(p, 'calm'), false);
-  assert.equal(currentStep(p)!.id, 'fight');
-  // Limpiar la sala pasa a «sala limpia», que espera a la puerta
-  assert.equal(advance(p, 'clear'), true);
-  assert.equal(currentStep(p)!.id, 'door2');
-  assert.equal(enterStage(p, 'defend'), true);
-  assert.equal(currentStep(p)!.id, 'parry');
-  // Cruzar sin acabar los pasos de una sala salta a los de la nueva (la guía no explica lo que queda atrás)
-  const q = newTutorial('bossrush');
-  assert.equal(enterStage(q, 'boss'), true);
-  assert.equal(currentStep(q)!.id, 'bars');
-  assert.equal(stageOf(q), 'boss');
-  // Con «Saltar paso» por delante de la sala, entrar no retrocede
-  const r = newTutorial('tower');
-  while (currentStep(r)?.id !== 'parry') advance(r, 'continue');
-  assert.equal(enterStage(r, 'fight'), false);
-  assert.equal(currentStep(r)!.id, 'parry');
-  skipAll(r);
-  assert.equal(enterStage(r, 'boss'), false);
-  assert.equal(stageOf(r), 'boss');
+  assert.equal(currentStep(p)!.id, 'power');
+  // Cruzar sin acabar los pasos de una sala salta a los de la nueva: la guía no explica lo que queda atrás
+  assert.equal(enterStage(p, 'loot'), true);
+  assert.equal(currentStep(p)!.id, 'key');
+  skipAll(p);
+  assert.equal(enterStage(p, 'boss'), false);
+  assert.equal(stageOf(p), 'boss');
+  assert.equal(stageOf(Object.assign(newTutorial('waves', true), { done: true })), 'fight');
 });
 
-test('la sala del parry no se queda sin enemigos hasta practicarlo (o saltar el paso)', () => {
-  const p = newTutorial('normal');
-  assert.equal(needsMoreFoes(p, 'fight'), false);
+test('la lección de Oleadas enseña tres rondas seguidas; las demás, una', () => {
+  const p = newTutorial('waves', true);
+  assert.equal(nextWave(p, 'fight'), false); // aún está en la sala de las reglas
   enterStage(p, 'fight');
-  // El primer combate se limpia sin más
-  assert.equal(needsMoreFoes(p, 'fight'), false);
-  advance(p, 'clear');
-  enterStage(p, 'defend');
-  assert.equal(currentStep(p)!.id, 'parry');
-  assert.equal(needsMoreFoes(p, 'defend'), true);
-  // Solo en su sala
-  assert.equal(needsMoreFoes(p, 'fight'), false);
-  assert.equal(advance(p, 'parry'), true);
-  assert.equal(needsMoreFoes(p, 'defend'), false);
-  // Saltando el paso tampoco encierra a nadie
-  const q = newTutorial('waves');
-  enterStage(q, 'defend');
-  assert.equal(needsMoreFoes(q, 'defend'), true);
-  advance(q, 'continue');
-  assert.equal(needsMoreFoes(q, 'defend'), false);
-  skipAll(q);
-  assert.equal(needsMoreFoes(q, 'defend'), false);
+  assert.equal(nextWave(p, 'fight'), true);
+  assert.equal(nextWave(p, 'fight'), true);
+  assert.equal(nextWave(p, 'fight'), false);
+  const q = newTutorial('normal');
+  enterStage(q, 'fight');
+  assert.equal(nextWave(q, 'fight'), false);
+  skipAll(p);
+  assert.equal(nextWave(p, 'fight'), false);
 });
 
-test('el jefe no cae hasta el último paso', () => {
+test('el jefe no cae hasta que Nora ha acabado de explicar', () => {
   const p = newTutorial('normal');
-  assert.ok(bossHpFloor(p) > 0);
+  assert.ok(bossHpFloor(p) > 1 / 3, 'ni siquiera llega a sacar el escudo');
   enterStage(p, 'boss');
   assert.ok(bossHpFloor(p) > 0);
-  while (currentStep(p)?.id !== 'finish') advance(p, 'continue');
+  goTo(p, 'win');
+  assert.ok(bossHpFloor(p) > 0);
+  talkDone(p);
   assert.equal(bossHpFloor(p), 0);
   skipAll(p);
   assert.equal(bossHpFloor(p), 0);
+});
+
+test('lo básico se da por sabido después de cualquier tutorial', () => {
+  const s = emptyTutorial();
+  assert.equal(knowsBasics(s), false);
+  assert.equal(knowsBasics(markPracticed(s, 'tower')), true);
 });
 
 test('bonos: muy potenciado, recargas cortas y no se cae', () => {
@@ -270,6 +287,11 @@ test('copia de un almacenamiento con claves (localStorage) y oferta la primera v
   assert.equal(markPracticed(markPracticed(s, 'tower'), 'tower').practice.length, 1);
 });
 
-test('poco texto en cada cartel: se lee mientras se juega', () => {
-  for (const m of TUTORIAL_MODES) for (const s of tutorialSteps(m)) for (const t of [s.text, s.touch ?? '']) assert.ok(t.length <= 200, `${m} ${s.id}: ${t.length} letras`);
+test('poco texto por página: se lee de un vistazo', () => {
+  for (const { m, short, tag } of LESSONS)
+    for (const s of tutorialSteps(m, short)) {
+      for (const p of s.talk ?? []) for (const t of [p.text, p.touch ?? '']) assert.ok(t.length <= 150, `${tag} ${s.id}: ${t.length} letras`);
+      assert.ok((s.talk?.length ?? 0) <= 6, `${tag} ${s.id}: demasiadas páginas`);
+      assert.ok((s.goal?.text.length ?? 0) <= 42, `${tag} ${s.id}`);
+    }
 });

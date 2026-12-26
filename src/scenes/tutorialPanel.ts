@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
 import type { HudRect } from '../data/hudLayout';
 import { fitTextBox, fitTextLine } from '../ui/fitText';
-import { advance, currentStep, enterStage, newTutorial, skipAll, stageCounter, stepCounter, stepText, tutButtons, type TutEvent, type TutorialMode, type TutProgress, type TutStage } from '../data/bossTutorial';
+import { advance, currentStep, enterStage, goalCount, newTutorial, skipAll, stageInfo, talkDone, tutButtons, type TutEvent, type TutorialMode, type TutProgress, type TutStage } from '../data/bossTutorial';
 import { GAME_VIEW, H } from '../ui/layout';
-import { drawBox, FONT, HEX } from '../ui/theme';
+import { drawBox, FONT, HEX, lowFx } from '../ui/theme';
+import { GlyphText } from '../ui/art/keyGlyphs';
+import { hintGlyphs, TOUCH_HINT } from '../ui/tutHints';
+import { currentInput } from '../ui/inputMode';
 import { hudFont } from '../ui/uiScale';
 import { sfx } from '../ui/audio';
 
 /**
- * Cartel del tutorial de práctica (bossTutorial.ts), abajo de la sala como los consejos. Avanza con la acción que pide
- * cada paso (también entrar en la sala siguiente o limpiar la sala) o con «Continuar» (T, R3 del mando, clic o toque) y se salta con «Saltar» (N, L3, clic o toque).
- * Teclado, ratón, mando y táctil funcionan cada uno por separado.
+ * Cartel del objetivo del tutorial (bossTutorial.ts): por qué sala vas, lo que hay que hacer con sus teclas y cuántas
+ * veces llevas. Lo que explica Nora va aparte (TutorTalkScene). Un paso se salta con T o R3 y el tutorial con N o L3,
+ * o con un clic o un toque en su letra.
  */
 export class TutorialPanel {
   readonly progress: TutProgress;
@@ -18,36 +21,58 @@ export class TutorialPanel {
   private keyNext?: Phaser.Input.Keyboard.Key;
   private keySkip?: Phaser.Input.Keyboard.Key;
   private padPrev = { next: false, skip: false };
+  private device = '';
 
   constructor(
     private scene: Phaser.Scene,
     mode: TutorialMode,
+    short: boolean,
     private opts: {
       touch: () => boolean;
       addHud: (o: Phaser.GameObjects.GameObject) => void;
       onSkip: () => void;
-      /** Interfaz grande: el cartel cabe entero en esta franja (título, texto y botones, uno al lado del otro). */
+      /** Ha empezado otro paso (o ya no quedan). `prev`: el que se acaba. */
+      onStep: (prev: string) => void;
+      /** Interfaz grande: el cartel cabe entero en esta franja. */
       strip?: HudRect;
     },
   ) {
-    this.progress = newTutorial(mode);
+    this.progress = newTutorial(mode, short);
     this.keyNext = scene.input.keyboard?.addKey('T', false);
     this.keySkip = scene.input.keyboard?.addKey('N', false);
-    this.draw();
   }
 
-  /** Una acción del jugador (o «continue»): si es la que pide el paso, avanza y redibuja. */
-  event(ev: TutEvent) {
-    if (!advance(this.progress, ev)) return;
-    sfx(ev === 'continue' ? 'select' : 'levelup');
+  private step(prev: string) {
     this.draw();
+    this.opts.onStep(prev);
+  }
+
+  /** Ha pasado algo en la partida: si es lo que pide el objetivo, suma o pasa al siguiente. */
+  event(ev: TutEvent) {
+    const prev = currentStep(this.progress)?.id ?? '';
+    const r = advance(this.progress, ev);
+    if (r === 'no') return;
+    sfx(ev === 'continue' ? 'select' : r === 'step' ? 'levelup' : 'coin');
+    if (r === 'step') return this.step(prev);
+    this.draw();
+    // El contador da un salto
+    const c = this.objs.find((o) => o.name === 'count') as Phaser.GameObjects.Text | undefined;
+    if (c && !lowFx()) this.scene.tweens.add({ targets: c, scale: 1.35, duration: 110, yoyo: true });
+  }
+
+  /** Se ha cerrado la charla de Nora. */
+  heard() {
+    const prev = currentStep(this.progress)?.id ?? '';
+    if (talkDone(this.progress)) this.step(prev);
+    else this.draw();
   }
 
   /** El jugador entra en la sala de la etapa `stage`: la guía pasa a los pasos de esa sala si iba por una anterior. */
   enterStage(stage: TutStage) {
+    const prev = currentStep(this.progress)?.id ?? '';
     if (!enterStage(this.progress, stage)) return;
     sfx('levelup');
-    this.draw();
+    this.step(prev);
   }
 
   skip() {
@@ -67,6 +92,8 @@ export class TutorialPanel {
     if (next && !this.padPrev.next) this.event('continue');
     if (skip && !this.padPrev.skip) this.skip();
     this.padPrev = { next, skip };
+    // Cambia de teclado a mando: las teclas dibujadas también
+    if (currentInput() !== this.device) this.draw();
   }
 
   destroy() {
@@ -76,71 +103,56 @@ export class TutorialPanel {
 
   private draw() {
     this.destroy();
+    this.device = currentInput();
     const step = currentStep(this.progress);
-    if (!step) return;
+    // Mientras habla Nora no hay objetivo que enseñar
+    if (!step?.goal || (step.talk && !this.progress.heard)) return;
     const touch = this.opts.touch();
+    const { n, of } = goalCount(this.progress);
+    const info = stageInfo(this.progress);
     const s = this.scene;
-    const w = GAME_VIEW.w;
-    const x = GAME_VIEW.x;
-    const pad = 16;
-    const btnW = 190;
-    const title = s.add.text(x + pad, 0, `${stageCounter(this.progress)} · ${step.title} · ${stepCounter(this.progress)}`, {
-      fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: HEX.prize,
-    }).setOrigin(0, 0);
-    const body = s.add.text(x + pad, 0, stepText(step, touch), {
-      fontFamily: FONT, fontSize: `${hudFont(14)}px`, color: HEX.text, wordWrap: { width: w - pad * 2 - btnW },
-    }).setOrigin(0, 0);
-    const action = step.until !== 'continue';
     const strip = this.opts.strip;
-    if (strip) return this.drawStrip(strip, title, body, action, touch);
-    const h = Math.ceil(title.height + body.height + 26);
-    const y = H - h - 2;
-    const box = drawBox(s.add.graphics(), x, y, w, h, { radius: 12 }).setAlpha(0.97);
-    title.setY(y + 8);
-    body.setY(y + 14 + title.height);
-    this.show([box, title, body, ...this.buttons(x + w - pad, y + h * 0.3, y + h * 0.72, hudFont(15), action, touch)]);
-  }
-
-  /** Interfaz grande: a la izquierda el título, en medio el texto y a la derecha los botones, sin salir de la franja. */
-  private drawStrip(r: HudRect, title: Phaser.GameObjects.Text, body: Phaser.GameObjects.Text, action: boolean, touch: boolean) {
-    const titleW = 232;
-    const btnW = 236;
+    const r = strip ?? { x: GAME_VIEW.x + 8, y: H - 92, w: GAME_VIEW.w - 16, h: 84 };
+    const size = strip ? 25 : hudFont(17);
     const mid = r.y + r.h / 2;
-    const box = drawBox(this.scene.add.graphics(), r.x, r.y, r.w, r.h, { radius: 12 });
-    box.fillStyle(0xe0a800, 1).fillRect(r.x + 8, r.y + 10, 8, r.h - 20);
-    // «Tutorial» arriba; el paso y su número, debajo
-    title.setFontSize(20).setText(title.text.replace(' · ', '\n'));
-    fitTextBox(title, titleW, r.h - 14, 14);
-    title.setLineSpacing(-3).setOrigin(0, 0.5).setPosition(r.x + 28, mid);
-    body.setFontSize(20).setLineSpacing(-3).setOrigin(0, 0.5).setPosition(r.x + 28 + titleW + 14, mid);
-    fitTextBox(body, r.w - 28 - titleW - 14 - btnW - 20, r.h - 10, 15);
-    const buttons = this.buttons(r.x + r.w - 10, mid - 15, mid + 15, 20, action, touch);
-    buttons.forEach((b) => fitTextLine(b, btnW, 14));
-    this.show([box, title, body, ...buttons]);
-  }
-
-  /** «Continuar» y «Saltar», alineados a la derecha en x. */
-  private buttons(x: number, yNext: number, ySkip: number, size: number, action: boolean, touch: boolean): Phaser.GameObjects.Text[] {
+    const g = drawBox(s.add.graphics(), r.x, r.y, r.w, r.h, { border: 0xe8b04c });
+    const pad = 22;
+    // A la izquierda, la sala
+    const room = s.add.text(r.x + pad, mid, `Sala ${info.n} de ${info.of}\n${info.label}`, { fontFamily: FONT, fontSize: `${Math.round(size * 0.76)}px`, fontStyle: 'bold', color: HEX.gold, lineSpacing: -2 }).setOrigin(0, 0.5);
+    fitTextBox(room, strip ? 210 : r.w * 0.2, r.h - 12, 12);
+    let x = r.x + pad + Math.max(strip ? 190 : 0, room.width) + 16;
+    g.fillStyle(0x4a5c9c, 1).fillRect(x, r.y + 14, 3, r.h - 28);
+    x += 20;
+    // A la derecha, saltar
+    const btnW = strip ? 230 : r.w * 0.24;
+    const right = r.x + r.w - 12;
     const labels = tutButtons(touch);
     const button = (by: number, label: string, onClick: () => void) => {
-      const b = this.scene.add.text(x, by, label, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: HEX.prize })
-        .setOrigin(1, 0.5).setPadding(8, 6).setInteractive({ useHandCursor: true });
-      b.on('pointerover', () => b.setColor(HEX.text));
-      b.on('pointerout', () => b.setColor(HEX.prize));
+      const b = s.add.text(right, by, label, { fontFamily: FONT, fontSize: `${Math.round(size * 0.74)}px`, fontStyle: 'bold', color: HEX.textSoft }).setOrigin(1, 0.5).setPadding(8, 5).setInteractive({ useHandCursor: true });
+      b.on('pointerover', () => b.setColor(HEX.gold));
+      b.on('pointerout', () => b.setColor(HEX.textSoft));
       b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
         ev?.stopPropagation?.();
         onClick();
       });
-      return b;
+      return fitTextLine(b, btnW, 12);
     };
-    // En los pasos de acción, «Continuar» también vale (por si no puedes hacerla), pero se ve más apagado
-    const next = button(yNext, action ? labels.next.replace('Continuar', 'Saltar paso') : labels.next, () => this.event('continue'));
-    if (action) next.setAlpha(0.7);
-    return [next, button(ySkip, labels.skip, () => this.skip())];
-  }
-
-  private show(objs: Phaser.GameObjects.GameObject[]) {
-    this.objs = objs;
-    objs.forEach((o) => this.opts.addHud(o));
+    const parts: Phaser.GameObjects.GameObject[] = [g, room, button(mid - r.h * 0.21, labels.next, () => this.event('continue')), button(mid + r.h * 0.21, labels.skip, () => this.skip())];
+    // En medio, el objetivo con su cuenta y, debajo, cómo se hace
+    const room2 = right - btnW - 10 - x;
+    const count = of > 1 ? s.add.text(0, 0, `${n}/${of}`, { fontFamily: FONT, fontSize: `${Math.round(size * 1.25)}px`, fontStyle: 'bold', color: HEX.gold }).setOrigin(1, 0.5).setName('count') : undefined;
+    const cw = count ? count.width + 18 : 0;
+    count?.setPosition(x + room2, mid);
+    const glyphs = step.goal.hint ? hintGlyphs(step.goal.hint) : '';
+    const how = touch && step.goal.hint ? TOUCH_HINT[step.goal.hint] : '';
+    const two = !!glyphs || !!how;
+    const title = s.add.text(x, two ? mid - r.h * 0.2 : mid, step.goal.text, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color: HEX.text }).setOrigin(0, 0.5);
+    fitTextLine(title, room2 - cw, 13);
+    parts.push(title);
+    if (glyphs) parts.push(new GlyphText(s, x, mid + r.h * 0.22, glyphs, { size: Math.round(size * 0.78), color: HEX.textSoft, auto: false, maxWidth: room2 - cw }));
+    else if (how) parts.push(fitTextLine(s.add.text(x, mid + r.h * 0.22, how, { fontFamily: FONT, fontSize: `${Math.round(size * 0.86)}px`, color: HEX.textSoft }).setOrigin(0, 0.5), room2 - cw, 12));
+    if (count) parts.push(count);
+    this.objs = parts;
+    parts.forEach((o) => this.opts.addHud(o));
   }
 }

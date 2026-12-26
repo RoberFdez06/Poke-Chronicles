@@ -24,7 +24,7 @@ import { sfx } from '../ui/audio';
 import { loadTdProgress, totalStars } from '../data/towerDefense/progress';
 import { currentPlan } from './runLaunch';
 import { loadTutorial, saveTutorial } from '../data/save';
-import { markPracticed, practiced, shouldOfferTutorial, tutorialModeFor, TUTORIAL_STARTER, type TutorialMode } from '../data/bossTutorial';
+import { knowsBasics, markPracticed, practiced, shouldOfferTutorial, tutorialModeFor, TUTORIAL_STARTER, type TutorialMode } from '../data/bossTutorial';
 import { currentInput } from '../ui/inputMode';
 
 /** Margen tras abrir la pantalla en el que se ignora confirmar (el Enter que pulsó «Jugar» no elige modo). */
@@ -289,7 +289,9 @@ export class ModeScene extends Phaser.Scene {
     this.leaving = true;
     this.scene.launch('ItemChoice', {
       title: 'PRIMERA VEZ',
-      text: 'Hay un tutorial de práctica: una sala sin enemigos para probar los controles, dos combates contra enemigos normales (parry y esquiva) y, al final, un jefe. No puedes caer y no guarda nada.',
+      text: knowsBasics(loadTutorial())
+        ? 'Este modo cambia algunas cosas. Nora te las cuenta en un par de minutos y las pruebas allí mismo.'
+        : 'Nora te enseña a jugar paso a paso: moverte, disparar, poderes, esquiva, parry, cofres y un jefe. No puedes perder y no se guarda nada.',
       options: ['Jugar el tutorial (recomendado)', 'Jugar ya'],
       cancel: 'Volver',
       onChoice: (k: number) => {

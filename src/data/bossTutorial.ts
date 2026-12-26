@@ -1,11 +1,10 @@
-// Tutorial de práctica de cada modo. Rehecho el 16/11 («si le das no te enseña las mecánicas, simplemente te deja
-// contra el jefe»): ya no es un único combate contra Arceus con carteles encima, sino un piso pequeño de cuatro salas
-// en fila, como hacen Enter the Gungeon, Hollow Knight o The Binding of Isaac (ver docs/BITACORA.md):
-//   1. Sala de entrenamiento, sin enemigos: moverse, disparar, poderes, objeto activo y esquiva.
-//   2. Primer combate: dos enemigos normales del primer piso (las puertas se cierran y se abren al limpiar).
-//   3. Sala de defensa: tres enemigos; el parry se practica contra ellos (si caen antes, salen más).
-//   4. Sala del jefe: Arceus (versión normal, no el Supremo), ya solo para lo que es de jefes: barra y escudo, fases,
-//      ataques frenéticos, transformaciones, fusiones, guía y el texto del modo.
+// Tutorial de cada modo. Rehecho el 26/12 («solo es una partida que no explica nada»): ahora hay una maestra, Nora, que
+// para el juego, señala en la pantalla lo que explica y pide un objetivo que hay que cumplir de verdad (pisar tres
+// marcas, romper tres dianas, parar tres bolas…). Antes todo iba en una tira pequeña y un paso se pasaba con rozar una
+// tecla. El curso entero son seis salas en fila:
+//   1. Moverse y disparar.   2. Poderes, objeto activo y esquiva.   3. Parry, contra un cañón de prácticas.
+//   4. Botín: monedas, llave, cofre, objeto, bomba y poción.   5. Primer combate y minimapa.   6. Jefe: Arceus.
+// Quien ya lo ha hecho en un modo solo recibe, en los demás, la lección corta de ese modo: sus reglas y una prueba.
 // El jugador no puede caer en ninguna sala y solo va potenciado en daño contra el jefe. Nada de esa partida se guarda:
 // se juega sobre una copia en memoria del guardado (sandbox) y al salir se vuelve al almacenamiento de verdad, donde
 // solo se apunta que el tutorial de ese modo ya se ha jugado.
@@ -34,251 +33,381 @@ export const TUTORIAL_ACTIVE = 'ataque-x';
 
 // --- Salas (etapas) ---
 
-/**
- * Etapas del tutorial, una por sala y en este orden: entrenamiento sin enemigos, primer combate, sala de defensa
- * (parry) y jefe.
- */
-export const TUT_STAGES = ['calm', 'fight', 'defend', 'boss'] as const;
+/** Etapas, una por sala. `rule`: la lección corta de un modo cuando ya se sabe jugar. */
+export const TUT_STAGES = ['rule', 'calm', 'skills', 'defend', 'loot', 'fight', 'boss'] as const;
 export type TutStage = (typeof TUT_STAGES)[number];
 
 export const STAGE_LABEL: Readonly<Record<TutStage, string>> = {
-  calm: 'Entrenamiento',
-  fight: 'Primer combate',
-  defend: 'Defensa',
+  rule: 'Las reglas',
+  calm: 'Moverse y disparar',
+  skills: 'Poderes y esquiva',
+  defend: 'Parry',
+  loot: 'Botín',
+  fight: 'Combate',
   boss: 'Jefe',
 };
 
-const stageIndex = (s: TutStage): number => TUT_STAGES.indexOf(s);
+/** Salas del tutorial, en orden: el curso entero la primera vez (y siempre en Normal) o la lección corta del modo. */
+export function tutorialPlan(mode: TutorialMode, short: boolean): readonly TutStage[] {
+  if (!short || mode === 'normal') return ['calm', 'skills', 'defend', 'loot', 'fight', 'boss'];
+  return mode === 'bossrush' || mode === 'tower' ? ['rule', 'boss'] : ['rule', 'fight'];
+}
 
-/** Enemigos normales (los del primer piso) que salen en cada sala de combate de práctica. */
-export const PRACTICE_FOES: Readonly<Record<TutStage, number>> = { calm: 0, fight: 2, defend: 3, boss: 0 };
-
-/** Ids de las salas del piso del tutorial (las casillas de la arena del jefe van de TUT_ROOM.boss en adelante). */
-export const TUT_ROOM = { calm: 0, fight: 1, defend: 2, boss: 3 } as const;
+/** Enemigos normales (los del primer piso) que salen en cada sala. Solo hay en la de combate. */
+export const PRACTICE_FOES: Readonly<Record<TutStage, number>> = { rule: 0, calm: 0, skills: 0, defend: 0, loot: 0, fight: 3, boss: 0 };
+/** Salas sin pelea: nacen ya limpias, así que sus puertas están abiertas. */
+export const isLesson = (stage: TutStage): boolean => stage !== 'fight' && stage !== 'boss';
 
 /**
- * Piso del tutorial: tres salas en fila de izquierda a derecha (entrenamiento, primer combate y defensa) y, a la
- * derecha del todo, la arena del jefe, que como toda arena de jefe es una sala grande (2×2 casillas en un grupo).
- * No tiene sala de objeto, tienda ni cofres.
+ * Piso del tutorial: las salas del plan en fila, de izquierda a derecha. La del jefe, como toda arena de jefe, es una
+ * sala grande (2 × 2 casillas en un grupo).
  *
- *   [0 inicio] [1 combate] [2 combate] [3 jefe][4 jefe]
- *                                      [5 jefe][6 jefe]
+ *   [0] [1] [2] [3] [4] [5 jefe][6 jefe]
+ *                       [7 jefe][8 jefe]
  */
-export function tutorialFloor(seed: number): Floor {
-  const rooms: Room[] = [
-    { id: 0, gx: 0, gy: 0, kind: 'start', depth: 0, doors: { right: 1 } },
-    { id: 1, gx: 1, gy: 0, kind: 'combat', depth: 1, doors: { left: 0, right: 2 } },
-    { id: 2, gx: 2, gy: 0, kind: 'combat', depth: 2, doors: { left: 1, right: 3 } },
-    { id: 3, gx: 3, gy: 0, kind: 'boss', depth: 3, doors: { left: 2, right: 4, down: 5 }, group: 0 },
-    { id: 4, gx: 4, gy: 0, kind: 'boss', depth: 3, doors: { left: 3, down: 6 }, group: 0 },
-    { id: 5, gx: 3, gy: 1, kind: 'boss', depth: 3, doors: { up: 3, right: 6 }, group: 0 },
-    { id: 6, gx: 4, gy: 1, kind: 'boss', depth: 3, doors: { up: 4, left: 5 }, group: 0 },
-  ];
-  return { seed, cols: 5, rows: 2, rooms, startId: TUT_ROOM.calm, itemId: TUT_ROOM.calm, bossId: TUT_ROOM.boss, groups: [[3, 4, 5, 6]] };
+export function tutorialFloor(seed: number, plan: readonly TutStage[]): Floor {
+  const n = plan.length;
+  const boss = plan[n - 1] === 'boss' ? n - 1 : -1;
+  const rooms: Room[] = plan.map((stage, i) => ({
+    id: i, gx: i, gy: 0,
+    kind: i === 0 ? 'start' : stage === 'boss' ? 'boss' : stage === 'fight' ? 'combat' : 'start',
+    depth: i,
+    doors: { ...(i > 0 ? { left: i - 1 } : {}), ...(i < n - 1 ? { right: i + 1 } : {}) },
+  }));
+  if (boss < 0) return { seed, cols: n, rows: 1, rooms, startId: 0, itemId: 0, bossId: 0 };
+  const [a, b, c, d] = [boss, boss + 1, boss + 2, boss + 3];
+  rooms[a] = { ...rooms[a], doors: { left: a - 1, right: b, down: c }, group: 0 };
+  rooms.push(
+    { id: b, gx: b, gy: 0, kind: 'boss', depth: a, doors: { left: a, down: d }, group: 0 },
+    { id: c, gx: a, gy: 1, kind: 'boss', depth: a, doors: { up: a, right: d }, group: 0 },
+    { id: d, gx: b, gy: 1, kind: 'boss', depth: a, doors: { up: b, left: c }, group: 0 },
+  );
+  const loot = plan.indexOf('loot');
+  return { seed, cols: n + 1, rows: 2, rooms, startId: 0, itemId: 0, bossId: a, groups: [[a, b, c, d]], ...(loot >= 0 ? { chestRooms: [loot] } : {}) };
 }
 
+/** Rocas de la sala del botín (columna, fila), para probar la bomba. Las demás salas donde se explica van vacías. */
+export const LOOT_ROCKS: readonly (readonly [number, number])[] = [[15, 8], [16, 8], [16, 9]];
+
 /** Etapa a la que pertenece una sala del piso del tutorial. */
-export function stageOfRoom(room: Pick<Room, 'id' | 'kind'>): TutStage {
-  if (room.kind === 'boss') return 'boss';
-  if (room.id === TUT_ROOM.fight) return 'fight';
-  if (room.id === TUT_ROOM.defend) return 'defend';
-  return 'calm';
-}
+export const stageOfRoom = (room: Pick<Room, 'id' | 'kind'>, plan: readonly TutStage[]): TutStage => (room.kind === 'boss' ? 'boss' : plan[room.id] ?? plan[0]);
 
 // --- Pasos ---
 
-/**
- * Lo que hace avanzar un paso: una acción real del jugador, entrar en la sala siguiente («room»), limpiar la sala
- * («clear») o el botón de continuar.
- */
-export type TutEvent = 'continue' | 'move' | 'shoot' | 'power' | 'active' | 'dash' | 'room' | 'clear' | 'parry' | 'transform';
+/** Lo que cuenta para un objetivo: una acción del jugador, algo que ha pasado en la sala o cruzar la puerta. */
+export type TutEvent =
+  | 'continue' | 'mark' | 'target' | 'dummy' | 'active' | 'fence' | 'parry' | 'key' | 'chest' | 'item' | 'bomb' | 'potion' | 'room' | 'clear' | 'transform' | 'win';
 
-export interface TutStep {
-  id: string;
-  /** Sala (etapa) en la que se enseña. */
-  stage: TutStage;
-  title: string;
-  /** Texto con teclado, ratón y mando. */
+/** Parte de la pantalla que se ilumina mientras Nora habla. */
+export type TutSpot = 'powers' | 'active' | 'parry' | 'dash' | 'counters' | 'items' | 'hp' | 'map' | 'ball' | 'form' | 'boss';
+
+export interface TutPage {
   text: string;
   /** Texto en móvil o tableta (sin teclas ni botones del mando); si falta, `text`. */
   touch?: string;
-  until: TutEvent;
-  /** La acción necesita enemigos vivos: si la sala se queda sin ellos antes de hacerla, salen más. */
-  needsFoes?: boolean;
+  spot?: TutSpot;
 }
 
-const MODE_TEXT: Readonly<Record<TutorialMode, string>> = {
-  normal: 'En Normal recorres pisos de salas como estas: límpialas, coge objetos y busca al jefe para bajar al siguiente.',
-  waves: 'En Oleadas aguantas rondas de enemigos cada vez más duras en una sola sala. Cae un objeto cada 3 rondas.',
-  endless: 'Infinito es como Normal, pero los pisos no se acaban y cada uno es más difícil. Llega lo más hondo que puedas.',
-  bossrush: 'En Rush de jefes solo hay jefes legendarios, uno tras otro, con un objeto entre jefe y jefe.',
-  tower: 'En la Torre subes 100 pisos de una sola sala: minijefe cada 5, jefe y descanso cada 10, y Arceus Supremo en el 100.',
+/** Teclas de una acción, para dibujarlas junto al objetivo y encima del jugador. */
+export type TutHint = 'move' | 'shoot' | 'power' | 'active' | 'dash' | 'parry' | 'use' | 'bomb' | 'potion' | 'form';
+
+export interface TutStep {
+  id: string;
+  /** Sala en la que se enseña. */
+  stage: TutStage;
+  /** Lo que dice Nora antes, página a página, con el juego parado. */
+  talk?: readonly TutPage[];
+  /** Lo que hay que hacer. Sin objetivo, el paso acaba al cerrar la charla. */
+  goal?: { text: string; until: TutEvent; n?: number; hint?: TutHint };
+  /** Grupos de enemigos que salen, uno detrás de otro, antes de dar la sala por limpia. */
+  waves?: number;
+}
+
+const MODE_PAGES: Readonly<Record<TutorialMode, readonly TutPage[]>> = {
+  normal: [
+    { text: 'En el modo Normal recorres pisos llenos de salas como estas. Límpialas, coge objetos y busca al jefe.' },
+    { text: 'Al vencerlo se abre una trampilla. Písala para bajar al piso siguiente. Son cinco pisos y un reto final.' },
+  ],
+  waves: [
+    { text: 'En Oleadas no hay pisos. Te quedas en una sola sala y los enemigos llegan por rondas.' },
+    { text: 'Cada ronda trae más y cada tres rondas cae un objeto. Tu récord es la ronda a la que llegues.' },
+    { text: 'Consejo: no te pares en una esquina. Da vueltas a la sala y dispara hacia dentro.' },
+  ],
+  endless: [
+    { text: 'Infinito es como el modo Normal, pero los pisos no se acaban nunca.' },
+    { text: 'Cada piso es un poco más duro que el anterior. Tu récord es el piso más hondo al que bajes.' },
+    { text: 'Consejo: no gastes todo al principio. Guarda pociones y llaves para los pisos difíciles.' },
+  ],
+  bossrush: [
+    { text: 'En el Rush de jefes no hay salas ni enemigos pequeños. Solo jefes legendarios, uno detrás de otro.' },
+    { text: 'Entre jefe y jefe consigues un objeto. Elígelo pensando en el combate que viene.' },
+    { text: 'Consejo: los primeros segundos no ataques. Mira qué hace el jefe y apréndete sus avisos.' },
+  ],
+  tower: [
+    { text: 'La Torre tiene cien pisos y cada piso es una sola sala.' },
+    { text: 'Cada cinco pisos hay un minijefe. Cada diez, un jefe y luego un descanso con tienda y forja.' },
+    { text: 'Si llegas a un descanso, otro día puedes empezar desde ahí pagando caramelos. Arriba del todo espera Arceus Supremo.' },
+  ],
 };
 
-/** Pasos del tutorial del modo `mode`, en orden (los de cada sala van seguidos y las salas en el orden de TUT_STAGES). */
-export function tutorialSteps(mode: TutorialMode): TutStep[] {
+const DOOR = (id: string, stage: TutStage, text = 'Sal por la puerta de la derecha', talk?: readonly TutPage[]): TutStep => ({ id, stage, talk, goal: { text, until: 'room' } });
+
+const COURSE: readonly TutStep[] = [
+  // --- Sala 1: moverse y disparar ---
+  {
+    id: 'move', stage: 'calm',
+    talk: [
+      { text: '¡Hola! Soy Nora y te voy a enseñar a jugar.' },
+      { text: 'Aquí no puedes perder y nada de lo que hagas se guarda. Prueba sin miedo.' },
+      { text: 'Empezamos por moverte. ¿Ves esas marcas que brillan en el suelo? Písalas todas.' },
+    ],
+    goal: { text: 'Pisa las marcas del suelo', until: 'mark', n: 3, hint: 'move' },
+  },
+  {
+    id: 'shoot', stage: 'calm',
+    talk: [
+      { text: '¡Muy bien! Ahora, a disparar. Tu disparo no se gasta nunca, así que no pares.' },
+      { text: 'Puedes moverte hacia un lado y disparar hacia otro. Rompe las tres dianas.' },
+    ],
+    goal: { text: 'Rompe las dianas a disparos', until: 'target', n: 3, hint: 'shoot' },
+  },
+  DOOR('door1', 'calm', undefined, [{ text: 'Así se hace. Cada piso son varias salas unidas por puertas. Vamos a la de al lado.' }]),
+  // --- Sala 2: poderes, objeto activo y esquiva ---
+  {
+    id: 'power', stage: 'skills',
+    talk: [
+      { text: 'Estos son tus poderes. Llevas hasta cuatro y pegan mucho más que el disparo normal.', spot: 'powers' },
+      { text: 'Después de usar uno tarda en recargarse. Mientras, su cuadro está apagado y cuenta los segundos.', spot: 'powers' },
+      { text: 'Ese muñeco es muy duro para tus disparos. Apunta hacia él y lánzale un poder.', touch: 'Ese muñeco es muy duro para tus disparos. Toca un poder y saldrá hacia él.' },
+    ],
+    goal: { text: 'Rompe el muñeco con un poder', until: 'dummy', hint: 'power' },
+  },
+  {
+    id: 'active', stage: 'skills',
+    talk: [
+      { text: 'Este es tu objeto activo. Solo llevas uno y se carga limpiando salas.', spot: 'active' },
+      { text: 'Te he puesto un Ataque X. Durante unos segundos haces más daño. Úsalo.', spot: 'active' },
+    ],
+    goal: { text: 'Usa tu objeto activo', until: 'active', hint: 'active' },
+  },
+  {
+    id: 'dash', stage: 'skills',
+    talk: [
+      { text: 'Esa valla de energía te corta el paso. Andando no la puedes cruzar.' },
+      { text: 'Para eso está la esquiva: un impulso corto en el que nada te puede dar.', spot: 'dash' },
+      { text: 'Acércate a la valla, muévete hacia ella y esquiva.' },
+    ],
+    goal: { text: 'Cruza la valla con la esquiva', until: 'fence', hint: 'dash' },
+  },
+  DOOR('door2', 'skills'),
+  // --- Sala 3: el parry ---
+  {
+    id: 'parry', stage: 'defend',
+    talk: [
+      { text: 'Este cañón de prácticas te va a lanzar bolas. No las esquives: vas a devolverlas.' },
+      { text: 'Se llama parry. Cuando la bola está a punto de darte, sale una marca con una exclamación.' },
+      { text: 'En cuanto la marca se ponga blanca, saca el escudo. La bola sale rebotada contra quien la lanzó.', spot: 'parry' },
+      { text: 'Si fallas no pasa nada. Aquí tienes bolas de sobra. Quédate quieto delante del cañón.' },
+    ],
+    goal: { text: 'Devuelve bolas con el parry', until: 'parry', n: 3, hint: 'parry' },
+  },
+  DOOR('door3', 'defend', undefined, [{ text: '¡Qué reflejos! El parry para lo que viene de frente. Para lo demás, esquiva. Seguimos.' }]),
+  // --- Sala 4: botín ---
+  {
+    id: 'key', stage: 'loot',
+    talk: [
+      { text: 'Los enemigos y las salas sueltan cosas. Se cogen pasando por encima.' },
+      { text: 'Aquí ves lo que llevas: monedas para la tienda, llaves para los cofres, bombas y pociones.', spot: 'counters' },
+      { text: 'Recoge las monedas y la llave.' },
+    ],
+    goal: { text: 'Recoge la llave', until: 'key', hint: 'move' },
+  },
+  { id: 'chest', stage: 'loot', goal: { text: 'Toca el cofre para abrirlo con la llave', until: 'chest', hint: 'use' } },
+  {
+    id: 'item', stage: 'loot',
+    talk: [
+      { text: 'Los cofres guardan premios. Y lo mejor de todo son los objetos de los pedestales.' },
+      { text: 'Un objeto se queda contigo toda la partida y se suma a los que ya tienes. Algunos juntos hacen cosas nuevas.', spot: 'items' },
+    ],
+    goal: { text: 'Coge el objeto del pedestal', until: 'item', hint: 'move' },
+  },
+  {
+    id: 'bomb', stage: 'loot',
+    talk: [{ text: 'Las bombas rompen rocas y abren grietas de las paredes. Detrás hay salas secretas.' }, { text: 'Prueba con esas rocas de ahí. Ponte al lado, suelta la bomba y apártate.' }],
+    goal: { text: 'Pon una bomba junto a una roca', until: 'bomb', hint: 'bomb' },
+  },
+  {
+    id: 'potion', stage: 'loot',
+    talk: [{ text: '¡Bum! Te noto cansado. Esta es tu vida: si llega a cero, se acaba la partida. Bébete una poción.', spot: 'hp' }],
+    goal: { text: 'Bébete una poción', until: 'potion', hint: 'potion' },
+  },
+  DOOR('door4', 'loot', undefined, [{ text: 'En la sala de al lado hay enemigos de verdad. Ya sabes todo lo que hace falta.' }]),
+  // --- Sala 5: combate ---
+  {
+    id: 'fight', stage: 'fight',
+    talk: [
+      { text: 'Al entrar, las puertas se cierran. Se abren cuando no queda ningún enemigo.' },
+      { text: 'Muévete sin parar, dispara y guarda los poderes para cuando estén juntos.' },
+    ],
+    goal: { text: 'Derrota a todos los enemigos', until: 'clear', hint: 'shoot' },
+  },
+  {
+    id: 'map', stage: 'fight',
+    talk: [
+      { text: '¡Sala limpia! Este es el mapa. Te enseña las salas que conoces y las de al lado.', spot: 'map' },
+      { text: 'La calavera es el jefe, el cofre es un objeto, la moneda es la tienda y la cruz es el Centro Pokémon, donde te curas.', spot: 'map' },
+      { text: 'Otra cosa: a un enemigo con muy poca vida le puedes lanzar una Poké Ball. Si lo capturas, pelea a tu lado hasta el final del piso.', spot: 'ball' },
+    ],
+  },
+];
+const BOSS: readonly TutStep[] = [
+  {
+    id: 'form', stage: 'boss',
+    talk: [
+      { text: 'Este es Arceus. Arriba tienes su vida. Al llegar a cada raya cambia de fase y ataca más fuerte.', spot: 'boss' },
+      { text: 'Cuando le queda un tercio saca un escudo azul. Rómpelo para volver a hacerle daño.', spot: 'boss' },
+      { text: 'Todo lo que hace avisa antes: verás una marca en el suelo donde va a caer. Sal de ahí y luego ataca.' },
+      { text: 'Y tú también tienes un as. Con el medidor lleno puedes transformarte.', spot: 'form' },
+    ],
+    goal: { text: 'Transfórmate', until: 'transform', hint: 'form' },
+  },
+  {
+    id: 'win', stage: 'boss',
+    talk: [
+      { text: '¡Impresionante! Dura unos segundos, así que aprovéchala.' },
+      { text: 'Un último truco: si llevas cuatro poderes y encuentras otro, puedes fusionar dos en uno mucho más fuerte.' },
+      { text: 'Ya no te queda nada que aprender. ¡A por Arceus!' },
+    ],
+    goal: { text: 'Derrota a Arceus', until: 'win', hint: 'shoot' },
+  },
+];
+
+/** Pasos del tutorial del modo `mode`, en orden (los de cada sala van seguidos, en el orden del plan). */
+export function tutorialSteps(mode: TutorialMode, short = false): readonly TutStep[] {
+  const pages = MODE_PAGES[mode];
+  if (!short || mode === 'normal') return [...COURSE, { id: 'mode', stage: 'fight', talk: pages }, DOOR('door5', 'fight', 'Entra en la sala del jefe', [{ text: 'Detrás de esa puerta espera Arceus. Vas muy potenciado. Entra cuando quieras.' }]), ...BOSS];
+  const rule: TutStep[] = [
+    { id: 'mode', stage: 'rule', talk: [{ text: '¡Hola otra vez! Lo básico ya lo sabes, así que voy a lo que cambia en este modo.' }, ...pages] },
+    DOOR('door1', 'rule', mode === 'bossrush' || mode === 'tower' ? 'Entra en la sala del jefe' : 'Sal por la derecha para probarlo'),
+  ];
+  if (mode === 'bossrush' || mode === 'tower') return [...rule, ...BOSS];
+  const waves = mode === 'waves' ? 3 : 1;
   return [
-    // --- Sala 1: entrenamiento, sin enemigos ---
+    ...rule,
     {
-      id: 'intro', stage: 'calm', until: 'continue', title: 'Sala de entrenamiento',
-      text: 'Aquí no hay enemigos: prueba los controles con calma. No puedes caer y nada de esto se guarda.',
+      id: 'fight', stage: 'fight', waves,
+      talk: [{ text: waves > 1 ? `Vamos con ${waves} rondas seguidas. En cuanto acabes con una, llega la siguiente.` : 'Una sala de prueba. Límpiala como harías en una partida.' }],
+      goal: { text: waves > 1 ? 'Aguanta las rondas' : 'Derrota a todos los enemigos', until: 'clear', hint: 'shoot' },
     },
-    {
-      id: 'move', stage: 'calm', until: 'move', title: 'Moverse',
-      text: 'Muévete con W A S D, con el stick izquierdo o manteniendo el clic derecho.',
-      touch: 'Pon el dedo en la mitad izquierda y arrástralo hacia donde quieras ir.',
-    },
-    {
-      id: 'shoot', stage: 'calm', until: 'shoot', title: 'Disparar',
-      text: 'Dispara con las flechas, con el stick derecho o manteniendo el clic izquierdo. No se gasta.',
-      touch: 'Pon el dedo en la mitad derecha y arrástralo hacia donde quieras disparar. No se gasta.',
-    },
-    {
-      id: 'power', stage: 'calm', until: 'power', title: 'Poderes',
-      text: 'Tus poderes pegan más, pero tardan en recargarse. Lanza uno con las teclas 1-4, con A B X Y o con un clic en su ranura.',
-      touch: 'Tus poderes pegan más, pero tardan en recargarse. Toca una ranura y el poder sale solo.',
-    },
-    {
-      id: 'active', stage: 'calm', until: 'active', title: 'Objeto activo',
-      text: 'Llevas el Ataque X: más daño unos segundos. Úsalo con Espacio, con LB o con un clic en su cuadro. Se recarga limpiando salas.',
-      touch: 'Llevas el Ataque X: más daño unos segundos. Toca su botón para usarlo. Se recarga limpiando salas.',
-    },
-    {
-      id: 'dash', stage: 'calm', until: 'dash', title: 'Esquiva',
-      text: 'Un impulso corto en el que no te pueden dar. Esquiva con Mayús, con doble clic derecho o con la cruceta abajo.',
-      touch: 'Un impulso corto en el que no te pueden dar. Toca el botón de la flecha.',
-    },
-    {
-      id: 'door', stage: 'calm', until: 'room', title: 'Puertas',
-      text: 'Sal por la puerta de la derecha: al lado hay dos enemigos. Las puertas se cierran al entrar y se abren al limpiar la sala.',
-    },
-    // --- Sala 2: primer combate, enemigos normales ---
-    {
-      id: 'fight', stage: 'fight', until: 'clear', title: 'Primer combate',
-      text: 'Si te tocan o te da un disparo, pierdes vida. Derrótalos con el disparo básico y los poderes.',
-    },
-    {
-      id: 'door2', stage: 'fight', until: 'room', title: 'Sala limpia',
-      text: 'Las puertas se han abierto. A veces cae un objeto: acércate para cogerlo. Sigue por la derecha.',
-    },
-    // --- Sala 3: defensa (parry) contra enemigos normales ---
-    {
-      id: 'parry', stage: 'defend', until: 'parry', needsFoes: true, title: 'Parry',
-      text: 'Cuando la marca ! se ponga blanca, pulsa F, clic central o RT: anulas el golpe y lo devuelves. Haz uno. Si caen antes, salen más.',
-      touch: 'Cuando la marca ! se ponga blanca, toca el botón del escudo: anulas el golpe y lo devuelves. Haz uno. Si caen antes, salen más.',
-    },
-    {
-      id: 'finishoff', stage: 'defend', until: 'clear', title: 'Esquivar y rematar',
-      text: 'Ahora acaba con ellos. Si no llegas al parry, esquiva: atraviesas disparos y embestidas.',
-    },
-    {
-      id: 'bossdoor', stage: 'defend', until: 'room', title: 'La sala del jefe',
-      text: 'Detrás de la puerta roja espera Arceus. Contra él vas muy potenciado y sigues sin poder caer. Entra cuando quieras.',
-    },
-    // --- Sala 4: el jefe, solo para lo que es de jefes ---
-    {
-      id: 'bars', stage: 'boss', until: 'continue', title: 'Vida y escudo del jefe',
-      text: 'Arriba está la vida del jefe. Al bajar al 33 % le sale un escudo, la barra azul: rómpelo para volver a hacerle daño.',
-    },
-    {
-      id: 'phases', stage: 'boss', until: 'continue', title: 'Fases',
-      text: 'La barra tiene marcas. Al llegar a una, el jefe cambia de fase: ataca más rápido y con más cosas.',
-    },
-    {
-      id: 'frenzy', stage: 'boss', until: 'continue', title: 'Ataques frenéticos',
-      text: 'Todo avisa antes de golpear. Con las líneas, busca el hueco; con los círculos, sal antes de que caiga el rayo. El parry y la esquiva también valen.',
-    },
-    {
-      id: 'transform', stage: 'boss', until: 'transform', title: 'Transformaciones',
-      text: 'Llevas la Mega Piedra y el medidor lleno. Elige forma con X, la rueda o la cruceta izquierda/derecha, y transfórmate con M, la cruceta arriba o un clic en el icono junto a la Poké Ball.',
-      touch: 'Llevas la Mega Piedra y el medidor de poder lleno. Toca una forma en el selector y luego el icono junto a la Poké Ball.',
-    },
-    {
-      id: 'fusion', stage: 'boss', until: 'continue', title: 'Fusiones',
-      text: 'Dos poderes compatibles se pueden fusionar en uno más fuerte, en la forja o al coger un poder con las ranuras llenas.',
-    },
-    {
-      id: 'guide', stage: 'boss', until: 'continue', title: 'Flechas, minimapa y trampilla',
-      text: 'Las flechas del borde y el minimapa marcan el jefe, la tienda y los cofres. Al vencer a un jefe se abre la trampilla: písala para seguir.',
-    },
-    { id: 'mode', stage: 'boss', until: 'continue', title: 'Este modo', text: MODE_TEXT[mode] },
-    {
-      id: 'finish', stage: 'boss', until: 'continue', title: '¡A por Arceus!',
-      text: 'Ya lo sabes todo. Derrota a Arceus para terminar, o pulsa Saltar para volver al menú.',
-    },
+    { id: 'bye', stage: 'fight', talk: [{ text: '¡Eso es! Ya estás listo para este modo. ¡Mucha suerte!' }] },
   ];
 }
 
 export interface TutProgress {
   mode: TutorialMode;
+  /** Lección corta (ya se ha hecho el curso en otro modo). */
+  short: boolean;
   step: number;
+  /** Cuántas veces se ha cumplido el objetivo del paso. */
+  count: number;
+  /** Ya se ha visto la charla del paso (o no lleva). */
+  heard: boolean;
+  /** Grupos de enemigos de más que ya han salido en el paso. */
+  extra: number;
   /** Ya no quedan pasos (o se saltó). */
   done: boolean;
 }
 
-export const newTutorial = (mode: TutorialMode): TutProgress => ({ mode, step: 0, done: false });
+export const newTutorial = (mode: TutorialMode, short = false): TutProgress => ({ mode, short: short && mode !== 'normal', step: 0, count: 0, heard: false, extra: 0, done: false });
 
-export const currentStep = (p: TutProgress): TutStep | null => (p.done ? null : tutorialSteps(p.mode)[p.step] ?? null);
+const stepsOf = (p: TutProgress) => tutorialSteps(p.mode, p.short);
+export const planOf = (p: TutProgress) => tutorialPlan(p.mode, p.short);
+export const currentStep = (p: TutProgress): TutStep | null => (p.done ? null : stepsOf(p)[p.step] ?? null);
 
-/**
- * Avanza si el evento es el que pide el paso actual. «continue» (el botón) avanza también los pasos de acción, para
- * que nadie se quede atascado (p. ej. un Pokémon que no puede transformarse). Devuelve si ha avanzado.
- */
-export function advance(p: TutProgress, ev: TutEvent): boolean {
+/** Lo que Nora tiene que decir ahora (vacío: ya lo ha dicho o el paso no lleva charla). */
+export const pendingTalk = (p: TutProgress): readonly TutPage[] => (p.heard ? [] : currentStep(p)?.talk ?? []);
+export const goalCount = (p: TutProgress): { n: number; of: number } => ({ n: p.count, of: currentStep(p)?.goal?.n ?? 1 });
+
+function go(p: TutProgress, step: number) {
+  p.step = step;
+  p.count = 0;
+  // Sin charla no hay nada que esperar: el objetivo cuenta desde ya
+  p.heard = !stepsOf(p)[step]?.talk?.length;
+  p.extra = 0;
+  if (step >= stepsOf(p).length) p.done = true;
+}
+
+/** Se ha cerrado la charla: los pasos sin objetivo acaban aquí. Devuelve si ha cambiado de paso. */
+export function talkDone(p: TutProgress): boolean {
   const s = currentStep(p);
-  if (!s || (ev !== 'continue' && s.until !== ev)) return false;
-  p.step += 1;
-  if (p.step >= tutorialSteps(p.mode).length) p.done = true;
+  if (!s) return false;
+  p.heard = true;
+  if (s.goal) return false;
+  go(p, p.step + 1);
   return true;
 }
 
+/**
+ * Ha pasado algo: si es lo que pide el objetivo, suma uno y, al llegar a los que hacen falta, pasa al paso siguiente.
+ * «continue» (el botón de saltar el paso) lo da por hecho, para que nadie se quede atascado.
+ */
+export function advance(p: TutProgress, ev: TutEvent): 'no' | 'count' | 'step' {
+  const s = currentStep(p);
+  if (!s?.goal || (ev !== 'continue' && s.goal.until !== ev)) return 'no';
+  // Con la charla sin ver no cuenta nada, salvo cruzar la puerta o limpiar la sala (que no se pueden repetir)
+  if (!p.heard && ev !== 'room' && ev !== 'clear' && ev !== 'win') return 'no';
+  p.count += 1;
+  if (ev !== 'continue' && p.count < (s.goal.n ?? 1)) return 'count';
+  go(p, p.step + 1);
+  return 'step';
+}
+
 export function skipAll(p: TutProgress) {
-  p.step = tutorialSteps(p.mode).length;
+  p.step = stepsOf(p).length;
   p.done = true;
 }
 
 /** Etapa del paso actual (con la guía terminada o saltada, la última). */
-export const stageOf = (p: TutProgress): TutStage => currentStep(p)?.stage ?? 'boss';
+export const stageOf = (p: TutProgress): TutStage => currentStep(p)?.stage ?? planOf(p)[planOf(p).length - 1];
 
 /**
  * El jugador entra en la sala de la etapa `stage`. Si la guía iba por una sala anterior (ha cruzado la puerta antes de
- * acabar sus pasos, o estaba en el paso de «cruza la puerta»), salta al primer paso de la sala nueva: la guía nunca
+ * acabar sus pasos, o estaba en el paso de «sal por la puerta»), salta al primer paso de la sala nueva: la guía nunca
  * explica una sala que ya has dejado atrás. Volver a una sala anterior no retrocede. Devuelve si ha cambiado de paso.
  */
 export function enterStage(p: TutProgress, stage: TutStage): boolean {
   const s = currentStep(p);
-  if (!s || stageIndex(s.stage) >= stageIndex(stage)) return false;
-  const first = tutorialSteps(p.mode).findIndex((t) => t.stage === stage);
-  if (first < 0 || first <= p.step) return false;
-  p.step = first;
+  const plan = planOf(p);
+  if (!s || plan.indexOf(s.stage) >= plan.indexOf(stage)) return false;
+  const first = stepsOf(p).findIndex((t) => t.stage === stage);
+  if (first <= p.step) return false;
+  go(p, first);
   return true;
 }
 
 /**
- * La sala de la etapa `stage` se ha quedado sin enemigos: ¿tienen que salir más? Solo si el paso actual es de esa sala
- * y su acción los necesita (el parry): así no se «limpia» la sala antes de haberla practicado. Con «Saltar paso» deja
- * de pedirlos, así que nadie se queda encerrado.
+ * La sala de la etapa `stage` se ha quedado sin enemigos: ¿tiene que salir otro grupo? (Oleadas enseña varias rondas
+ * seguidas). Si toca, lo apunta.
  */
-export function needsMoreFoes(p: TutProgress, stage: TutStage): boolean {
+export function nextWave(p: TutProgress, stage: TutStage): boolean {
   const s = currentStep(p);
-  return !!s && s.stage === stage && !!s.needsFoes;
+  if (!s || s.stage !== stage || p.extra + 1 >= (s.waves ?? 1)) return false;
+  p.extra += 1;
+  return true;
 }
 
-/** Texto del paso según el dispositivo. */
-export const stepText = (s: TutStep, touch: boolean): string => (touch ? s.touch ?? s.text : s.text);
+/** Texto de una página según el dispositivo. */
+export const pageText = (t: TutPage, touch: boolean): string => (touch ? t.touch ?? t.text : t.text);
 
-/** «Paso 3/20». */
-export const stepCounter = (p: TutProgress): string => `Paso ${Math.min(p.step + 1, tutorialSteps(p.mode).length)}/${tutorialSteps(p.mode).length}`;
-
-/** «Sala 2/4 · Primer combate»: la sala (etapa) del paso actual. */
-export const stageCounter = (p: TutProgress): string => {
-  const st = stageOf(p);
-  return `Sala ${stageIndex(st) + 1}/${TUT_STAGES.length} · ${STAGE_LABEL[st]}`;
+/** Por qué sala vas: número, cuántas son y su nombre. */
+export const stageInfo = (p: TutProgress): { n: number; of: number; label: string } => {
+  const plan = planOf(p);
+  return { n: plan.indexOf(stageOf(p)) + 1, of: plan.length, label: STAGE_LABEL[stageOf(p)] };
 };
 
 /** Botones del cartel: con teclas y botones del mando, o sin ellos en táctil. */
 export const tutButtons = (touch: boolean): { next: string; skip: string } =>
-  touch ? { next: 'Continuar', skip: 'Saltar tutorial' } : { next: 'Continuar (T · R3)', skip: 'Saltar (N · L3)' };
+  touch ? { next: 'Saltar paso', skip: 'Salir del tutorial' } : { next: 'Saltar paso (T · R3)', skip: 'Salir (N · L3)' };
 
 // --- Bonos del jugador (solo en el tutorial) ---
 
@@ -306,10 +435,10 @@ export function tutorialStats<T extends { damage: number; fireDelay: number; spe
 export const shortCooldown = (readyAt: number, now: number, cd: number): number => Math.min(readyAt, now + cd);
 
 /**
- * Vida mínima de Arceus (fracción) mientras quedan pasos: no se le puede vencer antes de llegar al final de la guía
- * (así da tiempo a ver el escudo, las fases y practicar). En el último paso, o saltado, se le puede vencer.
+ * Vida mínima de Arceus (fracción) mientras quedan pasos: no se le puede vencer, ni saca el escudo, antes de que Nora
+ * haya acabado de explicar. En el último paso, o saltado, se le puede vencer.
  */
-export const bossHpFloor = (p: TutProgress): number => (p.done || p.step >= tutorialSteps(p.mode).length - 1 ? 0 : 0.08);
+export const bossHpFloor = (p: TutProgress): number => (p.done || (currentStep(p)?.id === 'win' && p.heard) ? 0 : 0.36);
 
 /** Vida a la que se cura el jugador si baja demasiado (no puede caer en el tutorial). */
 export const refillHp = (hp: number, maxHp: number): number => (hp <= maxHp * 0.25 ? maxHp : hp);
@@ -364,6 +493,9 @@ export const practiced = (s: TutorialState, mode: TutorialMode): boolean => s.pr
 
 export const markPracticed = (s: TutorialState, mode: TutorialMode): TutorialState =>
   s.practice.includes(mode) ? s : { ...s, practice: [...s.practice, mode] };
+
+/** ¿Ya se sabe jugar? Con el curso hecho en algún modo, en los demás basta con la lección corta. */
+export const knowsBasics = (s: TutorialState | null): boolean => (s ?? emptyTutorial()).practice.some(hasTutorial);
 
 /** ¿Se recomienda el tutorial al elegir este modo? Solo la primera vez (ni jugado ni rechazado). */
 export const shouldOfferTutorial = (s: TutorialState | null, mode: TutorialMode | null): boolean =>
