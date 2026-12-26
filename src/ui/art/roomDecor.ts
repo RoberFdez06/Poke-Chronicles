@@ -7,7 +7,9 @@ import { corridor, DECAL_FOOT, DECALS, decalPixels, type Exits, exitsKey, type P
 import { OUT_TILE, type Outside, outsidePixels } from './outsideArt';
 import { boardTexture, tileTexture } from './pixTexture';
 import { shade, type BiomeLook } from './tiles';
-import { cornerPixels, FLAME, flamePixels, poolPixels, type WallProp, wallPropPixels } from './wallArt';
+import { WALL_T } from './roomWalls';
+import { FLAME, flamePixels, poolPixels, type WallProp, wallPropPixels } from './wallArt';
+import { addWallCorner, addWallStrip, addWallTip } from './wallSet';
 import { lowFx } from '../theme';
 
 function rng(seed: number) {
@@ -27,7 +29,6 @@ const mixC = (a: number, c: number, t: number) => {
   return ch(16) | ch(8) | ch(0);
 };
 const lum = (c: number) => (0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)) / 255;
-const K = 0x18202c;
 
 /** Qué hay fuera de la sala en cada bioma. */
 const OUTSIDE: Record<string, Outside> = {
@@ -78,6 +79,10 @@ export function addOutside(
 }
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
+/** Huecos de las puertas en cada lado: de dónde a dónde, a lo largo de la pared. */
+export type Gaps = Partial<Record<'up' | 'down' | 'left' | 'right', [number, number][]>>;
+/** Hueco de la puerta de una sala. */
+const DOOR = 120;
 type Pt = [number, number];
 
 /** Unidades del mundo por píxel de lo que hay pintado en el suelo, como en las baldosas. */
@@ -127,8 +132,6 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
       break;
     }
     case 'ciudad': {
-      const y = room.y0 + h / 2;
-      for (let x = room.x0 + 32; x < room.x1 - 20; x += 48) put('dash', x, y);
       put('manhole', spots[0][0], spots[0][1], 1);
       for (const x of [room.x0 + 70, room.x1 - 70]) put('drain', x, room.y0 + 12, 1);
       for (const [x, yy] of spots.slice(1)) put('oil', x, yy);
@@ -153,131 +156,46 @@ interface WallLight { x: number; y: number; c: number[]; kind: 'flame' | 'lamp' 
 
 const flameKey = (scene: Phaser.Scene, c: number[], step: number) => boardTexture(scene, `llama-${c[0].toString(16)}-${step}`, () => flamePixels(c, step));
 
-/**
- * Adornos de la pared de cada bioma (antorchas, enredaderas, carámbanos, estalactitas, tuberías, cristales…) y charcos de
- * luz en el suelo bajo las luces. Las llamas se animan en `addRoomAmbient`.
- */
-function addWallDecor(scene: Phaser.Scene, b: BiomeLook, room: Rect, wall: number, r: () => number, open: { up?: boolean; down?: boolean; left?: boolean; right?: boolean }) {
+/** Luces de la pared de cada bioma, con su charco de luz en el suelo. Las llamas se animan en `addRoomAmbient`. `gaps`: huecos de las puertas de arriba. */
+function addWallLights(scene: Phaser.Scene, b: BiomeLook, room: Rect, wall: number, open: { up?: boolean }, gaps: Gaps) {
   const lights: WallLight[] = [];
-  const cx = (room.x0 + room.x1) / 2;
-  const cy = (room.y0 + room.y1) / 2;
   const w = room.x1 - room.x0;
-  const h = room.y1 - room.y0;
-  const sn = (v: number) => Math.round(v / GP) * GP;
-  const notDoorX = (x: number) => Math.abs(x - cx) > 84;
-  const notDoorY = (y: number) => Math.abs(y - cy) > 84;
+  const px = wall / WALL_T;
+  const sn = (v: number) => Math.round(v / px) * px;
   const c = b.colors;
-  const rock = [shade(c.rock, -0.35), c.rock, c.rockTop, shade(c.rockTop, 0.3)];
-  // Cada adorno cuelga por arriba (`foot` 0) o se apoya por abajo (1)
-  const put = (what: WallProp, x: number, y: number, n = 0, foot = 0) =>
-    scene.add.image(sn(x), sn(y), boardTexture(scene, `pared-${b.id}-${what}-${n}`, () => wallPropPixels(what, n, rock))).setOrigin(0.5, foot).setScale(GP).setDepth(0.335);
-  // Puntos repartidos por la pared de arriba, sin tapar la puerta
-  const along = (n: number, f: (x: number, i: number) => void) => {
-    for (let i = 0; i < n; i++) {
-      const x = room.x0 + 16 + ((i + 0.15 + r() * 0.7) / n) * (w - 32);
-      if (notDoorX(x)) f(x, i);
-    }
+  const put = (what: WallProp, x: number, y: number) =>
+    scene.add.image(sn(x), sn(y), boardTexture(scene, `luz-de-pared-${what}`, () => wallPropPixels(what))).setOrigin(0.5, 0).setScale(px).setDepth(0.335);
+  const free = (x: number) => !(gaps.up ?? []).some(([a, z]) => x > a - 34 * px && x < z + 34 * px);
+  const spots = [0.2, 0.8].map((f) => room.x0 + w * f).filter(free);
+  const y = room.y0 - wall + 15 * px;
+  const torch = (x: number, tones: number[]) => {
+    put('torch', x, y + 6 * px);
+    lights.push({ x: sn(x), y: y + 2, c: tones, kind: 'flame', img: scene.add.image(sn(x), sn(y + 9 * px), flameKey(scene, tones, 0)).setOrigin(0.5, 1).setScale(px).setDepth(0.34) });
   };
-  const [face, cap] = [room.y0 - wall + 13, room.y0 - wall + 6];
-  const torch = (x: number, y: number, tones: number[]) => {
-    put('torch', x, y + 8);
-    lights.push({ x: sn(x), y: y + 2, c: tones, kind: 'flame', img: scene.add.image(sn(x), sn(y + 11), flameKey(scene, tones, 0)).setOrigin(0.5, 1).setScale(GP).setDepth(0.34) });
-  };
-  const lamp = (x: number, tones: number[]) => {
-    put('lamp', x, face - 2);
-    lights.push({ x, y: face + 9, c: tones, kind: 'lamp' });
-  };
-  const gleam = (x: number, y: number, tones: number[]) => lights.push({ x, y, c: tones, kind: 'glow', img: scene.add.image(sn(x), sn(y), boardTexture(scene, `brillo-${tones[1].toString(16)}`, () => poolPixels(tones[1], 30, 28, 0.7))).setScale(GP).setDepth(0.34) });
-  const fire = [0xe0401a, 0xff9a30, 0xfff0a0];
-  const third = () => Math.floor(r() * 3);
-  switch (b.id) {
-    case 'bosque':
-    case 'pantano': {
-      const wet = b.id === 'pantano';
-      if (!open.up) along(9, (x) => put(wet ? 'moss' : 'vine', x, cap, third()));
-      // Setas en el canto de abajo
-      if (!open.down) for (let i = 0; i < 4; i++) {
-        const x = room.x0 + r() * w;
-        if (notDoorX(x)) put('shroom', x, room.y1 + 31, wet ? 1 : 0, 1);
-      }
-      if (wet && !open.up) for (const x of [room.x0 + w * 0.2, room.x0 + w * 0.8]) {
-        put('shroom', x, room.y0 - 4, 1, 1);
-        gleam(x, room.y0 - 13, [0x3a8a3a, 0x8ae07a, 0xe0ffd0]);
-      }
-      break;
+  if (!open.up) for (const x of spots) {
+    if (b.id === 'cueva' || b.id === 'volcan') torch(x, [0xe0401a, 0xff9a30, 0xfff0a0]);
+    else if (b.id === 'torre') torch(x, [0x6a3ad0, 0xb08cff, 0xf4ecff]);
+    else if (b.id === 'nieve') {
+      put('lamp', x, y - 4 * px);
+      lights.push({ x, y: y + 5 * px, c: [0xf2a030, 0xffd070, 0xffffff], kind: 'lamp' });
     }
-    case 'cueva':
-      if (!open.up) {
-        along(10, (x) => put('stalactite', x, face - 1, third()));
-        for (const f of [0.22, 0.78]) torch(room.x0 + w * f, face + 2, fire);
-      }
-      break;
-    case 'volcan':
-      if (!open.up) {
-        along(7, (x) => put('vein', x, face, third()));
-        for (const f of [0.25, 0.75]) torch(room.x0 + w * f, face + 2, fire);
-      }
-      if (!open.left && notDoorY(room.y0 + h * 0.28)) torch(room.x0 - 14, room.y0 + h * 0.28, fire);
-      if (!open.right && notDoorY(room.y0 + h * 0.72)) torch(room.x1 + 14, room.y0 + h * 0.72, fire);
-      break;
-    case 'torre':
-      if (!open.up) {
-        for (const f of [0.2, 0.8]) torch(room.x0 + w * f, face + 2, [0x6a3ad0, 0xb08cff, 0xf4ecff]);
-        for (const f of [0.33, 0.67]) put('banner', room.x0 + w * f, face - 5);
-        if (!open.left) put('web', room.x0, room.y0).setOrigin(0);
-        if (!open.right) put('web', room.x1, room.y0).setOrigin(1, 0).setFlipX(true);
-      }
-      break;
-    case 'ciudad':
-      if (!open.up) {
-        put('pipe', cx, room.y0 - 17);
-        for (const f of [0.25, 0.75]) lamp(room.x0 + w * f, [0xf0a030, 0xfff0a0, 0xffffff]);
-      }
-      break;
-    case 'nieve':
-      if (!open.up) {
-        put('snowcap', cx, room.y0 - wall);
-        along(9, (x) => put('icicles', x, face - 2, third()));
-        for (const f of [0.25, 0.75]) lamp(room.x0 + w * f, [0xf2a030, 0xffd070, 0xffffff]);
-      }
-      if (!open.down) put('snowcap', cx, room.y1 + 24);
-      break;
-    case 'mar':
-      if (!open.up) {
-        along(9, (x) => put('kelp', x, face - 1, third()));
-        put('net', room.x0 + w * 0.18, face - 3);
-      }
-      if (!open.down) for (let i = 0; i < 5; i++) {
-        const x = room.x0 + r() * w;
-        if (notDoorX(x)) put('shell', x, room.y1 + 34, i % 2, 1);
-      }
-      break;
-    case 'cumbre': {
-      const violet = [0x9a6ae0, 0xc8a8ff, 0xffffff];
-      if (!open.up) for (const f of [0.2, 0.8]) {
-        put('crystal', room.x0 + w * f, room.y0 - 1, 0, 1);
-        gleam(room.x0 + w * f, room.y0 - 17, violet);
-      }
-      if (!open.left && notDoorY(room.y0 + h * 0.78)) {
-        put('ice', room.x0 - 19, room.y0 + h * 0.78, 0, 1);
-        gleam(room.x0 - 19, room.y0 + h * 0.78 - 16, [0x4a8ae0, 0x9fd8ff, 0xffffff]);
-      }
-      break;
-    }
-    default:
-      break;
   }
   // Charco de luz en el suelo bajo cada lámpara y halo en la pared (suman color, como un resplandor). Sobre un suelo muy
   // claro (nieve) sumar luz no se ve: ahí es un velo blanco cálido que aclara la sombra
   const bright = lum(c.floor) > 0.8;
-  const spots = lights.flatMap((l) => {
+  const pools = lights.flatMap((l) => {
     const tone = bright ? mixC(l.c[1], 0xffffff, 0.8) : l.c[1];
     const spot = (what: string, y: number, pw: number, ph: number, power: number) =>
       scene.add.image(sn(l.x), sn(y), boardTexture(scene, `luz-${what}-${tone.toString(16)}`, () => poolPixels(tone, pw, ph, power))).setScale(GP).setBlendMode(bright ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
     return [spot('suelo', Math.max(l.y, room.y0) + 18, 176, 102, bright ? 0.42 : 0.2), spot('pared', l.y, 50, 44, 0.26)];
   });
-  return { lights, pool: spots.length ? scene.add.container(0, 0, spots).setDepth(0.28) : undefined };
+  return { lights, pool: pools.length ? scene.add.container(0, 0, pools).setDepth(0.28) : undefined };
 }
+
+const midGaps = (room: Rect, exits: Exits): Gaps => Object.fromEntries((['up', 'down', 'left', 'right'] as const).filter((d) => exits[d]).map((d) => {
+  const c = d === 'up' || d === 'down' ? (room.x0 + room.x1) / 2 : (room.y0 + room.y1) / 2;
+  return [d, [[c - DOOR / 2, c + DOOR / 2]]];
+}));
 
 /**
  * Decora una sala: paisaje alrededor (cell = la celda entera de la sala en el mapa), manchas y detalles en el
@@ -305,6 +223,10 @@ export function decorateRoom(
   } = {},
   /** Lados con una puerta a la vista: de una a otra van los caminos. */
   exits: Exits = {},
+  /** Huecos de las puertas; si no, los de una sala: en medio de cada lado con salida. */
+  gaps: Gaps = midGaps(room, exits),
+  /** Las portadas salen de la pared (como las de arriba): detrás sigue la pared, sin hueco. */
+  porches = false,
 ) {
   const r = rng(seed * 7919 + 13);
   // Paisaje de fuera, detrás de todo (solo por donde asoma: el resto lo tapan la pared y el suelo)
@@ -312,12 +234,6 @@ export function decorateRoom(
 
   const w = room.x1 - room.x0;
   const h = room.y1 - room.y0;
-  // En la torre, baldosas sueltas más claras o más oscuras, siguiendo la rejilla de 40 (los demás suelos ya traen sus tonos)
-  if (b.id === 'torre') {
-    const slabs = scene.add.graphics().setDepth(0.05);
-    for (let i = 0; i < 14; i++) slabs.fillStyle(shade(b.colors.floor, r() < 0.5 ? -0.08 : 0.07), 0.6).fillRect(room.x0 + Math.floor(r() * (w / 40)) * 40 + 2, room.y0 + Math.floor(r() * (h / 40)) * 40 + 2, 36, 36);
-  }
-
   // Lo grande de cada bioma: caminos, alfombra, charcas, hielo…
   const { shiny, hot } = addFloorFeatures(scene, b, room, r, exits, open);
 
@@ -369,65 +285,22 @@ export function decorateRoom(
     if (!open.left) sh.fillStyle(0x000000, 0.1 - s * 0.022).fillRect(room.x0 + s * scale * 2, room.y0 - lu, scale * 2, H2 + lu);
     if (!open.right) sh.fillStyle(0x000000, 0.1 - s * 0.022).fillRect(room.x1 - (s + 1) * scale * 2, room.y0 - ru, scale * 2, H2 + ru);
   }
-  // Borde de la pared con luz arriba (canto)
-  if (!open.up) sh.fillStyle(shade(b.colors.wall, 0.35), 1).fillRect(tl ? room.x0 - tl : room.x0 - wall, room.y0 - wall, W2 + wall * 2 + (tl ? tl - wall : 0), scale);
-  // Relieve de la pared como en Isaac: arriba se ve su cara (alta), abajo su parte de arriba (canto ancho) y a
-  // los lados un poco de cada. El canto es piedra lisa clara; la cara, los bloques del bioma que oscurecen hacia el suelo.
-  const relief = scene.add.graphics().setDepth(0.31);
-  const capC = shade(b.colors.wall, 0.18);
-  const capHi = shade(b.colors.wall, 0.45);
-  const capLo = shade(b.colors.wall, -0.35);
-  const ox0 = room.x0 - wall;
-  const oy0 = room.y0 - wall;
-  const ow = W2 + wall * 2;
-  const cap = (x: number, y: number, cw: number, ch: number, horiz: boolean) => {
-    relief.fillStyle(capC, 1).fillRect(x, y, cw, ch);
-    // Motas para que la piedra no sea plana
-    const n = Math.floor((cw * ch) / 90);
-    for (let k = 0; k < n; k++) relief.fillStyle(r() < 0.5 ? capLo : capHi, 0.35).fillRect(x + Math.floor(r() * (cw - 3)), y + Math.floor(r() * (ch - 3)), 3, 3);
-    // Juntas de las losas del canto
-    if (horiz) for (let k = x + 40; k < x + cw; k += 80) relief.fillStyle(capLo, 0.6).fillRect(k, y + 2, 2, ch - 4);
-    else for (let k = y + 40; k < y + ch; k += 80) relief.fillStyle(capLo, 0.6).fillRect(x + 2, k, cw - 4, 2);
-  };
-  // Arriba: canto fino y cara alta
-  if (!open.up) {
-    // En la esquina en L, desde la cara de la pared de la vecina (no desde fuera)
-    const tx0 = tl ? room.x0 - tl : ox0;
-    const tw = ox0 + ow - tx0;
-    cap(tx0, oy0, tw, 12, true);
-    relief.fillStyle(capHi, 1).fillRect(tx0, oy0, tw, 2);
-    relief.fillStyle(capLo, 1).fillRect(tx0, oy0 + 12, tw, 2);
-    for (let s = 0; s < 4; s++) relief.fillStyle(0x000000, 0.06 + s * 0.06).fillRect(room.x0 - tl, room.y0 - 26 + s * 6.5, W2 + tl, 6.5);
-  }
-  // Abajo: canto ancho (se ve desde arriba) y una cara corta en sombra
-  if (!open.down) {
-    const bx0 = bl ? room.x0 - bl : ox0;
-    const bw = ox0 + ow - bx0;
-    cap(bx0, room.y1 + 24, bw, wall - 24, true);
-    relief.fillStyle(capHi, 1).fillRect(bx0, room.y1 + 24, bw, 2);
-    relief.fillStyle(0x000000, 0.3).fillRect(room.x0 - bl, room.y1, W2 + bl, 10);
-  }
-  // Lados: canto por fuera y cara por dentro, más oscura junto al suelo
-  // Lados: de arriba (o desde la vecina, en una esquina en L) hasta abajo, sin meterse en la casilla de abajo
-  const sideEnd = room.y1 + extD + (open.down ? 0 : wall);
-  if (!open.left) {
-    const sy = lu ? room.y0 - lu : oy0;
-    const len = sideEnd - sy;
-    cap(ox0, sy, 16, len, false);
-    relief.fillStyle(capHi, 1).fillRect(ox0, sy, 2, len);
-    relief.fillStyle(capLo, 1).fillRect(ox0 + 16, sy, 2, len);
-  }
-  if (!open.right) {
-    const sy = ru ? room.y0 - ru : oy0;
-    const len = sideEnd - sy;
-    cap(room.x1 + wall - 16, sy, 16, len, false);
-    relief.fillStyle(capHi, 1).fillRect(room.x1 + wall - 16, sy, 2, len);
-    relief.fillStyle(capLo, 1).fillRect(room.x1 + wall - 18, sy, 2, len);
-  }
-  for (let s = 0; s < 3; s++) {
-    if (!open.left) relief.fillStyle(0x000000, 0.06 + s * 0.07).fillRect(room.x0 - 24 + s * 8, room.y0 - lu, 8, H2 + lu);
-    if (!open.right) relief.fillStyle(0x000000, 0.06 + s * 0.07).fillRect(room.x1 + 16 - s * 8, room.y0 - ru, 8, H2 + ru);
-  }
+  // Las paredes: tiras del bioma partidas en las puertas. En las salas grandes cada casilla pinta hasta la siguiente
+  const px = wall / WALL_T;
+  const cut = porches ? {} : gaps;
+  const [xa, xz] = [open.left ? room.x0 - tl : room.x0 - wall, open.right ? room.x1 + extR : room.x1 + wall];
+  const xl = open.left ? room.x0 - bl : room.x0 - wall;
+  const yEnd = room.y1 + extD;
+  if (!open.left) addWallStrip(scene, b, 'left', room.y0 - lu, yEnd, room.x0, 0.31, px, cut.left);
+  if (!open.right) addWallStrip(scene, b, 'right', room.y0 - ru, yEnd, room.x1, 0.31, px, cut.right);
+  if (!open.down) addWallStrip(scene, b, 'down', xl, xz, room.y1, 0.312, px, cut.down);
+  if (!open.up) addWallStrip(scene, b, 'up', xa, xz, room.y0, 0.314, px);
+  if (!open.up && !open.left) addWallCorner(scene, b, 'nw', room.x0, room.y0, 0.33, px);
+  if (!open.up && !open.right) addWallCorner(scene, b, 'ne', room.x1, room.y0, 0.33, px);
+  if (!open.down && !open.left) addWallCorner(scene, b, 'sw', room.x0, room.y1, 0.33, px);
+  if (!open.down && !open.right) addWallCorner(scene, b, 'se', room.x1, room.y1, 0.33, px);
+  // Salientes de las salas en L: aquí la pared da la vuelta hacia la casilla vecina
+  for (const [x, y, dx, dy, on] of [[room.x0, room.y0, -1, -1, tl], [room.x0, room.y1, -1, 1, bl], [room.x1, room.y0, 1, -1, ru]] as const) if (on) addWallTip(scene, b, x, y, dx, dy, 0.335, px);
   // En las salas grandes la luz va en franjas, porque sigue por el hueco que une una casilla con otra
   const vig = scene.add.graphics().setDepth(0.29);
   // Seis franjas por lado, cada una con la sombra que le toca (y no seis velos uno encima de otro, que pintaban de más)
@@ -439,40 +312,8 @@ export function decorateRoom(
     if (!open.left) vig.fillRect(room.x0 + d, room.y0 - lu, 14, H2 + lu);
     if (!open.right) vig.fillRect(room.x1 - d - 14, room.y0 - ru, 14, H2 + ru);
   }
-  // Cara de la pared de arriba (en sombra), contorno entre pared y suelo y canto claro de las paredes de los lados
-  // y de abajo: así la sala tiene relieve en vez de ser una franja plana (las puertas lo tapan con su suelo)
-  const edge = scene.add.graphics().setDepth(0.32);
-  const lip = shade(b.colors.wall, 0.4);
-  if (!open.up) {
-    edge.fillStyle(shade(b.colors.wall, -0.5), 0.55).fillRect(room.x0 - tl, room.y0 - 10, W2 + tl, 10);
-    edge.fillStyle(K, 1).fillRect(room.x0 - 2 - tl, room.y0 - 2, W2 + 4 + tl, 2);
-  }
-  if (!open.down) {
-    edge.fillStyle(K, 1).fillRect(room.x0 - 2 - bl, room.y1, W2 + 4 + bl, 2);
-    edge.fillStyle(lip, 1).fillRect(room.x0 - 2 - bl, room.y1 + 2, W2 + 4 + bl, 3);
-  }
-  if (!open.left) {
-    edge.fillStyle(K, 1).fillRect(room.x0 - 2, room.y0 - 2 - lu, 2, H2 + 4 + lu);
-    edge.fillStyle(lip, 0.8).fillRect(room.x0 - 5, room.y0 - 2 - lu, 3, H2 + 4 + lu);
-  }
-  if (!open.right) {
-    edge.fillStyle(K, 1).fillRect(room.x1, room.y0 - 2 - ru, 2, H2 + 4 + ru);
-    edge.fillStyle(lip, 0.8).fillRect(room.x1 + 2, room.y0 - 2 - ru, 3, H2 + 4 + ru);
-  }
-  // Esquinas: un bloque más oscuro, como las piedras angulares (solo donde se juntan dos paredes de verdad)
-  const corners: [number, number, boolean][] = [
-    [room.x0 - wall, room.y0 - wall, !open.up && !open.left],
-    [room.x1 + extR, room.y0 - wall, !open.up && !open.right],
-    [room.x0 - wall, room.y1 + extD, !open.down && !open.left],
-    [room.x1 + extR, room.y1 + extD, !open.down && !open.right],
-  ];
-  const pillar = boardTexture(scene, `pilar-${b.id}`, () => cornerPixels(shade(b.colors.wall, 0.12)));
-  for (const [cx, cy, on] of corners) {
-    if (!on) continue;
-    scene.add.image(cx + wall / 2, cy + wall / 2, pillar).setDisplaySize(wall, wall).setDepth(0.33);
-  }
   // Adornos y luces de la pared, y la vida de la sala (llamas, partículas del bioma, destellos)
-  const { lights, pool } = addWallDecor(scene, b, room, wall, r, open);
+  const { lights, pool } = addWallLights(scene, b, room, wall, open, gaps);
   addRoomAmbient(scene, b.id, OUTSIDE[b.id] ?? 'trees', cell, room, wall, scale, shiny, hot, lights, pool);
 }
 

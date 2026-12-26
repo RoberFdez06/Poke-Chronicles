@@ -15,6 +15,19 @@ import { glyphColors, TYPE_GLYPH } from './typeGlyph.ts';
 export const TD_ART = 32;
 const W = TD_COLS * TD_ART;
 const H = TD_ROWS * TD_ART;
+/** Lo que el suelo de la sala sobresale del mapa por cada lado (píxeles), hasta el hueco de las puertas. */
+export interface TdMargin { left: number; right: number; top: number; bottom: number }
+/** Lienzo del mapa con su margen: las casillas siguen empezando en (0, 0). */
+class Ground extends Board {
+  readonly m: TdMargin;
+  constructor(m: TdMargin) {
+    super(W + m.left + m.right, H + m.top + m.bottom, true);
+    this.m = m;
+  }
+  set(x: number, y: number, c: number, a = 1) {
+    super.set(x + this.m.left, y + this.m.top, c, a);
+  }
+}
 const TAU = Math.PI * 2;
 /** Medio ancho del camino. */
 const R = 12.5;
@@ -38,10 +51,15 @@ const roadOf = (biome: string) => ROAD[biome] ?? ROAD.bosque;
 export const roadArrow = (biome: string) => (biome === 'volcan' ? 0xffc060 : mixColor(roadOf(biome).t[0], DARK, 0.35));
 
 type Seg = readonly [number, number, number, number];
-/** Tramos de todos los caminos, en píxeles: empiezan bajo el remolino de su entrada. */
-function segments(map: TdMap): Seg[] {
+/** Tramos de todos los caminos, en píxeles; el primero sale de la puerta de su entrada, en el borde del margen. */
+function segments(map: TdMap, m: TdMargin): Seg[] {
   const c = (q: Cell) => [(q.x + 0.5) * TD_ART, (q.y + 0.5) * TD_ART] as const;
-  return map.paths.flatMap((p) => p.slice(1).map((q, i): Seg => [...c(p[i]), ...c(q)]));
+  return map.paths.flatMap((p) => p.slice(1).map((q, i): Seg => {
+    const [[ax, ay], [bx, by]] = [c(p[i]), c(q)];
+    if (i) return [ax, ay, bx, by];
+    if (ax !== bx) return [bx > ax ? -m.left - R : W + m.right + R, ay, bx, by];
+    return [ax, by > ay ? -m.top - R : H + m.bottom + R, bx, by];
+  }));
 }
 /** Distancia de un punto al camino, si el tramo más cercano va en horizontal y lo que lleva andado. */
 function near(segs: readonly Seg[], x: number, y: number) {
@@ -55,7 +73,7 @@ function near(segs: readonly Seg[], x: number, y: number) {
   return { d, flat, along };
 }
 
-function road(b: Board, map: TdMap, segs: readonly Seg[], floor: number) {
+function road(b: Ground, map: TdMap, segs: readonly Seg[], floor: number) {
   const { kind, t } = roadOf(map.biome);
   const wob = b.noise(map.tier * 7 + 3, 34, 23);
   const n = b.noise(map.tier * 7 + 5, 50, 36);
@@ -67,7 +85,7 @@ function road(b: Board, map: TdMap, segs: readonly Seg[], floor: number) {
   const rim = mixColor(t[0], DARK, 0.45);
   // Solo se mira lo que queda cerca del camino
   const box = segs.map(([ax, ay, bx, by]) => [Math.min(ax, bx) - 20, Math.min(ay, by) - 20, Math.max(ax, bx) + 20, Math.max(ay, by) + 20]);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  for (let y = -b.m.top; y < H + b.m.bottom; y++) for (let x = -b.m.left; x < W + b.m.right; x++) {
     if (!box.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) continue;
     const v = inset(x, y);
     if (v < -4) continue;
@@ -428,14 +446,14 @@ export interface TdGroundOpts {
 }
 
 /** Todo el suelo de un nivel, con huecos donde se ve el del bioma. */
-export function tdGroundPixels(map: TdMap, o: TdGroundOpts): Painted {
-  const b = new Board(W, H, true);
+export function tdGroundPixels(map: TdMap, o: TdGroundOpts, m: TdMargin = { left: 0, right: 0, top: 0, bottom: 0 }): Painted {
+  const b = new Ground(m);
   const free = buildableCells(map);
   if (o.theme) theme(b, o.theme, free, o.seed);
   const busy = new Set((o.terrain ?? []).map((q) => `${q.x},${q.y}`));
   litter(b, map, free.filter((q) => !busy.has(`${q.x},${q.y}`)), o.floor);
   pads(b, free, o.floor);
-  const segs = segments(map);
+  const segs = segments(map, m);
   road(b, map, segs, o.floor);
   for (const q of o.terrain ?? []) terrain(b, q, o);
   // Explanada donde está la base

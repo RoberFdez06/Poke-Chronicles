@@ -19,7 +19,7 @@ export interface TdLessonPage {
 export const TD_LESSONS: Readonly<Record<TdLessonId, readonly TdLessonPage[]>> = {
   td_place: [
     { text: '¡Hola! Soy Nora. En la Defensa de torres no luchas tú. Lucha tu equipo desde donde lo pongas.' },
-    { text: 'Los enemigos salen del portal y siguen el camino hasta el Centro Pokémon. No los dejes entrar.', spot: 'base' },
+    { text: 'Los enemigos salen por las puertas y siguen el camino hasta el Centro Pokémon. No los dejes entrar.', spot: 'base' },
     { text: 'Cada uno que llega te quita vida. Y cada uno que cae te da dinero.', spot: 'stats' },
     { text: 'Con ese dinero pones a tus Pokémon. Abajo de cada uno ves lo que cuesta.', spot: 'team' },
     { text: 'Elige uno y ponlo en una casilla libre, al lado del camino. En las curvas dispara más rato.', touch: 'Toca uno, toca una casilla libre al lado del camino y confirma. En las curvas dispara más rato.' },

@@ -19,8 +19,8 @@ export interface Leaf { edge: number; t: readonly number[] }
 export const FOREST: Leaf = { edge: 0x0e2a24, t: [0x174030, 0x1f5836, 0x2b743c, 0x3f9444, 0x60b44a, 0x90d25a, 0xc6ea82] };
 export const FOREST_COLD: Leaf = { edge: 0x0c2830, t: [0x143c3c, 0x1b5444, 0x26704e, 0x388e58, 0x56ac60, 0x84c870, 0xbce498] };
 export const FOREST_WARM: Leaf = { edge: 0x1c2e1a, t: [0x28481e, 0x3a6226, 0x527e2e, 0x729c38, 0x98b846, 0xc0d45e, 0xe6ee92] };
-const MARSH: Leaf = { edge: 0x161e16, t: [0x222e1e, 0x304026, 0x42542e, 0x586c38, 0x748444, 0x94a056, 0xbcc07a] };
-const MARSH_DRY: Leaf = { edge: 0x1e1c18, t: [0x2e2a22, 0x40392c, 0x544a36, 0x6c6044, 0x887a56, 0xa4966e, 0xc8bc92] };
+export const MARSH: Leaf = { edge: 0x161e16, t: [0x222e1e, 0x304026, 0x42542e, 0x586c38, 0x748444, 0x94a056, 0xbcc07a] };
+export const MARSH_DRY: Leaf = { edge: 0x1e1c18, t: [0x2e2a22, 0x40392c, 0x544a36, 0x6c6044, 0x887a56, 0xa4966e, 0xc8bc92] };
 
 /** Copa de árbol vista desde arriba: racimos de hojas que se tapan unos a otros, con la luz arriba a la izquierda. */
 export function crown(b: Board, cx: number, cy: number, r: number, leaf: Leaf, seed: number) {

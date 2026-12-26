@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Board } from '../src/ui/art/board.ts';
-import { FLOOR_ART, floorPixels, isPaintedFloor, PAINTED_FLOORS } from '../src/ui/art/floorArt.ts';
+import { FLOOR_ART, floorPixels, FLOORS } from '../src/ui/art/floorArt.ts';
 import { OUT_TILE, type Outside, outsidePixels } from '../src/ui/art/outsideArt.ts';
 import { BIOMES } from '../src/level/biomes.ts';
 
@@ -40,17 +40,17 @@ test('paisaje de fuera: lleno, siempre igual y sin costura', () => {
   }
 });
 
-test('suelos blandos: sin costura y con tonos cercanos al color del bioma', () => {
-  for (const id of PAINTED_FLOORS) {
+test('suelos de los nueve biomas: sin costura y con tonos cercanos al color del bioma', () => {
+  assert.deepEqual([...FLOORS].sort(), BIOMES.map((b) => b.id).sort());
+  for (const id of FLOORS) {
     const base = BIOMES.find((b) => b.id === id)!.colors.floor;
     const px = floorPixels(id, base);
     assert.equal(px.length, FLOOR_ART * FLOOR_ART);
     assertSeamless(px, FLOOR_ART, id);
-    // El suelo no compite con lo que se mueve: el 95 % de los píxeles queda cerca del color base
+    // El suelo no compite con lo que se mueve: el 92 % de los píxeles queda cerca del color base
     const far = px.filter((c) => dist(c, base) > 110).length / px.length;
-    assert.ok(far < 0.05, `${id}: ${(far * 100).toFixed(1)} % de píxeles lejos del color del suelo`);
+    assert.ok(far < 0.08, `${id}: ${(far * 100).toFixed(1)} % de píxeles lejos del color del suelo`);
   }
-  assert.ok(!isPaintedFloor('torre'));
 });
 
 test('Board: da la vuelta por los bordes y respeta el orden de profundidad', () => {

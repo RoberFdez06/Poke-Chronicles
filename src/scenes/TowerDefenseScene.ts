@@ -22,7 +22,10 @@ import { fitTextIn, tdTouchBox, useTdTouch } from '../ui/tdTouchScene';
 import { NavInput, PadButtons, UI, MenuList } from '../ui/nav';
 import { mobileUi } from '../ui/uiScale';
 import { metalPanel, STEEL_EDGE } from '../ui/art/skillArt';
-import { decorateRoom, ringRects } from '../ui/art/roomDecor';
+import type { Side } from '../ui/art/doorArt';
+import { addGate, addLeaves, slideLeaves } from '../ui/art/doors';
+import { decorateRoom, type Gaps } from '../ui/art/roomDecor';
+import { WALL_T } from '../ui/art/roomWalls';
 import { TD_WALL, tdDeskLayout, tdFloor, tdPanelLeft, tdPanelRect, type TdDeskLayout } from '../data/towerDefense/deskTd';
 import { fitTextLine } from '../ui/fitText';
 import { COLORS, drawBox, fadeIn, goTo, HEX, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
@@ -45,13 +48,13 @@ import { addCandies, addTickets, CANDY_PER_TICKET, claimFirstWin, loadUpgrades }
 import { levelsFor } from '../data/upgrades';
 import { typeColor, typeNameEs } from '../data/types';
 import { addRock } from '../ui/art/obstacles';
-import { bakeBiomeTiles } from '../ui/art/tiles';
+import { bakeFloor } from '../ui/art/tiles';
 import { bakeProjectiles, flap, projKey, projRotation, typeImpact, typeTrail } from '../ui/art/typeFx';
 import { onStage, stageGraphics } from '../ui/art/pixelStage';
 import { towerSkillIcon } from '../ui/art/skillPaint';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkWarning } from '../data/darkMon';
-import { bakeCombatFx, bossAura, damageNumber, evolveBurst, evolveGlow, hitSpark, phaseShock, starBurst } from '../ui/art/combatFx';
+import { dustBurst, bakeCombatFx, bossAura, damageNumber, evolveBurst, evolveGlow, hitSpark, phaseShock, starBurst } from '../ui/art/combatFx';
 import { pixBlast, pixBolt, pixDebris, pixFlash, pixRing } from '../ui/art/pixelFx';
 import {
   P, bakeTdArt, confetti, drawAbilityFrame, drawAura, drawBar, drawCursor,
@@ -59,7 +62,7 @@ import {
 } from '../ui/art/tdArt';
 import { biomeById } from '../level/biomes';
 import type { BiomeLook } from '../ui/art/tiles';
-import { TD_COLS, TD_MAPS, TD_ROWS, baseCell, buildableCells, entryCells, type TdMap } from '../data/towerDefense/maps';
+import { TD_COLS, TD_MAPS, TD_ROWS, baseCell, buildableCells, type TdMap } from '../data/towerDefense/maps';
 import { TARGETING_LABEL, TdGame, type TdEnemy, type TdEvent, type TdTower, type TeamMon } from '../data/towerDefense/engine';
 import { ABILITIES, ABILITY_INFO, isZoneAbility, type AbilityId } from '../data/towerDefense/abilities';
 import { CHIEF_NAMES, CHIEF_SKILL_INFO, bigMonLabel } from '../data/towerDefense/chiefs';
@@ -99,6 +102,25 @@ const GEO: MapGeom = { ox: OX, oy: OY, cell: CELL };
 const NAVY = UI.text;
 const SPEEDS = [1, 2, 3] as const;
 const spriteUrl = (id: number) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+/** Paredes de la sala: unidades por píxel. Hueco de las puertas de los enemigos y lo que sale su portada. */
+const WALL_PX = 1.5;
+const GATE = 72;
+const GATE_STEP = 18;
+/** Casillas en las que un enemigo recién salido va de su puerta a donde le toca. */
+const EMERGE = 1.7;
+interface EntryDoor {
+  side: Side;
+  gap: Rect;
+  /** Caminos que salen de ella. */
+  routes: number[];
+  /** Casillas de dentro de la puerta al principio del camino, y hacia dónde sale. */
+  lead: number;
+  dx: number;
+  dy: number;
+  open: number;
+  leaves?: Phaser.GameObjects.Image[];
+  bars?: Phaser.GameObjects.Container;
+}
 /** Tamaño del mapa. */
 const MAP_W = TD_COLS * CELL;
 const MAP_H = TD_ROWS * CELL;
@@ -269,6 +291,8 @@ export class TowerDefenseScene extends Phaser.Scene {
   private infoKey = '';
   /** La ficha de lo elegido: en qué lado está y lo que ocupa (null, cerrada). */
   private panelLeft = false;
+  /** Puertas por las que salen los enemigos. */
+  private doors: EntryDoor[] = [];
   private panelBox: Rect | null = null;
   /** Lecciones de Nora por dar, y cuándo se puede (deja ver primero lo que ha pasado). */
   private lessons: TdLessonId[] = [];
@@ -606,12 +630,6 @@ export class TowerDefenseScene extends Phaser.Scene {
     const biome = biomeById(this.map.biome);
     const W = MAP_W;
     const H = MAP_H;
-    // Camino, casillas, marcas del tipo y terreno, todo en un solo dibujo (tdGround.ts)
-    const lv = isLevelMap(this.map) ? this.map : null;
-    const look = { floor: biome.colors.floor, rock: biome.colors.rock, rockTop: biome.colors.rockTop, theme: lv?.theme, terrain: lv?.terrain, seed: this.args.mapIdx * 977 + this.args.level * 31 };
-    const soil = boardTexture(this, 'td-suelo', () => tdGroundPixels(this.map, look));
-    this.add.image(OX, OY, soil).setOrigin(0).setScale(CELL / TD_ART).setDepth(0.2);
-    this.events.once('shutdown', () => this.textures.remove(soil));
     this.stage = new TdStage(this, GEO, this.map.biome, this.basePos(), roadArrow(this.map.biome));
     // Las rocas nuevas del nivel salen como obstáculos del tipo tema (lápidas, bloques de hielo, rocas de magma…)
     const lm = isLevelMap(this.map) ? this.map : null;
@@ -628,7 +646,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       this.soulCells = lm.terrain.filter((q) => TERRAIN_FX[q.kind].hide).map((q) => ({ x: sx(q.x) + CELL / 2, y: sy(q.y) + CELL / 2 }));
     }
     this.freeCells = buildableCells(this.map);
-    this.ambient = this.add.graphics().setDepth(0.3);
+    this.ambient = this.add.graphics().setDepth(0.43);
     this.towerG = this.add.graphics().setDepth(0.6);
     this.auraG = stageGraphics(this, 1.6);
     this.overG = this.add.graphics().setDepth(40);
@@ -668,18 +686,83 @@ export class TowerDefenseScene extends Phaser.Scene {
   /** La sala: suelo del bioma de lado a lado de la pantalla y sus paredes en los bordes, como en el modo Normal. */
   private buildRoom() {
     const biome = biomeById(this.map.biome);
-    const tiles = bakeBiomeTiles(this, biome);
+    const floor = bakeFloor(this, biome);
     const seen = this.tmap!.whole;
     const u = DESIGN_ZOOM / seen.zoom;
     const L = this.tl;
-    const see = L ? { side: 30 * u, top: (L.strip.y + L.strip.h + L.pad - L.view.y) * u, bottom: 24 * u } : { side: TD_WALL.side * u, top: TD_WALL.bar * u, bottom: TD_WALL.bar * u };
+    const see = L ? { side: 30 * u, top: (L.strip.y + L.strip.h + L.pad - L.view.y) * u, bottom: 24 * u } : { side: TD_WALL.side * u, top: TD_WALL.top * u, bottom: TD_WALL.bottom * u };
     const f = tdFloor({ x: OX, y: OY, w: MAP_W, h: MAP_H }, seen, see);
-    this.add.tileSprite(f.x, f.y, f.w, f.h, tiles.floor).setOrigin(0).setTileScale(1.5).setTilePosition((f.x - OX) / 1.5, (f.y - OY) / 1.5).setDepth(0.09);
-    const wall = Math.ceil(Math.max(see.side, see.top, see.bottom, 40)) + 2;
-    const outer = { x: f.x - wall, y: f.y - wall, w: f.w + wall * 2, h: f.h + wall * 2 };
-    const ts = 1.25;
-    for (const r of ringRects(outer, wall)) this.add.tileSprite(r.x, r.y, r.w, r.h, tiles.wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
-    decorateRoom(this, biome, { x: outer.x - 40, y: outer.y - 40, w: outer.w + 80, h: outer.h + 80 }, { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.h }, wall, this.args.mapIdx * 977 + this.args.level * 31, ts * 2.4);
+    this.add.tileSprite(f.x, f.y, f.w, f.h, floor).setOrigin(0).setTileScale(1.5).setTilePosition((f.x - OX) / 1.5, (f.y - OY) / 1.5).setDepth(0.09);
+    // Las puertas por las que salen los enemigos, con el camino hasta ellas
+    const wall = WALL_T * WALL_PX;
+    this.doors = this.entryDoors(f);
+    const gaps: Gaps = {};
+    for (const d of this.doors) (gaps[d.side] ??= []).push(d.side === 'up' || d.side === 'down' ? [d.gap.x, d.gap.x + d.gap.w] : [d.gap.y, d.gap.y + d.gap.h]);
+    for (const d of this.doors) {
+      const [x, y] = [d.gap.x + d.dx * GATE_STEP, d.gap.y + d.dy * GATE_STEP];
+      this.add.tileSprite(x, y, d.gap.w, d.gap.h, floor).setOrigin(0).setTileScale(1.5).setTilePosition((x - OX) / 1.5, (y - OY) / 1.5).setDepth(0.4);
+      addGate(this, d.gap, d.side, 'foe', biome.id, WALL_PX, GATE_STEP);
+      const { bars, leaves } = addLeaves(this, d.gap, d.side === 'up' || d.side === 'down', 'foe', biome.id, WALL_PX);
+      bars.setPosition(bars.x + d.dx * GATE_STEP, bars.y + d.dy * GATE_STEP);
+      d.leaves = leaves;
+      d.bars = bars;
+      d.open = this.doorOpen(d) ? 1 : 0;
+      slideLeaves(leaves, d.side === 'up' || d.side === 'down', d.open);
+      bars.setVisible(!d.open);
+    }
+    // Camino, casillas, marcas del tipo y terreno, todo en un solo dibujo (tdGround.ts)
+    const lv = isLevelMap(this.map) ? this.map : null;
+    const look = { floor: biome.colors.floor, rock: biome.colors.rock, rockTop: biome.colors.rockTop, theme: lv?.theme, terrain: lv?.terrain, seed: this.args.mapIdx * 977 + this.args.level * 31 };
+    const art = (v: number) => Math.max(0, Math.ceil((v / CELL) * TD_ART)) + 12;
+    const m = { left: art(OX - f.x), right: art(f.x + f.w - OX - MAP_W), top: art(OY - f.y), bottom: art(f.y + f.h - OY - MAP_H) };
+    const soil = boardTexture(this, `td-suelo-${Object.values(m).join('-')}`, () => tdGroundPixels(this.map, look, m));
+    this.add.image(OX - (m.left * CELL) / TD_ART, OY - (m.top * CELL) / TD_ART, soil).setOrigin(0).setScale(CELL / TD_ART).setDepth(0.42);
+    this.events.once('shutdown', () => this.textures.remove(soil));
+    // Más allá de la pared, el paisaje del bioma, hasta donde llegue la pantalla
+    const [mx, my] = [Math.max(f.x - seen.x, seen.x + seen.w - f.x - f.w, wall) + 4, Math.max(f.y - seen.y, seen.y + seen.h - f.y - f.h, wall) + 4];
+    decorateRoom(this, biome, { x: f.x - mx, y: f.y - my, w: f.w + mx * 2, h: f.h + my * 2 }, { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.h }, wall, this.args.mapIdx * 977 + this.args.level * 31, 3, {}, {}, gaps, true);
+  }
+
+  /** Una puerta por entrada, en la pared por la que llega su camino. */
+  private entryDoors(f: Rect): EntryDoor[] {
+    const out = new Map<string, EntryDoor>();
+    const depth = WALL_T * WALL_PX;
+    this.map.paths.forEach((p, route) => {
+      const [a, b] = p;
+      const known = out.get(`${a.x},${a.y}`);
+      if (known) return void known.routes.push(route);
+      const [dx, dy] = [Math.sign(b.x - a.x), Math.sign(b.y - a.y)];
+      const side = dx > 0 ? 'left' : dx < 0 ? 'right' : dy > 0 ? 'up' : 'down';
+      const [cx, cy] = [sx(a.x) + CELL / 2, sy(a.y) + CELL / 2];
+      const gap = {
+        left: { x: f.x - depth, y: cy - GATE / 2, w: depth, h: GATE }, right: { x: f.x + f.w, y: cy - GATE / 2, w: depth, h: GATE },
+        up: { x: cx - GATE / 2, y: f.y - depth, w: GATE, h: depth }, down: { x: cx - GATE / 2, y: f.y + f.h, w: GATE, h: depth },
+      }[side];
+      const far = { left: cx - f.x, right: f.x + f.w - cx, up: cy - f.y, down: f.y + f.h - cy }[side];
+      out.set(`${a.x},${a.y}`, { side, gap, routes: [route], lead: far / CELL + 0.3, dx, dy, open: 0 });
+    });
+    return [...out.values()];
+  }
+
+  /** Las puertas se abren con la oleada y se cierran al acabar; las de las rutas selladas siguen cerradas. */
+  private doorOpen(d: EntryDoor): boolean {
+    return this.td.phase === 'wave' && d.routes.some((i) => this.td.routeOpen(i));
+  }
+
+  /** Abre o cierra las puertas cuando cambian sus rutas. */
+  private syncDoors() {
+    let heard = false;
+    for (const d of this.doors) {
+      const to = this.doorOpen(d) ? 1 : 0;
+      if (to === d.open || !d.bars?.active || !d.leaves) continue;
+      const [from, leaves, bars, across] = [d.open, d.leaves, d.bars, d.side === 'up' || d.side === 'down'];
+      d.open = to;
+      if (!heard) sfx(to ? 'gymOpen' : 'gymClose');
+      heard = true;
+      if (to) dustBurst(this, d.gap.x + d.gap.w / 2 + d.dx * (d.gap.w / 2 + GATE_STEP), d.gap.y + d.gap.h / 2 + d.dy * (d.gap.h / 2 + GATE_STEP), 1.1, 8);
+      bars.setVisible(true);
+      this.tweens.addCounter({ from, to, duration: 420, ease: 'Cubic.easeInOut', onUpdate: (t) => bars.active && slideLeaves(leaves, across, t.getValue() ?? to), onComplete: () => bars.active && bars.setVisible(!d.open) });
+    }
   }
 
   /** Dónde se ve el mapa (diseño). */
@@ -1680,7 +1763,7 @@ export class TowerDefenseScene extends Phaser.Scene {
         if (e.event) this.eventStartFx(e.event);
         if (e.theme) this.toast(TRICK_INFO[e.theme as TrickKind].tip, 'warning');
         if (e.adapt) this.toast(`Los Adaptables resisten ${typeNameEs(e.adapt)} en esta oleada`, 'danger');
-        for (const c of this.openEntries()) pixRing(this, sx(c.x) + CELL / 2, sy(c.y) + CELL / 2, 36, 0xb08aff, 500, 5);
+        this.syncDoors();
         if (e.wave >= 2) this.teach('td_skills');
         this.courseEvent('wave');
         break;
@@ -2058,8 +2141,11 @@ export class TowerDefenseScene extends Phaser.Scene {
     return { x: sx(b.x) + CELL / 2, y: sy(b.y) + CELL / 2 };
   }
 
+  /** Dónde se ve un enemigo. Al salir viene desde dentro de su puerta: alcanza su sitio de verdad en las primeras casillas. */
   private enemyPos(e: TdEnemy) {
-    return { x: OX + e.x * CELL, y: OY + e.y * CELL - (e.def.air ? 26 : 6) };
+    const d = e.dist < EMERGE ? this.doors.find((q) => q.routes.includes(e.route)) : undefined;
+    const back = d ? d.lead * (1 - e.dist / EMERGE) : 0;
+    return { x: OX + (e.x - (d?.dx ?? 0) * back) * CELL, y: OY + (e.y - (d?.dy ?? 0) * back) * CELL - (e.def.air ? 26 : 6) };
   }
 
   private syncEnemies(time: number) {
@@ -2076,10 +2162,10 @@ export class TowerDefenseScene extends Phaser.Scene {
       // separada del cuerpo, que se encoge y se aclara cuando sube
       const fly = e.def.air && !lowFx() ? Math.sin(time / 200 + v.bob) : 0;
       const bob = fly * 5;
-      v.spr.setPosition(p.x, p.y + bob).setDepth(10 + e.y + (e.def.air ? 20 : 0));
+      v.spr.setPosition(p.x, p.y + bob).setDepth(e.dist < EMERGE / 2 ? 5 : 10 + e.y + (e.def.air ? 20 : 0));
       if (e.def.air) v.spr.setRotation(lowFx() ? 0 : Math.sin(time / 330 + v.bob) * 0.08);
       const feet = !e.def.air ? feetOf(v.spr) : null;
-      const groundY = feet ? v.spr.y + (feet.bottom - v.spr.originY * v.spr.frame.height) * v.spr.scaleY : OY + e.y * CELL + 10;
+      const groundY = feet ? v.spr.y + (feet.bottom - v.spr.originY * v.spr.frame.height) * v.spr.scaleY : p.y + (e.def.air ? 36 : 16);
       v.shadow.setPosition(feet ? v.spr.x + (feet.cx - v.spr.originX * v.spr.frame.width) * v.spr.scaleX : p.x, groundY).setDepth(2);
       if (e.def.air) sizeShadow(v.shadow, v.shadowSize[0] * (1 + fly * 0.12), v.shadowSize[1] * (1 + fly * 0.12)).setAlpha(0.5 + fly * 0.1);
       const row = dir8Row(e.dx, e.dy, v.row);
@@ -2100,7 +2186,9 @@ export class TowerDefenseScene extends Phaser.Scene {
       else if (e.slowLeft > 0) v.spr.setTint(0xb8c8ff);
       else v.spr.clearTint();
       // En la niebla de almas: casi invisible (no se le puede apuntar)
-      v.spr.setAlpha(this.td.isHidden(e) ? 0.4 : 1);
+      const born = Phaser.Math.Clamp(e.dist / (EMERGE * 0.22), 0, 1);
+      v.spr.setAlpha((this.td.isHidden(e) ? 0.4 : 1) * born);
+      v.shadow.setVisible(born === 1);
     }
     for (const [id, v] of this.enemyViews) {
       if (alive.has(id)) continue;
@@ -2240,25 +2328,13 @@ export class TowerDefenseScene extends Phaser.Scene {
     // Rutas selladas (se abren más adelante) o cerradas con barricada
     const wave = Math.max(1, this.td.phase === 'prep' ? this.td.wave + 1 : this.td.wave);
     const gates = this.td.map.routes.flatMap((r, i) => (r.gate && (r.opensAt > wave || this.td.barricades[i]) ? [{ ...r.gate, left: r.opensAt > wave ? 0 : this.td.barricades[i] }] : []));
+    this.syncDoors();
     this.stage.update(t, {
-      hp: this.td.hp / this.td.maxHp, flash: this.baseFlash, entries: this.openEntries(), gates, traps: this.td.traps,
+      hp: this.td.hp / this.td.maxHp, flash: this.baseFlash, gates, traps: this.td.traps,
       // Flechas solo por las rutas abiertas
       routes: this.td.openRoutes().map((i) => this.map.paths[i]),
       towers: this.td.towers.map((w) => ({ id: w.id, x: sx(w.x) + CELL / 2, y: sy(w.y) + CELL / 2 + 8, rarity: RARITY_COLORS[w.mon.rarity], level: w.level, branch: w.branch, selected: w.id === this.selected })),
     });
-  }
-
-  /** Entradas de las rutas abiertas ahora (las selladas no tienen portal). */
-  private openEntries() {
-    const seen = new Set<string>();
-    const out: { x: number; y: number }[] = [];
-    this.td.map.paths.forEach((p, i) => {
-      const k = `${p[0].x},${p[0].y}`;
-      if (!this.td.routeOpen(i) || seen.has(k)) return;
-      seen.add(k);
-      out.push(p[0]);
-    });
-    return out.length ? out : entryCells(this.map);
   }
 
   private drawTowersLayer(t: number) {

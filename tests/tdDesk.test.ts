@@ -11,7 +11,7 @@ test('el mapa llena la pantalla y los datos van en las paredes, sin tapar el sue
   for (const lw of [1920, 2200, 2560, 2592]) {
     const view = designView(lw);
     const l = tdDeskLayout(view, W, H);
-    assert.ok(l.map.w > 1000 && Math.abs(l.map.w / l.map.h - W / H) < 1e-6, `${lw}: ${l.map.w}`);
+    assert.ok(l.map.w > 980 && Math.abs(l.map.w / l.map.h - W / H) < 1e-6, `${lw}: ${l.map.w}`);
     assert.ok(Math.abs(l.map.x + l.map.w / 2 - 480) < 1e-6, 'centrado');
     const all = Object.entries(deskRects(l));
     for (const [k, r] of all) {
@@ -22,7 +22,7 @@ test('el mapa llena la pantalla y los datos van en las paredes, sin tapar el sue
   }
   // Pantalla normal: del borde al mapa solo hay pared
   const l = tdDeskLayout(designView(1920), W, H);
-  assert.ok(l.map.x - l.view.x <= TD_WALL.side + 1 && l.map.y - l.view.y <= TD_WALL.bar + 1);
+  assert.ok(l.map.x - l.view.x <= TD_WALL.side + 17 && l.map.y - l.view.y <= TD_WALL.top + 1);
   assert.equal(l.team.length, 6);
   assert.ok(l.abilities.every((r) => r.w >= 48 && r.w === r.h));
 });

@@ -149,7 +149,7 @@ import { addSynergiesFound, loadSynergiesFound } from '../data/save';
 import { SynergyRuntime } from './synergyRuntime';
 import { badgeTexture, discoveryBurst, retaliateWave } from '../ui/art/synergyArt';
 import { addDarkness } from '../ui/art/darkness';
-import { addCrack, addDoor, slideLeaves } from '../ui/art/doors';
+import { addCrack, addDoor, PORCH, slideLeaves } from '../ui/art/doors';
 import type { DoorKind } from '../ui/art/doorArt';
 import { chainBreak, chainHit, chainOdds, chainVisible, newShinyChain, rollShiny, SHINY_ENEMY, SHINY_ODDS, type ShinyChain } from '../data/shiny';
 import { sparkle } from '../ui/sparkle';
@@ -219,10 +219,11 @@ import { ballEscape, ballShake, ballSuccess, ballThrow, dayNightLayer, megaAura,
 import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAura, evolveBurst, evolveGlow, phaseShock, clawMarks, dustBurst, cheerPlayer, damageNumber, starBurst, faintBoss, faintEnemy, faintPlayer, hitSpark, muzzle, wallPop } from '../ui/art/combatFx';
 import { bakeIcons, iconKey } from '../ui/art/icons';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
-import { bakeBiomeTiles, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
+import { bakeFloor, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
 import { addFissure, addGrass, addPillar, addPools, addRock, addStubble, addTileWarn, arenaLook, dropRock, hazardLook, leafBurst } from '../ui/art/obstacles';
 import type { OpenSides } from '../ui/art/poolArt';
-import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
+import { addOutside, decorateRoom } from '../ui/art/roomDecor';
+import { WALL_OVER, WALL_T } from '../ui/art/roomWalls';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
 import { buildCenterArt, type CenterArt } from '../ui/art/centerArt';
 import { evolveMagikarp, GYARADOS, MAGIKARP, MAGIKARP_PRICE, MEW_CHANCE, OAK_LINE, secretVariant, sellsMagikarp } from '../data/easterEggs';
@@ -250,7 +251,7 @@ import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';
 import { locomotionOf } from '../data/locomotion';
 import { CX, CY, DCX, DCY, gameViewport, H, LW, OFF, W } from '../ui/layout';
-import { BIG_BOSS, BIG_HUD, BIG_PROMPT, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, pcLayoutBig, roomCovers, roomFits, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
+import { BIG_BOSS, BIG_HUD, BIG_LIFT, BIG_PROMPT, BIG_WALL, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, keepInside, pcLayoutBig, roomCovers, roomFits, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { BigHud, type BigAction, type BigForm, type BigHudHost, type BigHudState } from './bigHud';
 import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialExits, tutorialFloor, tutorialPlan, tutorialStats, type TutExit, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
@@ -586,7 +587,8 @@ export class GameScene extends Phaser.Scene {
   private bossName = '';
   private bossTypes: string[] = ['normal'];
   /** Texturas de suelo, pared y obstáculos del bioma (ui/art/tiles.ts). */
-  private tiles!: ReturnType<typeof bakeBiomeTiles>;
+  /** Textura del suelo del bioma. */
+  private floorKey!: string;
   private pickups!: Phaser.Physics.Arcade.Group;
   private walls!: Phaser.Physics.Arcade.StaticGroup;
   /** Pilares macizos del centro de las salas 2x2 (joinCorner.ts): nada puede quedar dentro de ellos. */
@@ -2939,10 +2941,7 @@ export class GameScene extends Phaser.Scene {
     bakeProjectiles(this);
     bakeCombatFx(this);
     bakeItemIcons(this);
-    this.tiles = bakeBiomeTiles(this, this.biome);
-    // Baldosas sin suavizado: con la cámara que sigue al jugador (salas grandes, Torre) y el zoom, el filtro lineal
-    // dejaba costuras y bandas claras/oscuras (moiré) cruzando el suelo
-    for (const k of Object.values(this.tiles)) if (typeof k === 'string' && this.textures.exists(k)) this.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.floorKey = bakeFloor(this, this.biome);
     this.walls = this.physics.add.staticGroup();
     this.bushes = this.physics.add.staticGroup();
     this.holes = this.physics.add.staticGroup();
@@ -3441,6 +3440,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const roomId = this.current.id;
     const home: MegaCamHome = { zoom: this.camZoom, scrollX: cam.scrollX, scrollY: cam.scrollY, follows: this.camFollows(this.current) };
     const mid0 = { x: cam.midPoint.x, y: cam.midPoint.y };
+    const keep = this.camKeeper();
     const frozeWorld = this.frozenSince === undefined;
     this.freezeWorld();
     this.invulnUntil = Math.max(this.invulnUntil, this.time.now + plan.total + 500);
@@ -3492,7 +3492,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Cámara: zoom y encuadre hacia el Pokémon (mezcla del centro de la sala con su posición) y temblor
       const focus = plan.zoomPeak > 1 ? (f.zoom - 1) / (plan.zoomPeak - 1) : 0;
       cam.setZoom(home.zoom * f.zoom);
-      cam.centerOn(Phaser.Math.Linear(mid0.x, p.x, focus), Phaser.Math.Linear(mid0.y, p.y - 10, focus));
+      const at = keep(Phaser.Math.Linear(mid0.x, p.x, focus), Phaser.Math.Linear(mid0.y, p.y - 10, focus), home.zoom * f.zoom);
+      cam.centerOn(at.x, at.y);
       if (f.shake > 0.0005) cam.shake(80, f.shake, true);
       if (!swapped && this.time.now - t0 >= plan.swapAt) {
         swapped = true;
@@ -3837,6 +3838,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const roomId = this.current.id;
     const home: MegaCamHome = { zoom: this.camZoom, scrollX: cam.scrollX, scrollY: cam.scrollY, follows: this.camFollows(this.current) };
     const mid0 = { x: cam.midPoint.x, y: cam.midPoint.y };
+    const keep = this.camKeeper();
     const frozeWorld = this.frozenSince === undefined;
     this.freezeWorld();
     this.invulnUntil = Math.max(this.invulnUntil, this.time.now + plan.total + 500);
@@ -3887,7 +3889,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       p.setScale(applied.sx, applied.sy);
       const focus = plan.zoomPeak > 1 ? (f.zoom - 1) / (plan.zoomPeak - 1) : 0;
       cam.setZoom(home.zoom * f.zoom);
-      cam.centerOn(Phaser.Math.Linear(mid0.x, p.x, focus), Phaser.Math.Linear(mid0.y, p.y - 10, focus));
+      const at = keep(Phaser.Math.Linear(mid0.x, p.x, focus), Phaser.Math.Linear(mid0.y, p.y - 10, focus), home.zoom * f.zoom);
+      cam.centerOn(at.x, at.y);
       if (f.shake > 0.0005) cam.shake(80, f.shake, true);
       if (!swapped && ms >= formCineSwapAt(plan)) {
         swapped = true;
@@ -4249,6 +4252,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.drawMap();
   }
 
+  /** Para las cinemáticas: centra la cámara sin salirse de la sala actual (que no asome lo de fuera). */
+  private camKeeper(): (x: number, y: number, zoom: number) => { x: number; y: number } {
+    const v = gameViewport();
+    const r = this.groupRect(this.current);
+    const room = { x: r.x0 - BIG_WALL, y: r.y0 - BIG_WALL, w: r.x1 - r.x0 + BIG_WALL * 2, h: r.y1 - r.y0 + BIG_WALL * 2 };
+    return (x, y, zoom) => keepInside(room, x, y, zoom, v.w, v.h);
+  }
+
   /** Cámara: fija en la sala, o siguiendo al jugador dentro de los límites de la sala grande. */
   private setRoomCamera(room: Room) {
     const cam = this.cameras.main;
@@ -4278,7 +4289,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const r = this.groupRect(room);
     const zoom = coverZoom(kind, r.x1 - r.x0, r.y1 - r.y0, v.w, v.h, this.roomZoom);
     // Si cabe entera, quieta; si no (pantallas más alargadas que 16:9, salas grandes), sigue al jugador
-    if (kind === 'room' && roomFits(zoom, v.w, v.h)) return { zoom, bounds: null, cx: r.cx, cy: r.cy };
+    if (kind === 'room' && roomFits(zoom, v.w, v.h)) return { zoom, bounds: null, cx: r.cx, cy: r.cy - BIG_LIFT };
     const b = bigBounds(r, zoom, v.w, v.h);
     const hw = v.w / zoom / 2;
     const hh = v.h / zoom / 2;
@@ -4338,10 +4349,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const i = this.interior(room);
     // Baldosas de 32 px escaladas a las casillas de 40 de la sala, así cuadran con los obstáculos
     const ts = TILE / ART_TILE;
-    // La pared, solo por donde se ve (debajo del suelo se pintaría para nada)
-    const outer = { x: i.x0 - WALL, y: i.y0 - WALL, w: ROOM.w + WALL * 2, h: ROOM.h + WALL * 2 };
-    for (const r of ringRects(outer, WALL)) this.add.tileSprite(r.x, r.y, r.w, r.h, this.tiles.wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
-    this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
+    this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
     // Paisaje alrededor, manchas, detalles y sombras del bioma (supervisor)
     const exits = Object.fromEntries(DIRS.map((d) => [d, room.doors[d] !== undefined && !this.mergedSide(room, d) && !this.isHiddenDoor(room.id, d)]));
     decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room), exits);
@@ -4415,11 +4423,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         }
       }
     }
-    const wallTile = (x: number, y: number, w: number, h: number) => {
-      // Por debajo del relieve de roomDecor (0.31), que pinta su canto y su sombra también sobre esta unión
-      this.add.tileSprite(x, y, w, h, this.tiles.wall).setOrigin(0).setTileScale(ts).setDepth(0.25);
-      this.addWall(x, y, w, h);
-    };
+    // La pared de la unión la pinta roomDecor; aquí, su cuerpo
+    const wallTile = (x: number, y: number, w: number, h: number) => this.addWall(x, y, w, h);
     // Sala 2x2: la esquina central entre las cuatro casillas es suelo, sin muros (antes salía un bloque de
     // ladrillo hueco en mitad de la arena; ver joinCorner.ts)
     const rightRoom = this.mergedSide(room, 'right') ? this.floor.rooms[room.doors.right!] : undefined;
@@ -4432,7 +4437,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     });
     if (rightRoom) {
       const b = this.interior(rightRoom);
-      this.add.tileSprite(a.x1, a.y0, b.x0 - a.x1, a.y1 - a.y0, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(a.x1 / ts, a.y0 / ts).setDepth(0.02);
+      this.add.tileSprite(a.x1, a.y0, b.x0 - a.x1, a.y1 - a.y0, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(a.x1 / ts, a.y0 / ts).setDepth(0.02);
       // Muro de arriba de la unión: también sobra si por encima hay otra fila de la misma sala 2x2
       const upRoom = this.mergedSide(room, 'up') ? this.floor.rooms[room.doors.up!] : undefined;
       const topOpen = !!upRoom && this.mergedSide(rightRoom, 'up') && this.mergedSide(upRoom, 'right');
@@ -4441,7 +4446,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     if (downRoom) {
       const b = this.interior(downRoom);
-      this.add.tileSprite(a.x0, a.y1, a.x1 - a.x0, b.y0 - a.y1, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(a.x0 / ts, a.y1 / ts).setDepth(0.02);
+      this.add.tileSprite(a.x0, a.y1, a.x1 - a.x0, b.y0 - a.y1, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(a.x0 / ts, a.y1 / ts).setDepth(0.02);
       const leftRoom = this.mergedSide(room, 'left') ? this.floor.rooms[room.doors.left!] : undefined;
       const leftOpen = !!leftRoom && this.mergedSide(downRoom, 'left') && this.mergedSide(leftRoom, 'down');
       if (!leftOpen) wallTile(a.x0 - WALL, a.y1, WALL, b.y0 - a.y1);
@@ -4450,18 +4455,26 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Esquina central de la 2x2: suelo abierto (sin pilar ni muros; sin este trozo asomaba el fondo)
     if (jw.cornerFloor && rightRoom && downRoom) {
       const c = cornerRect(a.x1, a.y1, this.interior(rightRoom).x0, this.interior(downRoom).y0);
-      this.add.tileSprite(c.x, c.y, c.w, c.h, this.tiles.floor).setOrigin(0).setTileScale(ts).setTilePosition(c.x / ts, c.y / ts).setDepth(0.02);
+      this.add.tileSprite(c.x, c.y, c.w, c.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(c.x / ts, c.y / ts).setDepth(0.02);
     }
   }
 
 
   /** Hueco de puerta con su marco (la luz y el dibujo del umbral dicen adónde lleva) y sus hojas para cerrarla en combate. */
-  private drawDoor(room: Room, d: Dir) {
+  private drawDoor(room: Room, d: Dir, late = false) {
     const r = this.doorRect(room, d);
-    this.add.tileSprite(r.x, r.y, r.w, r.h, this.tiles.floor).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((r.x * ART_TILE) / TILE, (r.y * ART_TILE) / TILE).setDepth(0.4);
+    if (late) {
+      // Abierta con una bomba: el suelo tapa también lo que la pared asomaba delante del hueco
+      const o = (WALL_OVER * WALL) / WALL_T;
+      const [x, y] = [r.x - (d === 'right' ? o : 0), r.y - (d === 'down' ? o : 0)];
+      const [w, h] = [r.w + (r.w < r.h ? o : 0), r.h + (r.w < r.h ? 0 : o)];
+      this.add.tileSprite(x, y, w, h, this.floorKey).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((x * ART_TILE) / TILE, (y * ART_TILE) / TILE).setDepth(0.36);
+    }
+    const y = r.y + (d === 'up' ? PORCH : 0);
+    this.add.tileSprite(r.x, y, r.w, r.h, this.floorKey).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((r.x * ART_TILE) / TILE, (y * ART_TILE) / TILE).setDepth(0.4);
     const to = this.floor.rooms[room.doors[d]!].kind;
     const kind: DoorKind = to === 'secret' || room.kind === 'secret' ? 'secret' : to === 'start' || to === 'combat' ? 'normal' : to;
-    const { bars, leaves } = addDoor(this, r, d, kind);
+    const { bars, leaves } = addDoor(this, r, d, kind, this.biome.id);
     const block = this.add.rectangle(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h, 0x000000, 0.25).setDepth(1);
     block.setData('leaves', leaves).setData('bars', bars).setData('across', r.w >= r.h);
     this.doorBlocks.add(block);
@@ -4511,7 +4524,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Lo nuevo (suelo del hueco y marco) es de ESA sala: se apunta en roomObjs para que el filtro de cámara lo
       // oculte desde las demás. Antes quedaba suelto y se veía flotando en el vacío junto a la sala actual.
       const before = this.children.list.length;
-      this.drawDoor(rm, dir);
+      this.drawDoor(rm, dir, true);
       const objs = this.roomObjs.get(rm.id);
       if (objs) objs.push(...this.children.list.slice(before));
       const block = this.doorMap.get(k);
@@ -6649,7 +6662,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       }),
     );
     if (grid.some((row) => row.includes('X'))) {
-      drawShapedWalls(this, grid, i, TILE, WALL, this.biome, this.tiles.wall, TILE / ART_TILE, { x: room.gx * VIEW.w, y: room.gy * VIEW.h });
+      drawShapedWalls(this, grid, i, TILE, WALL, this.biome, WALL / WALL_T, { x: room.gx * VIEW.w, y: room.gy * VIEW.h });
     }
     addPools(this, look, grid, i, TILE, this.openSides(room));
     this.obstacleObjs.set(room.id, this.children.list.slice(n0));
@@ -7634,7 +7647,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.bigHud?.hide(true);
     bossCinematic(this, {
       boss: b, others: bosses.filter((e) => e !== b), name: name.charAt(0).toUpperCase() + name.slice(1), title, color: typeColor(types[0] ?? 'normal'),
-      final, low: lowFx(), hud: (o) => this.toHud(o), zoom: this.camZoom, follow: this.player, roar: () => sfx('roar'),
+      final, low: lowFx(), hud: (o) => this.toHud(o), zoom: this.camZoom, keep: this.camKeeper(), follow: this.player, roar: () => sfx('roar'),
       onDone: () => {
         for (const [e, hp] of hps) if (e.active) e.setData('hp', Math.max(e.getData('hp') as number, hp));
         this.bigHud?.hide(false);
@@ -10583,7 +10596,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         dustBurst(this, door.x, door.y + 10, 1.2, 10);
         swallowFx(this, door.x, door.y);
         cam.zoomTo(this.camZoom * 1.18, 700, 'Sine.easeInOut', true);
-        cam.pan(door.x, door.y, 700, 'Sine.easeInOut', true);
+        const to = this.camKeeper()(door.x, door.y, this.camZoom * 1.18);
+        cam.pan(to.x, to.y, 700, 'Sine.easeInOut', true);
         this.tweens.add({
           targets: p, angle: 720, scaleX: p.scaleX * 0.08, scaleY: p.scaleY * 0.08, y: door.y + 8, alpha: 0.3,
           duration: 700, ease: 'Quad.easeIn', onComplete: go,

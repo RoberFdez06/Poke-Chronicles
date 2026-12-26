@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { BIOMES } from '../src/level/biomes.ts';
 import { FALL_HAZARD, FALL_THEMES } from '../src/level/arenaPhase.ts';
 import type { Painted } from '../src/ui/art/board.ts';
-import { DOOR_LIGHT, type DoorKind, crackPixels, framePixels, leafPixels, type Side } from '../src/ui/art/doorArt.ts';
+import { archPixels, DOOR_LIGHT, type DoorKind, crackPixels, leafPixels, postPixels, type Side, sillPixels } from '../src/ui/art/doorArt.ts';
 import { corridor, DECALS, decalPixels, ROOM_H, ROOM_W, TRAIL_OF, trailPixels } from '../src/ui/art/groundArt.ts';
-import { flamePixels, FLAME, wallPropPixels, type WallProp } from '../src/ui/art/wallArt.ts';
+import { type Corner, type Edge, WALL_L, WALL_OVER, WALL_T, wallCornerPixels, wallPixels, wallTipPixels } from '../src/ui/art/roomWalls.ts';
+import { flamePixels, FLAME, wallPropPixels } from '../src/ui/art/wallArt.ts';
 import { GRASS_FRAMES, GRASS_KINDS, grassPixels, PILLAR_FOOT, PILLAR_FRAMES, pillarMoves, pillarPixels, ROCK_FOOT, ROCK_KINDS, rockPixels } from '../src/ui/art/obstacleArt.ts';
 import { around, FISSURE_FRAMES, fissurePixels, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN, POOL_SIZE, warnPixels } from '../src/ui/art/poolArt.ts';
 import { ARENA_TILE, arenaFloorPixels } from '../src/ui/art/arenaFloor.ts';
@@ -25,12 +26,47 @@ function sound(name: string, draw: () => Painted, min = 12) {
   return p;
 }
 
-test('puertas: marco, hojas y pared rota de cada tipo y lado', () => {
+test('puertas: umbral, pilares, dintel, hojas y pared rota de cada tipo, lado y bioma', () => {
   for (const kind of Object.keys(DOOR_LIGHT) as DoorKind[]) {
-    for (const side of ['up', 'down', 'left', 'right'] as Side[]) sound(`marco ${kind}/${side}`, () => framePixels(kind, side), 200);
-    for (const across of [true, false]) sound(`hoja ${kind}/${across}`, () => leafPixels(kind, across), 200);
+    for (const side of ['up', 'down', 'left', 'right'] as Side[]) sound(`umbral ${kind}/${side}`, () => sillPixels(kind, side, 'bosque'), 200);
+    for (const { id } of BIOMES) {
+      sound(`pilar ${kind}/${id}`, () => postPixels(kind, id), 300);
+      sound(`dintel ${kind}/${id}`, () => archPixels(kind, id), 900);
+      for (const across of [true, false]) sound(`hoja ${kind}/${id}/${across}`, () => leafPixels(kind, across, id), 200);
+    }
   }
+  // Cada bioma, sus puertas (menos la del jefe, que es la misma en todos)
+  assert.equal(new Set(BIOMES.map((b) => postPixels('normal', b.id).px.join())).size, BIOMES.length);
+  assert.equal(new Set(BIOMES.map((b) => postPixels('boss', b.id).px.join())).size, 1);
+  // El hueco puede ser más estrecho (las de los enemigos en la Defensa de torres)
+  assert.equal(leafPixels('foe', true, 'mar', 48).w, 48);
+  assert.equal(archPixels('foe', 'mar', 48).w, archPixels('foe', 'mar').w - 48);
   for (const side of ['up', 'down', 'left', 'right'] as Side[]) sound(`grieta ${side}`, () => crackPixels(side, 0x445566), 60);
+});
+
+test('paredes de los nueve biomas: tapan su grosor, asoman al suelo y casan a lo largo', () => {
+  const D = WALL_T + WALL_OVER;
+  for (const b of BIOMES) {
+    const look = { id: b.id, ...b.colors };
+    for (const edge of ['up', 'down', 'left', 'right'] as Edge[]) {
+      const p = sound(`pared ${b.id}/${edge}`, () => wallPixels(look, edge), 6000);
+      const flat = edge === 'up' || edge === 'down';
+      assert.deepEqual([p.w, p.h], flat ? [WALL_L, D] : [D, WALL_L]);
+      /** (u, v): a lo largo y desde fuera hacia la sala. */
+      const px = (u: number, v: number) => { const w = edge === 'up' || edge === 'left' ? v : D - 1 - v; return flat ? at(p, u, w) : at(p, w, u); };
+      // Nada de huecos en lo que es pared: se vería el fondo
+      for (let u = 0; u < WALL_L; u++) for (let v = 0; v < WALL_T - 8; v++) assert.ok(seen(px(u, v)), `${b.id}/${edge}: hueco en ${u},${v}`);
+      let over = 0;
+      for (let u = 0; u < WALL_L; u++) for (let v = WALL_T; v < D; v++) if (seen(px(u, v))) over++;
+      assert.ok(over > 60 && over < WALL_L * WALL_OVER * 0.75, `${b.id}/${edge}: asoma ${over}`);
+      // La costura no se nota más que cualquier otro corte
+      const dist = (a: number, c: number) => [16, 8, 0].reduce((s, k) => s + Math.abs(((a >> k) & 255) - ((c >> k) & 255)), 0);
+      const cut = (u: number) => { let s = 0; for (let v = 0; v < WALL_T - 8; v++) s += dist(px(u, v), px((u + 1) % WALL_L, v)); return s; };
+      assert.ok(cut(WALL_L - 1) <= Math.max(...Array.from({ length: WALL_L - 1 }, (_, u) => cut(u))), `${b.id}/${edge}: se nota la costura`);
+    }
+    for (const c of ['nw', 'ne', 'sw', 'se'] as Corner[]) sound(`esquina ${b.id}/${c}`, () => wallCornerPixels(look, c), 900);
+    sound(`saliente ${b.id}`, () => wallTipPixels(look), 700);
+  }
 });
 
 test('caminos: llegan a cada puerta que hay y no asoman donde no la hay', () => {
@@ -48,13 +84,12 @@ test('caminos: llegan a cada puerta que hay y no asoman donde no la hay', () => 
   assert.ok(!near(0, ROOM_H / 2) && !near(ROOM_W / 2, 0));
 });
 
-test('detalles del suelo y de la pared en los nueve biomas', () => {
+test('detalles del suelo de los nueve biomas y luces de la pared', () => {
   for (const b of BIOMES) {
     assert.ok(DECALS[b.id].length >= 5, b.id);
     DECALS[b.id].forEach((_, i) => sound(`detalle ${b.id}/${i}`, () => decalPixels(b.id, i, b.colors.floor), 0));
   }
-  const props: WallProp[] = ['vine', 'moss', 'torch', 'lamp', 'stalactite', 'vein', 'banner', 'web', 'pipe', 'icicles', 'snowcap', 'kelp', 'net', 'crystal', 'ice', 'shroom', 'shell'];
-  for (const w of props) sound(w, () => wallPropPixels(w, 1, [0x332211, 0x554433, 0x776655, 0x998877]));
+  for (const w of ['torch', 'lamp'] as const) sound(w, () => wallPropPixels(w));
   const flames = Array.from({ length: FLAME.steps }, (_, k) => flamePixels([0xff0000, 0xff8800, 0xffff00, 0xffffff], k).px.join());
   assert.equal(new Set(flames).size, FLAME.steps, 'la llama no se mueve');
 });

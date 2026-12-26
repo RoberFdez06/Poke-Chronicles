@@ -1,5 +1,5 @@
 // Lo que hay sobre el suelo de la Defensa de torres y se mueve: el refugio (ventanas, corazón, bandera, humo y su barra
-// de vida), los remolinos de entrada, las peanas, las barreras y las trampas. Los dibujos salen de tdThings.ts; aquí se
+// de vida), las peanas, las barreras y las trampas. Los dibujos salen de tdThings.ts; aquí se
 // colocan y se cambian. Con pocos efectos (lowFx) queda quieto.
 import Phaser from 'phaser';
 import type { Cell } from '../../data/towerDefense/maps';
@@ -9,7 +9,7 @@ import { lowFx, pixOval, strokePixelOval } from '../theme';
 import { boardTexture } from './pixTexture';
 import { lightOf, mixColor } from './tint';
 import type { MapGeom } from './tdArt';
-import { BASE_FOOT, BASE_HEART, BASE_LOOK, BASE_SIZE, BASE_WINDOWS, barricadePixels, basePixels, PLINTH_SIZE, PLINTH_TOP, plinthPixels, PORTAL_FRAMES, portalPixels, PROP_FOOT, PROP_SIZE, propPixels, sealPixels, trapPixels } from './tdThings';
+import { BASE_FOOT, BASE_HEART, BASE_LOOK, BASE_SIZE, BASE_WINDOWS, barricadePixels, basePixels, PLINTH_SIZE, PLINTH_TOP, plinthPixels, PROP_FOOT, PROP_SIZE, propPixels, sealPixels, trapPixels } from './tdThings';
 
 /** Unidades del mundo por píxel del dibujo: el mismo que el suelo (32 píxeles por casilla de 48). */
 const U = 1.5;
@@ -20,8 +20,7 @@ export interface TdStageState {
   /** Vida de la base, de 0 a 1, y milisegundos de destello que le quedan por un golpe. */
   hp: number;
   flash: number;
-  /** Entradas abiertas y rutas por las que se anda (para las flechas del suelo). */
-  entries: readonly Cell[];
+  /** Rutas por las que se anda (para las flechas del suelo). */
   routes: readonly (readonly Cell[])[];
   gates: readonly { x: number; y: number; left: number }[];
   traps: readonly { id: number; x: number; y: number; kind: TrapKind; uses: number }[];
@@ -36,9 +35,9 @@ export class TdStage {
   private seen = new Set<string>();
 
   constructor(private scene: Phaser.Scene, private geo: MapGeom, private biome: string, private base: { x: number; y: number }, private arrow: number) {
-    this.flow = scene.add.graphics().setDepth(0.28);
-    this.house = scene.add.image(base.x, base.y + 16, this.houseKey(0)).setOrigin(0.5, BASE_FOOT / BASE_SIZE[1]).setScale(U).setDepth(0.32);
-    this.live = scene.add.graphics().setDepth(0.33);
+    this.flow = scene.add.graphics().setDepth(0.43);
+    this.house = scene.add.image(base.x, base.y + 16, this.houseKey(0)).setOrigin(0.5, BASE_FOOT / BASE_SIZE[1]).setScale(U).setDepth(0.48);
+    this.live = scene.add.graphics().setDepth(0.49);
   }
 
   /** Obstáculo del tipo tema en una casilla con roca. */
@@ -54,8 +53,6 @@ export class TdStage {
     this.arrows(s.routes, t, still);
     this.home(s, t, still);
     this.seen.clear();
-    const swirl = Math.floor(t / 90) % PORTAL_FRAMES;
-    for (const q of s.entries) this.put(`p${q.x},${q.y}`, this.mid(q.x, 0), this.mid(q.y, 1), boardTexture(this.scene, `td-portal-${swirl}`, () => portalPixels(swirl)), 0.3);
     const lit = still || Math.floor(t / 420) % 2 === 0;
     for (const q of s.gates) {
       const key = q.left > 0 ? boardTexture(this.scene, `td-barricada-${q.left}`, () => barricadePixels(q.left)) : boardTexture(this.scene, `td-sello-${lit ? 1 : 0}`, () => sealPixels(lit));

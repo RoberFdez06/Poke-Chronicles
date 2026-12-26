@@ -18,6 +18,8 @@ export type BigRoomKind = keyof typeof BIG_ZOOM;
 const FLOOR = { x: 80, y: 80, w: COLS * TILE, h: ROWS * TILE };
 const CELL = { w: FLOOR.w + 160, h: FLOOR.h + 160 };
 export const BIG_WALL = 40;
+/** Lo que sube la cámara en una sala que cabe entera: se ve más pared de arriba, que es la que tiene las portadas. */
+export const BIG_LIFT = 6;
 const DOOR = 120;
 /** Marco de la puerta: lo que sobresale a cada lado del hueco (unidades del mundo). */
 const DOOR_FRAME = 8;
@@ -30,7 +32,7 @@ const roomZoom = (off: number): number => coverZoom('room', FLOOR.w, FLOOR.h, BI
 
 /** Rectángulo del mundo (una sala normal, centrada en pantalla) en coordenadas del diseño. */
 const onScreen = (z: number, x: number, y: number, w: number, h: number): HudRect => {
-  return { x: BIG_W / 2 + (x - CELL.w / 2) * z, y: BIG_H / 2 + (y - CELL.h / 2) * z, w: w * z, h: h * z };
+  return { x: BIG_W / 2 + (x - CELL.w / 2) * z, y: BIG_H / 2 + (y - CELL.h / 2 + BIG_LIFT) * z, w: w * z, h: h * z };
 };
 
 /** Suelo de una sala normal en pantalla. */
@@ -263,6 +265,11 @@ export function bigBounds(floor: { x0: number; y0: number; x1: number; y1: numbe
   const [x, w] = fit(floor.x0, floor.x1, viewW / z);
   const [y, h] = fit(floor.y0, floor.y1, viewH / z);
   return { x, y, w, h };
+}
+/** Centro de cámara más cercano a (x, y) que, con zoom `z`, no enseña nada fuera de `b` (para las cinemáticas). */
+export function keepInside(b: HudRect, x: number, y: number, z: number, viewW = BIG_W, viewH = BIG_H): { x: number; y: number } {
+  const at = (v: number, from: number, size: number, view: number) => (size <= view ? from + size / 2 : Math.min(from + size - view / 2, Math.max(from + view / 2, v)));
+  return { x: at(x, b.x, b.w, viewW / z), y: at(y, b.y, b.h, viewH / z) };
 }
 /** ¿Cabe una sala normal de una vez (todo el suelo y al menos media pared con sus puertas)? Entonces la cámara no se mueve. */
 export const roomFits = (z: number, viewW = BIG_W, viewH = BIG_H): boolean => viewW / z >= FLOOR.w + BIG_WALL * 2 - 0.5 && viewH / z >= FLOOR.h + BIG_WALL;

@@ -1,5 +1,5 @@
-// Las cosas de la Defensa de torres, píxel a píxel (sin Phaser): el refugio que se defiende en cada bioma y sus daños, el
-// remolino por el que llegan los enemigos, la peana de cada torre según su nivel, los obstáculos de los niveles
+// Las cosas de la Defensa de torres, píxel a píxel (sin Phaser): el refugio que se defiende en cada bioma y sus daños,
+// la peana de cada torre según su nivel, los obstáculos de los niveles
 // temáticos, las barreras de las rutas y las trampas. Quién las coloca y las mueve: tdStage.ts.
 import type { TrapKind } from '../../data/towerDefense/live.ts';
 import { typeColor } from '../../data/types.ts';
@@ -204,38 +204,6 @@ function harm(b: Board, hurt: number, roof: readonly number[], y0: number) {
     crack(37, 40, 'rdddlddd');
     for (const [x, y] of [[18, 56], [39, 57], [44, 55]]) boulder(b, x, y, 3, 2, 0x6e6a78, 0xa8a2a4, x, undefined, false);
   }
-}
-
-// --- El remolino de entrada ---
-
-export const PORTAL_SIZE = [40, 30] as const;
-export const PORTAL_FRAMES = 12;
-export function portalPixels(frame: number): Painted {
-  const [w, h] = PORTAL_SIZE;
-  const b = new Board(w, h, true);
-  const R = [0x0a0618, 0x1e1040, 0x3c2080, 0x6a3ec8, 0xa07af4, 0xe0ccff];
-  const [cx, cy] = [w / 2, h / 2 + 1];
-  const turn = (frame / PORTAL_FRAMES) * Math.PI;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const [u, v] = [(x + 0.5 - cx) / 16, (y + 0.5 - cy) / 10.5];
-    const r = Math.hypot(u, v);
-    if (r > 1.16) continue;
-    if (r > 1) {
-      b.set(x, y, 0x8a5cf0, 0.45 * (1.16 - r) * 6);
-      continue;
-    }
-    // Dos brazos que se enroscan hacia el centro
-    const a = Math.atan2(v, u);
-    const arm = Math.cos(2 * a - 7.5 * Math.sqrt(r) + 2 * turn);
-    const k = 0.4 + r * 2.4 + arm * 1.7 + (r > 0.9 ? 1.6 : 0);
-    b.set(x, y, R[b.step(clamp(k, 0, 5), x, y, 5, 0.7)]);
-  }
-  // Piedras del borde
-  for (const [a, s] of [[0.5, 3], [1.35, 2.4], [2.3, 3], [3.3, 2.2], [4.1, 2.6], [5.2, 2.6], [5.95, 2.1]]) {
-    const [x, y] = [cx + Math.cos(a) * 17, cy + Math.sin(a) * 11.5];
-    boulder(b, x, y, s, s * 0.8, 0x54486e, 0x8a7ca8, Math.round(a * 50), undefined, false);
-  }
-  return out(b);
 }
 
 // --- La peana de una torre ---

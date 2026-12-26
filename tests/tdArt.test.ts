@@ -7,7 +7,7 @@ import { TERRAIN_INFO, type TerrainKind } from '../src/data/towerDefense/variant
 import { TYPE_COLORS } from '../src/data/types.ts';
 import type { Painted } from '../src/ui/art/board.ts';
 import { TD_ART, tdGroundPixels } from '../src/ui/art/tdGround.ts';
-import { BASE_LOOK, barricadePixels, basePixels, hasThemeProp, plinthPixels, PORTAL_FRAMES, portalPixels, propPixels, sealPixels, trapPixels } from '../src/ui/art/tdThings.ts';
+import { BASE_LOOK, barricadePixels, basePixels, hasThemeProp, plinthPixels, propPixels, sealPixels, trapPixels } from '../src/ui/art/tdThings.ts';
 
 const LOOK = { floor: 0x9cd67c, rock: 0x808890, rockTop: 0xa8b0b8, seed: 3 };
 /** Parte de una casilla que queda pintada del todo (0 a 1). */
@@ -54,7 +54,6 @@ test('el refugio cambia al dañarse y cada peana enseña su nivel', () => {
   for (const biome of Object.keys(BASE_LOOK)) assert.equal(new Set([0, 1, 2, 3].map((h) => key(basePixels(biome, h)))).size, 4, biome);
   assert.equal(new Set([1, 2, 3, 4, 5, 6].map((l) => key(plinthPixels(0x3a8ad8, l, null)))).size, 6);
   assert.notEqual(key(plinthPixels(0x3a8ad8, 4, 'a')), key(plinthPixels(0x3a8ad8, 4, 'b')));
-  assert.equal(new Set(Array.from({ length: PORTAL_FRAMES }, (_, i) => key(portalPixels(i)))).size, PORTAL_FRAMES);
   assert.notEqual(key(sealPixels(true)), key(sealPixels(false)));
   assert.notEqual(key(barricadePixels(1)), key(barricadePixels(2)));
   assert.notEqual(key(trapPixels('red', 1, false)), key(trapPixels('red', 3, false)));

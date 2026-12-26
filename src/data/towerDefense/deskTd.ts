@@ -3,8 +3,10 @@
 // lado contrario. Parte pura (sin Phaser), con pruebas en tests/tdDesk.test.ts. Unidades de diseño (960 × 640, ver ui/layout.ts).
 import type { Rect } from './touchTd.ts';
 
-/** Lo que se ve de las paredes: de los lados y de arriba y abajo. */
-export const TD_WALL = { side: 57, bar: 38 } as const;
+/** Lo que se ve de las paredes, como poco. Arriba, más: debajo de los datos asoman las puertas de los enemigos. */
+export const TD_WALL = { side: 57, top: 58, bottom: 37 } as const;
+/** Alto de los cuadros de datos de arriba y de abajo. */
+const BOX = 32;
 const EDGE = 4;
 const GAP = 5;
 /** Ficha de la torre, del camino o del Pokémon que se va a colocar. */
@@ -37,22 +39,22 @@ export interface TdDeskLayout {
 
 /** Colocación para lo que se ve del diseño (`view`, más ancha en pantallas anchas) y un mapa de `mapW` × `mapH`. */
 export function tdDeskLayout(view: Rect, mapW: number, mapH: number, teamN = 6, abilitiesN = 4): TdDeskLayout {
-  const { side, bar } = TD_WALL;
+  const { side } = TD_WALL;
   const [x0, y0, x1, y1] = [view.x, view.y, view.x + view.w, view.y + view.h];
-  const k = Math.min((view.w - side * 2) / mapW, (view.h - bar * 2) / mapH);
-  const map: Rect = { x: x0 + (view.w - mapW * k) / 2, y: y0 + (view.h - mapH * k) / 2, w: mapW * k, h: mapH * k };
+  const k = Math.min((view.w - side * 2) / mapW, (view.h - TD_WALL.top - TD_WALL.bottom) / mapH);
+  const map: Rect = { x: x0 + (view.w - mapW * k) / 2, y: y0 + TD_WALL.top + (view.h - TD_WALL.top - TD_WALL.bottom - mapH * k) / 2, w: mapW * k, h: mapH * k };
   // En fila por la pared de arriba
   let x = x0 + EDGE;
   const top = (w: number): Rect => {
-    const r = { x, y: y0 + EDGE, w, h: bar - EDGE - 2 };
+    const r = { x, y: y0 + EDGE, w, h: BOX };
     x += w + GAP;
     return r;
   };
   const [title, stats, wave, call] = [top(168), top(228), top(196), top(166)];
   const tile = side - EDGE * 2 + 2;
   const step = tile + GAP;
-  const teamY = y0 + bar + 26;
-  const low = y1 - bar + 2;
+  const teamY = y0 + 62;
+  const low = y1 - EDGE - BOX + 1;
   const half = (view.w - side * 2 - GAP * 3) / 2;
   return {
     view,
@@ -61,15 +63,15 @@ export function tdDeskLayout(view: Rect, mapW: number, mapH: number, teamN = 6, 
     stats,
     wave,
     call,
-    boss: { x, y: y0 + EDGE, w: x1 - EDGE - x, h: bar - EDGE - 2 },
-    pause: { x: x0 + EDGE, y: y0 + bar + 6, w: tile, h: 32 },
-    speed: { x: x0 + EDGE, y: y0 + bar + 6 + 32 + GAP, w: tile, h: 32 },
+    boss: { x, y: y0 + EDGE, w: x1 - EDGE - x, h: BOX },
+    pause: { x: x0 + EDGE, y: y0 + 44, w: tile, h: 32 },
+    speed: { x: x0 + EDGE, y: y0 + 44 + 32 + GAP, w: tile, h: 32 },
     abilities: Array.from({ length: abilitiesN }, (_, i) => ({ x: x0 + EDGE, y: y1 - EDGE - tile - (abilitiesN - 1 - i) * step, w: tile, h: tile })),
-    teamHead: { x: x1 - EDGE - tile, y: y0 + bar + 4, w: tile, h: 18 },
+    teamHead: { x: x1 - EDGE - tile, y: y0 + 42, w: tile, h: 18 },
     team: Array.from({ length: teamN }, (_, i) => ({ x: x1 - EDGE - tile, y: teamY + i * step, w: tile, h: tile })),
-    info: { x: x0 + side + GAP, y: low, w: half, h: bar - EDGE - 2 },
-    help: { x: x1 - side - GAP - half, y: low, w: half, h: bar - EDGE - 2 },
-    event: { x: x1 - side - 6 - 300, y: y0 + bar + 6, w: 300, h: 44 },
+    info: { x: x0 + side + GAP, y: low, w: half, h: BOX },
+    help: { x: x1 - side - GAP - half, y: low, w: half, h: BOX },
+    event: { x: x1 - side - 6 - 300, y: y0 + TD_WALL.top + 6, w: 300, h: 44 },
   };
 }
 
