@@ -2,7 +2,7 @@
 // o cielo de noche. Cada paisaje es una baldosa de 160 × 160 píxeles, pintada uno a uno y que casa por los cuatro
 // lados (960 × 640 son 3 × 2 baldosas al doble de tamaño). Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
-import { Board, clamp } from './board.ts';
+import { Board, clamp, hyp, hyp3 } from './board.ts';
 import { mixColor } from './tint.ts';
 
 /** Lado de la baldosa. */
@@ -24,6 +24,8 @@ export const MARSH_DRY: Leaf = { edge: 0x1e1c18, t: [0x2e2a22, 0x40392c, 0x544a3
 
 /** Copa de árbol vista desde arriba: racimos de hojas que se tapan unos a otros, con la luz arriba a la izquierda. */
 export function crown(b: Board, cx: number, cy: number, r: number, leaf: Leaf, seed: number) {
+  const R = Math.ceil(r * 1.25);
+  if (!b.sees(cx - R, cy - R, cx + R, cy + R)) return;
   const rnd = mulberry32(seed);
   const tufts: { x: number; y: number; r: number; p: number }[] = [];
   const ring = (n: number, rad: number, size: number) => {
@@ -39,31 +41,45 @@ export function crown(b: Board, cx: number, cy: number, r: number, leaf: Leaf, s
   // Los de abajo primero: cada racimo cuelga sobre el siguiente
   const outer = tufts.splice(0, Math.round(r * 0.62)).sort((p, q) => q.y - p.y);
   tufts.sort((p, q) => q.y - p.y);
-  const R = Math.ceil(r * 1.25);
   const N = R * 2 + 1;
   const tone = new Int8Array(N * N).fill(-1);
-  for (const f of [...outer, ...tufts]) {
+  // Lo que se sale por arriba o por abajo no se calcula (una fila de más: el contorno mira a la de al lado)
+  const [lo, hi] = b.rows(cy, R);
+  const all = [...outer, ...tufts];
+  // Del que tapa al tapado: lo que ya tiene tono se queda
+  for (let k = all.length - 1; k >= 0; k--) {
+    const f = all[k];
     const m = Math.ceil(f.r * 1.25);
-    for (let y = Math.floor(f.y - m); y <= f.y + m; y++) for (let x = Math.floor(f.x - m); x <= f.x + m; x++) {
-      if (Math.abs(x) >= R || Math.abs(y) >= R) continue;
+    const right = Math.min(f.x + m, R - 1);
+    const low = Math.min(f.y + m, R - 1, hi + 1);
+    for (let y = Math.max(Math.floor(f.y - m), 1 - R, lo - 1); y <= low; y++) for (let x = Math.max(Math.floor(f.x - m), 1 - R); x <= right; x++) {
+      const at = (y + R) * N + x + R;
+      if (tone[at] >= 0) continue;
       const dx = (x + 0.5 - f.x) / f.r;
       const dy = (y + 0.5 - f.y) / f.r;
-      const a = Math.atan2(dy, dx);
-      const d = Math.hypot(dx, dy) / (1 + 0.1 * Math.sin(a * 5 + f.p) + 0.06 * Math.sin(a * 8 + f.p * 2));
-      if (d > 1) continue;
+      const h = dx * dx + dy * dy;
+      // El borde ondula entre 0,84 y 1,16: solo hace falta la cuenta larga en esa franja
+      if (h > 1.3457) continue;
       const lit = -dx * 0.6 - dy * 0.8;
+      let rim = h > 0.7369;
+      if (h > 0.7055 || (h > 0.3863 && !rim && lit < -0.15)) {
+        const a = Math.atan2(dy, dx);
+        const d = hyp(dx, dy) / (1 + 0.1 * Math.sin(a * 5 + f.p) + 0.06 * Math.sin(a * 8 + f.p * 2));
+        if (d > 1) continue;
+        rim = d > 0.74;
+      }
       let v = 2.7 + lit * 1.7 + ((-x * 0.5 - y * 0.75) / r) * 1.9;
       // Filo en sombra por debajo: despega el racimo del que tiene detrás
-      if (d > 0.74 && lit < -0.15) v -= 1.5;
+      if (rim && lit < -0.15) v -= 1.5;
       const n = b.speck(cx + (x >> 1), cy + y, seed);
       v += n < 0.16 ? -0.8 : n > 0.86 ? 0.8 : 0;
-      tone[(y + R) * N + x + R] = clamp(Math.round(v), 0, 6);
+      tone[at] = clamp(Math.round(v), 0, 6);
     }
   }
-  const inside = (x: number, y: number) => Math.abs(x) <= R && Math.abs(y) <= R && tone[(y + R) * N + x + R] >= 0;
-  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
-    if (inside(x, y)) b.set(cx + x, cy + y, leaf.t[tone[(y + R) * N + x + R]]);
-    else if (inside(x - 1, y) || inside(x + 1, y) || inside(x, y - 1) || inside(x, y + 1)) b.set(cx + x, cy + y, leaf.edge);
+  for (let y = Math.max(-R, lo); y <= Math.min(R, hi); y++) for (let x = -R; x <= R; x++) {
+    const at = (y + R) * N + x + R;
+    if (tone[at] >= 0) b.set(cx + x, cy + y, leaf.t[tone[at]]);
+    else if ((x > -R && tone[at - 1] >= 0) || (x < R && tone[at + 1] >= 0) || (y > -R && tone[at - N] >= 0) || (y < R && tone[at + N] >= 0)) b.set(cx + x, cy + y, leaf.edge);
   }
 }
 
@@ -120,6 +136,7 @@ function swamp(b: Board) {
 
 /** Pino nevado: cuatro faldones de ramas, cada uno con su capa de nieve. (x, y) = pie del tronco. `air`: color del aire si está lejos. */
 export function pine(b: Board, x: number, y: number, h: number, seed: number, air?: number) {
+  if (!b.sees(x - h, y - h - 4, x + h, y + 6)) return;
   const w = h * 0.66;
   const C = (c: number) => (air === undefined ? c : mixColor(c, air, 0.4));
   if (air === undefined) b.oval(x + 3, y, w * 0.56, 3.4, 0x9ab4d0, 0.75);
@@ -134,10 +151,11 @@ export function pine(b: Board, x: number, y: number, h: number, seed: number, ai
     // Borde de abajo en picos: tres o cinco puntas de rama
     const tips = 3 + k;
     const span = (px: number) => low - Math.abs(Math.sin(((px - x) / (wide * 2) + 0.5) * Math.PI * tips)) * 2.4 + 1.4 - Math.abs((px - x) / wide) * 1.6;
-    const inside = (px: number, py: number) => {
-      const t = (py + 0.5 - top) / (low - top);
-      return t >= 0 && py < span(px + 0.5) && Math.abs(px + 0.5 - x) <= Math.max(0.8, wide * t ** 0.86);
-    };
+    const [y0, x0] = [Math.floor(top) - 2, Math.floor(x - wide) - 2];
+    // Hasta dónde llega el faldón en cada columna y lo ancho que es en cada fila
+    const drop = Array.from({ length: Math.floor(x + wide + 2) - x0 + 2 }, (_, i) => span(x0 + i + 0.5));
+    const half = Array.from({ length: Math.floor(low + 3) - y0 + 2 }, (_, j) => { const t = (y0 + j + 0.5 - top) / (low - top); return t >= 0 ? Math.max(0.8, wide * t ** 0.86) : -1; });
+    const inside = (px: number, py: number) => py < drop[px - x0] && Math.abs(px + 0.5 - x) <= half[py - y0];
     for (let py = Math.floor(top) - 1; py <= low + 2; py++) for (let px = Math.floor(x - wide) - 1; px <= x + wide + 1; px++) {
       if (!inside(px, py)) {
         if (inside(px + 1, py) || inside(px - 1, py) || inside(px, py - 1) || inside(px, py + 1)) b.set(px, py, C(0x142a38));
@@ -173,17 +191,24 @@ function pines(b: Board) {
  * los tonos tramados, grietas y motas.
  */
 export function boulder(b: Board, x: number, y: number, rw: number, rh: number, base: number, top: number, seed: number, moss?: number, shadow = true) {
+  if (!b.sees(x - rw * 1.4 - 4, y - rh * 1.4 - 4, x + rw * 1.4 + 6, y + rh * 1.4 + 6)) return;
   const r = mulberry32(seed);
   const ph = [r() * TAU, r() * TAU, r() * TAU];
   const am = [0.07 + r() * 0.05, 0.05 + r() * 0.04, 0.03 + r() * 0.02];
   const rad = (a: number) => 1 + am[0] * Math.sin(2 * a + ph[0]) + am[1] * Math.sin(3 * a + ph[1]) + am[2] * Math.sin(5 * a + ph[2]);
+  // Lo que puede ondular el contorno: más adentro o más afuera de esa franja no hace falta la cuenta larga
+  const [near, far] = [(1 - am[0] - am[1] - am[2] - 1e-6) ** 2, (1 + am[0] + am[1] + am[2] + 1e-6) ** 2];
   // Sombras frías y luces cálidas
   const tones = [mixColor(base, 0x0c1024, 0.62), mixColor(base, 0x141832, 0.4), mixColor(base, 0x1c2040, 0.18), base, top, mixColor(top, 0xfff4d8, 0.34), mixColor(top, 0xfff8e8, 0.64)];
   const green = moss === undefined ? [] : [mixColor(moss, 0x0c1828, 0.5), mixColor(moss, 0x0c1828, 0.26), moss, mixColor(moss, 0xe8ff9a, 0.28), mixColor(moss, 0xf4ffb8, 0.56)];
-  const inside = (dx: number, dy: number) => dy < 0.62 && Math.hypot(dx, dy) < rad(Math.atan2(dy, dx));
+  const inside = (dx: number, dy: number) => {
+    if (!(dy < 0.62)) return false;
+    const h = dx * dx + dy * dy;
+    return h < near || (h < far && hyp(dx, dy) < rad(Math.atan2(dy, dx)));
+  };
   const lumps = Array.from({ length: 4 }, () => [(r() - 0.5) * 1.2, (r() - 0.7) * 0.9, 0.25 + r() * 0.22]);
   if (shadow) b.oval(x + 3, y + rh * 0.62, rw * 1.08, 3.6, 0x05060e, 0.42);
-  for (let py = Math.floor(y - rh * 1.3); py < y + rh * 1.3; py++) for (let px = Math.floor(x - rw * 1.3); px < x + rw * 1.3; px++) {
+  for (let py = Math.floor(y - rh * 1.3); py < y + rh * 1.3; py++) if (b.sees(-Infinity, py, Infinity, py)) for (let px = Math.floor(x - rw * 1.3); px < x + rw * 1.3; px++) {
     const dx = (px + 0.5 - x) / rw;
     const dy = (py + 0.5 - y) / rh;
     if (!inside(dx, dy)) continue;
@@ -193,12 +218,14 @@ export function boulder(b: Board, x: number, y: number, rw: number, rh: number, 
     }
     let nx = dx;
     let ny = dy;
-    for (const [lx, ly, lr] of lumps) if (Math.hypot(dx - lx, dy - ly) < lr) {
-      nx += ((dx - lx) / lr) * 0.34;
-      ny += ((dy - ly) / lr) * 0.34;
+    for (let k = 0; k < lumps.length; k++) {
+      const o = lumps[k];
+      if (hyp(dx - o[0], dy - o[1]) >= o[2]) continue;
+      nx += ((dx - o[0]) / o[2]) * 0.34;
+      ny += ((dy - o[1]) / o[2]) * 0.34;
     }
     const nz = Math.sqrt(Math.max(0.05, 1 - Math.min(1, nx * nx + ny * ny)));
-    const l = (-0.55 * nx - 0.7 * ny + 0.5 * nz) / Math.hypot(nx, ny, nz);
+    const l = (-0.55 * nx - 0.7 * ny + 0.5 * nz) / hyp3(nx, ny, nz);
     const v = (l + 0.3) * 4.1 - (dy > 0.3 ? (dy - 0.3) * 5 : 0) + 0.4;
     let c = tones[Math.max(1, b.step(v + 0.5, px, py, 6))];
     // Musgo por arriba: cojines que cuelgan en flecos, con su sombra debajo
@@ -257,20 +284,29 @@ export function shards(b: Board, bx: number, y: number, list: readonly (readonly
     const ux = Math.sin(ang);
     const uy = -Math.cos(ang);
     const prof = (t: number) => (t < 0.72 ? sw / 2 - t * sw * 0.08 : (sw / 2) * (1 - (t - 0.72) / 0.28) * 0.95);
-    const at = (px: number, py: number) => {
-      const rx = px + 0.5 - x;
-      const ry = py + 0.5 - y;
+    const top = Math.floor(y - sh - 3) - 1;
+    const left = Math.floor(x - sh) - 1;
+    const wide = Math.floor(x + sh) + 3 - left;
+    const n = wide * (Math.floor(y + 1) + 3 - top);
+    // Por cada píxel (y uno más por cada lado): lo largo, lo ancho y si cae dentro del prisma
+    const [long, side, is] = [new Float64Array(n), new Float64Array(n), new Uint8Array(n)];
+    for (let k = 0; k < n; k++) {
+      const rx = left + (k % wide) + 0.5 - x;
+      const ry = top + Math.floor(k / wide) + 0.5 - y;
       const t = (rx * ux + ry * uy) / sh;
-      const s = rx * -uy + ry * ux - (t > 0.72 ? (ang > 0 ? 0.25 : -0.25) * sw * ((t - 0.72) / 0.28) : 0);
-      return { t, s, in: t >= 0 && t <= 1 && Math.abs(s) <= prof(t) };
-    };
-    for (let py = Math.floor(y - sh - 3); py <= y + 1; py++) for (let px = Math.floor(x - sh); px <= x + sh; px++) {
-      const p = at(px, py);
-      if (!p.in) continue;
-      if (![[1, 0], [-1, 0], [0, 1], [0, -1]].every(([i, j]) => at(px + i, py + j).in)) {
+      const q = rx * -uy + ry * ux - (t > 0.72 ? (ang > 0 ? 0.25 : -0.25) * sw * ((t - 0.72) / 0.28) : 0);
+      long[k] = t;
+      side[k] = q;
+      if (t >= 0 && t <= 1 && Math.abs(q) <= prof(t)) is[k] = 1;
+    }
+    for (let py = top + 1; py <= y + 1; py++) for (let px = left + 1; px <= x + sh; px++) {
+      const k = (py - top) * wide + px - left;
+      if (!is[k]) continue;
+      if (!is[k + 1] || !is[k - 1] || !is[k + wide] || !is[k - wide]) {
         b.set(px, py, mixColor(c, 0x140a30, 0.72));
         continue;
       }
+      const p = { t: long[k], s: side[k] };
       const f = p.s / prof(p.t);
       let col = f < -0.15 ? mixColor(c, 0xffffff, 0.35) : f > 0.25 ? mixColor(c, 0x30206a, 0.42) : c;
       if (f > -0.15 && f < 0.05 && p.t > 0.15 && p.t < 0.8) col = mixColor(c, 0xffffff, 0.66);

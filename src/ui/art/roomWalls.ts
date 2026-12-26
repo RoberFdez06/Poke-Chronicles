@@ -146,22 +146,28 @@ export const puff = (r0: number, t: Ramp, seed: number): Draw => (b, x, y) => {
   const r = mulberry32(seed);
   const blobs = [[0, 0, 1], [-0.95, 0.24, 0.66], [0.95, 0.2, 0.7], [-0.45, -0.4, 0.66], [0.5, -0.36, 0.62]].map(([dx, dy, k]) => [x + dx * r0 + (r() - 0.5) * 2, y + dy * r0 * 0.8, k * r0 * (0.92 + r() * 0.16)] as const);
   const R = Math.ceil(r0 * 1.9);
-  const tone = (px: number, py: number) => {
-    let best = -1;
-    for (const [cx, cy, cr] of blobs) {
-      const [dx, dy] = [(px + 0.5 - cx) / cr, (py + 0.5 - cy) / (cr * 0.86)];
+  if (!b.sees(x - R - 1, y - r0 * 1.4 - 1, x + R + 1, y + r0 + 2)) return;
+  const [x0, y0] = [Math.floor(x - R), Math.floor(y - r0 * 1.4)];
+  // Con una casilla de más por cada lado, para mirar a los vecinos
+  const wide = Math.floor(x + R) - x0 + 3;
+  const tone = new Float64Array(wide * (Math.floor(y + r0 + 1) - y0 + 3)).fill(-1);
+  for (const [cx, cy, cr] of blobs) {
+    const cq = cr * 0.86;
+    for (let k = 0; k < tone.length; k++) {
+      const dx = (x0 - 1 + (k % wide) + 0.5 - cx) / cr;
+      const dy = (y0 - 1 + Math.floor(k / wide) + 0.5 - cy) / cq;
       const d = dx * dx + dy * dy;
-      if (d <= 1) best = Math.max(best, clamp((-dx * 0.5 - dy * 0.75 + Math.sqrt(1 - d) * 0.5 + 0.55) * 0.62, 0, 1));
+      if (d <= 1) tone[k] = Math.max(tone[k], clamp((-dx * 0.5 - dy * 0.75 + Math.sqrt(1 - d) * 0.5 + 0.55) * 0.62, 0, 1));
     }
-    return best;
-  };
+  }
   const rim = mixColor(t[0], 0x2a3a78, 0.3);
-  for (let py = Math.floor(y - r0 * 1.4); py <= y + r0 + 1; py++) for (let px = Math.floor(x - R); px <= x + R; px++) {
-    const v = tone(px, py);
+  for (let py = y0; py <= y + r0 + 1; py++) for (let px = x0; px <= x + R; px++) {
+    const k = (py - y0 + 1) * wide + px - x0 + 1;
+    const v = tone[k];
     if (v >= 0) b.set(px, py, t[b.step(v * (t.length - 0.2), px, py, t.length - 1, 0.7)]);
     // Canto en sombra: despega cada copo del de atrás
-    else if (tone(px, py - 1) >= 0 || tone(px - 1, py) >= 0) b.set(px, py, rim);
-    else if (tone(px, py + 1) >= 0 || tone(px + 1, py) >= 0) b.set(px, py, t[1]);
+    else if (tone[k - wide] >= 0 || tone[k - 1] >= 0) b.set(px, py, rim);
+    else if (tone[k + wide] >= 0 || tone[k + 1] >= 0) b.set(px, py, t[1]);
   }
 };
 export const SNOW: Ramp = [0x7a9ecc, 0x9cbee0, 0xbcd6ee, 0xdceaf8, 0xf4faff, 0xffffff];
