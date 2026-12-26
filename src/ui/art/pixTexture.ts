@@ -41,13 +41,53 @@ export function boardTexture(scene: Phaser.Scene, key: string, draw: () => Paint
   return paintedTexture(scene, key, w, h, px, 1, 1);
 }
 
+type Wrapper = Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper;
+/** Lo de TileSprite que no está en sus tipos. */
+interface Inside { displayTexture: Phaser.Textures.Texture; displayFrame: Phaser.Textures.Frame; potWidth: number; potHeight: number; fillPattern: Wrapper | null; dirty: boolean }
+/** La copia que se repite de cada dibujo: una para todos los trozos que lo usan, mientras exista su textura. */
+const patterns = new WeakMap<Phaser.Textures.Texture, Wrapper>();
+function patternOf(renderer: Phaser.Renderer.WebGL.WebGLRenderer, t: Inside): Wrapper {
+  const known = patterns.get(t.displayTexture);
+  if (known) return known;
+  // Igual que la hace Phaser (medidas en potencias de dos), pero con los píxeles nítidos
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [t.potWidth, t.potHeight];
+  const f = t.displayFrame;
+  canvas.getContext('2d', { willReadFrequently: false })!.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, f.cutWidth, f.cutHeight, 0, 0, t.potWidth, t.potHeight);
+  const made = renderer.canvasToTexture(canvas);
+  renderer.setTextureFilter(made, Phaser.Textures.FilterMode.NEAREST);
+  patterns.set(t.displayTexture, made);
+  t.displayTexture.manager.once(`removetexture-${t.displayTexture.key}`, () => renderer.deleteTexture(made));
+  return made;
+}
+
+/** TileSprite de los de siempre, pero sin un lienzo del tamaño del trozo ni una copia propia del dibujo: son cien por piso. */
+class Tiled extends Phaser.GameObjects.TileSprite {
+  constructor(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string) {
+    super(scene, x, y, 1, 1, key);
+    this.setSize(Math.floor(w), Math.floor(h));
+    this.frame.setSize(this.width, this.height);
+    this.updateDisplayOrigin();
+  }
+  updateTileTexture() {
+    const t = this as unknown as Inside;
+    t.fillPattern = patternOf(this.scene.sys.renderer as Phaser.Renderer.WebGL.WebGLRenderer, t);
+    t.dirty = false;
+  }
+  updateCanvas() {
+    (this as unknown as Inside).dirty = false;
+  }
+  preDestroy() {
+    // La copia es de todos: no se borra con uno
+    (this as unknown as Inside).fillPattern = null;
+    super.preDestroy();
+  }
+}
+
 /**
  * Suelo o pared que se repite, con los píxeles nítidos: Phaser copia la baldosa a una textura suya y la suaviza, así que
  * salía borrosa al lado de lo demás (y en el borde se mezclaba con el lado contrario, una raya de un píxel).
  */
 export function addTiled(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string): Phaser.GameObjects.TileSprite {
-  const t = scene.add.tileSprite(x, y, w, h, key);
-  const own = (t as unknown as { fillPattern: Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper | null }).fillPattern;
-  if (own && scene.renderer.type === Phaser.WEBGL) (scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer).setTextureFilter(own, Phaser.Textures.FilterMode.NEAREST);
-  return t;
+  return scene.renderer.type === Phaser.WEBGL ? scene.add.existing(new Tiled(scene, x, y, w, h, key)) : scene.add.tileSprite(x, y, w, h, key);
 }
