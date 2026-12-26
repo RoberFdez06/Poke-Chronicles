@@ -415,30 +415,33 @@ export type StageId = keyof typeof STAGES;
 
 const pokeRow = (p: Pix, x: number, y: number, cs: string[]) => cs.forEach((c, k) => pokeball(p, x + k * 11, y, 5, c));
 
-/** Interior de 400 × 240 para la tienda y el Centro. `door`: hay puerta arriba. */
+/** Lados de la sala en el dibujo: los muebles se colocan de 0 a 400 y a cada lado sobran 20. */
+const [IL, IR] = [-20, 420];
+const IW = IR - IL;
+/** Interior de 440 × 240 para la tienda y el Centro. `door`: hay puerta arriba. */
 function interior(p: Pix, kind: 'shop' | 'center', door: boolean) {
   const shop = kind === 'shop';
   const wall = shop ? '#e0b878' : '#f7d9e2';
   const wood = shop ? '#7a4a2c' : '#d8607f';
   // Suelo: tarima en la tienda, baldosas en el Centro
   if (shop) {
-    p.r(0, 0, 400, 240, '#b87f4c');
+    p.r(IL, 0, IW, 240, '#b87f4c');
     for (let y = 44, k = 0; y < 240; y += 10, k++) {
       const c = ['#bd8551', '#b27a47', '#c48d59'][k % 3];
-      p.r(0, y, 400, 10, c).r(0, y, 400, 1, lite(c, 0.2)).r(0, y + 9, 400, 1, '#7d5230');
-      for (let x = (k * 47) % 70; x < 400; x += 70) p.r(x, y, 1, 10, '#7d5230').r(x + 3, y + 4, 1, 1, '#7d5230').r(x - 3, y + 4, 1, 1, '#7d5230');
+      p.r(IL, y, IW, 10, c).r(IL, y, IW, 1, lite(c, 0.2)).r(IL, y + 9, IW, 1, '#7d5230');
+      for (let x = IL + ((k * 47) % 70); x < IR; x += 70) p.r(x, y, 1, 10, '#7d5230').r(x + 3, y + 4, 1, 1, '#7d5230').r(x - 3, y + 4, 1, 1, '#7d5230');
     }
-    p.specks(0, 44, 400, 196, 260, ['#a06c3c', '#d09a64'], 0.6);
+    p.specks(IL, 44, IW, 196, 286, ['#a06c3c', '#d09a64'], 0.6);
   } else {
     // Baldosas con la junta hundida, su brillo y un rombo donde se juntan cuatro
-    for (let y = 44, j = 0; y < 240; y += 20, j++) for (let x = 0, i = 0; x < 400; x += 20, i++) {
+    for (let y = 44, j = 0; y < 240; y += 20, j++) for (let x = IL, i = 0; x < IR; x += 20, i++) {
       const c = (i + j) % 2 ? '#f8eaee' : ['#efcbd6', '#edc5d2', '#f1d0da'][(i * 7 + j * 3) % 3];
       p.r(x, y, 20, 20, dark(c, 0.16)).r(x + 1, y + 1, 19, 19, c).r(x + 1, y + 1, 18, 1, lite(c, 0.7)).r(x + 1, y + 1, 1, 18, lite(c, 0.5)).r(x + 1, y + 19, 19, 1, dark(c, 0.09));
       if (p.rnd() < 0.22) p.line(x + 5, y + 9, x + 9, y + 5, '#ffffff').line(x + 8, y + 10, x + 10, y + 8, '#ffffff');
     }
-    for (let y = 64; y < 240; y += 20) for (let x = 20; x < 400; x += 20) for (let k = -2; k <= 2; k++) p.r(x - 2 + Math.abs(k), y + k, 5 - Math.abs(k) * 2, 1, k < 0 ? '#e889a6' : '#d0607f');
+    for (let y = 64; y < 240; y += 20) for (let x = 0; x < IR; x += 20) for (let k = -2; k <= 2; k++) p.r(x - 2 + Math.abs(k), y + k, 5 - Math.abs(k) * 2, 1, k < 0 ? '#e889a6' : '#d0607f');
   }
-  p.r(0, 44, 400, 10, '#2a1840', 0.22);
+  p.r(IL, 44, IW, 10, '#2a1840', 0.22);
   // Pared del fondo con zócalo, viga y papel pintado
   const doorway = (x: number, w: number) => {
     p.r(x, 0, w, 36, wall);
@@ -448,10 +451,10 @@ function interior(p: Pix, kind: 'shop' | 'center', door: boolean) {
     p.box(x, 0, w, 5, dark(wood, 0.15)).r(x, 46, w, 1, INK);
   };
   if (door) {
-    doorway(0, 166);
-    doorway(234, 166);
+    doorway(IL, 166 - IL);
+    doorway(234, IR - 234);
     for (const x of [162, 232]) p.prop(() => p.box(x, 0, 6, 47, dark(wood, 0.2)).r(x + 1, 2, 1, 42, lite(wood, 0.3)));
-  } else doorway(0, 400);
+  } else doorway(IL, IW);
 }
 
 function paintShop(p: Pix, door: boolean) {
@@ -662,8 +665,8 @@ export function buildStoryPiece(scene: Phaser.Scene, id: string, x: number, y: n
 export const exclaimTexture = (scene: Phaser.Scene) =>
   texture(scene, 'story-mark', 14, 26, 7, 13, (p) => void p.prop(() => p.box(-3, -10, 6, 12, '#ffd34d').box(-3, 5, 6, 5, '#ffd34d')));
 
-/** Interior completo de la tienda o del Centro, sobre el suelo de la sala (x0, y0 = esquina del interior, 800 × 480). */
+/** Interior completo de la tienda o del Centro, sobre el suelo de la sala (x0, y0 = esquina del interior, 880 × 480). */
 export function buildInterior(scene: Phaser.Scene, kind: 'shop' | 'center', x0: number, y0: number, door: boolean): Phaser.GameObjects.Image {
-  const key = texture(scene, `interior-${kind}-${door ? 1 : 0}`, 400, 240, 0, 0, (p) => (kind === 'shop' ? paintShop(p, door) : paintCenter(p, door)));
+  const key = texture(scene, `interior-${kind}-${door ? 1 : 0}`, IW, 240, -IL, 0, (p) => (kind === 'shop' ? paintShop(p, door) : paintCenter(p, door)));
   return scene.add.image(x0, y0, key).setOrigin(0).setScale(Q).setDepth(0.4);
 }

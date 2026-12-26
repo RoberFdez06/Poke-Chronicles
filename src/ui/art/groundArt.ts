@@ -8,7 +8,7 @@ import { shards } from './outsideArt.ts';
 import { mixColor } from './tint.ts';
 
 /** Interior de una sala, en píxeles del dibujo. */
-export const ROOM_W = 640;
+export const ROOM_W = 704;
 export const ROOM_H = 384;
 const TAU = Math.PI * 2;
 const out = (b: Board): Painted => ({ w: b.s, h: b.h, px: b.px });

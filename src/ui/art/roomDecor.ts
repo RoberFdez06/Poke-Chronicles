@@ -36,7 +36,7 @@ const OUTSIDE: Record<string, Outside> = {
 
 /** Tamaño de un píxel del paisaje de fuera: el mismo que el de las baldosas del suelo. */
 const OUTSIDE_SCALE = 2;
-/** Baldosas (a lo ancho y a lo alto) que lleva la textura: una casilla entera del mapa, 960 × 640. */
+/** Baldosas (a lo ancho y a lo alto) que lleva la textura: 960 × 640 del mundo; `addOutside` la repite. */
 const OUTSIDE_TILES = [3, 2] as const;
 /** Lo de fuera va algo apagado, para que mande la sala. */
 const OUTSIDE_DIM = 0.16;

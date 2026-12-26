@@ -3,7 +3,7 @@
 // cierran, rocas nuevas y zonas de terreno que dan bonus o penalización a las torres (o frenan y aceleran a los
 // enemigos). Todo fijo por mapa y nivel (sin azar de la partida) para poder probarlo. Lógica pura, sin Phaser.
 import { hashStr } from './chiefs.ts';
-import { TD_COLS, buildableCells, pathCells, polyLength, pathPoints, type Cell, type TdMap } from './maps.ts';
+import { TD_COLS, buildableCells, cell16 as p, pathCells, polyLength, pathPoints, type Cell, type TdMap } from './maps.ts';
 import { wavesInLevel } from './waves.ts';
 import { levelTheme } from './themes.ts';
 
@@ -18,60 +18,60 @@ interface Extra {
 
 export const LAYOUT_EXTRAS: readonly (readonly Extra[])[] = [
   [
-    { kind: 'atajo', path: [c(0, 2), c(10, 2), c(10, 3), c(15, 3)] },
-    { kind: 'rama', path: [c(7, 10), c(7, 7), c(10, 7), c(10, 3), c(15, 3)] },
+    { kind: 'atajo', path: [p(0, 2), p(10, 2), p(10, 3), p(15, 3)] },
+    { kind: 'rama', path: [p(7, 10), p(7, 7), p(10, 7), p(10, 3), p(15, 3)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 1), c(5, 1), c(5, 4), c(2, 4), c(2, 8), c(15, 8)] },
-    { kind: 'rama', path: [c(4, 10), c(4, 8), c(15, 8)] },
+    { kind: 'atajo', path: [p(0, 1), p(5, 1), p(5, 4), p(2, 4), p(2, 8), p(15, 8)] },
+    { kind: 'rama', path: [p(4, 10), p(4, 8), p(15, 8)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 9), c(4, 9), c(4, 5), c(15, 5)] },
-    { kind: 'rama', path: [c(11, 0), c(11, 5), c(15, 5)] },
+    { kind: 'atajo', path: [p(0, 9), p(4, 9), p(4, 5), p(15, 5)] },
+    { kind: 'rama', path: [p(11, 0), p(11, 5), p(15, 5)] },
   ],
   [
-    { kind: 'atajo', path: [c(3, 0), c(3, 4), c(8, 4), c(8, 2), c(12, 2), c(12, 10)] },
-    { kind: 'rama', path: [c(0, 9), c(10, 9), c(10, 10), c(12, 10)] },
+    { kind: 'atajo', path: [p(3, 0), p(3, 4), p(8, 4), p(8, 2), p(12, 2), p(12, 10)] },
+    { kind: 'rama', path: [p(0, 9), p(10, 9), p(10, 10), p(12, 10)] },
   ],
   [
-    { kind: 'atajo', path: [c(6, 0), c(6, 4), c(8, 4), c(8, 8), c(15, 8)] },
-    { kind: 'rama', path: [c(15, 2), c(13, 2), c(13, 8), c(15, 8)] },
+    { kind: 'atajo', path: [p(6, 0), p(6, 4), p(8, 4), p(8, 8), p(15, 8)] },
+    { kind: 'rama', path: [p(15, 2), p(13, 2), p(13, 8), p(15, 8)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 9), c(3, 9), c(3, 5), c(15, 5)] },
-    { kind: 'rama', path: [c(11, 0), c(11, 5), c(15, 5)] },
+    { kind: 'atajo', path: [p(0, 9), p(3, 9), p(3, 5), p(15, 5)] },
+    { kind: 'rama', path: [p(11, 0), p(11, 5), p(15, 5)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 1), c(14, 1), c(14, 5), c(12, 5), c(12, 7), c(4, 7), c(4, 5), c(9, 5)] },
-    { kind: 'rama', path: [c(7, 10), c(7, 9), c(1, 9), c(1, 3), c(12, 3), c(12, 7), c(4, 7), c(4, 5), c(9, 5)] },
+    { kind: 'atajo', path: [p(0, 1), p(14, 1), p(14, 5), p(12, 5), p(12, 7), p(4, 7), p(4, 5), p(9, 5)] },
+    { kind: 'rama', path: [p(7, 10), p(7, 9), p(1, 9), p(1, 3), p(12, 3), p(12, 7), p(4, 7), p(4, 5), p(9, 5)] },
   ],
   [
-    { kind: 'atajo', path: [c(12, 0), c(12, 5), c(15, 5)] },
-    { kind: 'rama', path: [c(0, 8), c(6, 8), c(6, 7), c(10, 7), c(10, 5), c(15, 5)] },
+    { kind: 'atajo', path: [p(12, 0), p(12, 5), p(15, 5)] },
+    { kind: 'rama', path: [p(0, 8), p(6, 8), p(6, 7), p(10, 7), p(10, 5), p(15, 5)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 3), c(10, 3), c(10, 1), c(14, 1), c(14, 9)] },
-    { kind: 'rama', path: [c(4, 10), c(4, 8), c(6, 8), c(6, 1), c(14, 1), c(14, 9)] },
+    { kind: 'atajo', path: [p(0, 3), p(10, 3), p(10, 1), p(14, 1), p(14, 9)] },
+    { kind: 'rama', path: [p(4, 10), p(4, 8), p(6, 8), p(6, 1), p(14, 1), p(14, 9)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 5), c(15, 5)] },
-    { kind: 'rama', path: [c(9, 10), c(9, 9), c(11, 9), c(11, 5), c(15, 5)] },
+    { kind: 'atajo', path: [p(0, 5), p(15, 5)] },
+    { kind: 'rama', path: [p(9, 10), p(9, 9), p(11, 9), p(11, 5), p(15, 5)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 1), c(3, 1), c(3, 5), c(15, 5)] },
-    { kind: 'rama', path: [c(15, 0), c(13, 0), c(13, 5), c(15, 5)] },
+    { kind: 'atajo', path: [p(0, 1), p(3, 1), p(3, 5), p(15, 5)] },
+    { kind: 'rama', path: [p(15, 0), p(13, 0), p(13, 5), p(15, 5)] },
   ],
   [
-    { kind: 'atajo', path: [c(10, 0), c(10, 3), c(14, 3), c(14, 9), c(15, 9)] },
-    { kind: 'rama', path: [c(0, 7), c(3, 7), c(3, 5), c(12, 5), c(12, 9), c(15, 9)] },
+    { kind: 'atajo', path: [p(10, 0), p(10, 3), p(14, 3), p(14, 9), p(15, 9)] },
+    { kind: 'rama', path: [p(0, 7), p(3, 7), p(3, 5), p(12, 5), p(12, 9), p(15, 9)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 1), c(6, 1), c(6, 6), c(8, 6)] },
-    { kind: 'rama', path: [c(10, 10), c(10, 8), c(12, 8), c(12, 6), c(8, 6)] },
+    { kind: 'atajo', path: [p(0, 1), p(6, 1), p(6, 6), p(8, 6)] },
+    { kind: 'rama', path: [p(10, 10), p(10, 8), p(12, 8), p(12, 6), p(8, 6)] },
   ],
   [
-    { kind: 'atajo', path: [c(0, 2), c(4, 2), c(4, 5), c(2, 5), c(2, 8), c(15, 8)] },
-    { kind: 'rama', path: [c(0, 10), c(8, 10), c(8, 8), c(15, 8)] },
+    { kind: 'atajo', path: [p(0, 2), p(4, 2), p(4, 5), p(2, 5), p(2, 8), p(15, 8)] },
+    { kind: 'rama', path: [p(0, 10), p(8, 10), p(8, 8), p(15, 8)] },
   ],
 ];
 

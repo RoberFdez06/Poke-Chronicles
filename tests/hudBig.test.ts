@@ -1,10 +1,10 @@
-// Ejecutar con `npm test`. Interfaz grande de la partida: nada se pisa, ni tapa el suelo o las puertas, y la cámara deja
-// ver todo el suelo en las salas que se recorren.
+// Ejecutar con `npm test`. Interfaz de la partida a pantalla completa: la sala llega de borde a borde, nada se pisa ni tapa
+// las puertas y del suelo se tapa muy poco.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BIG_BOSS, BIG_H, BIG_HUD, BIG_PROMPT, BIG_W, BIG_ZONES, BIG_ZOOM, NOTICE_QUEUE, NOTICE_WAIT_MS, bigBounds, bigDoors, bigFloor, bigItemGrid, bigRects, bigTutorial, nextNotice, noticeParts,
-  queueNotice, roomCovers, setBigLayout, touchLayoutBig, zoneAlpha, type BigLayout, type BigZone, type Notice,
+  BIG_BOSS, BIG_H, BIG_HUD, BIG_PROMPT, BIG_W, BIG_WALL, BIG_ZONES, NOTICE_QUEUE, NOTICE_WAIT_MS, bigBounds, bigDoors, bigFloor, bigItemGrid, bigRects, bigTutorial, coverZoom, itemRadius, nextNotice,
+  noticeParts, pcLayoutBig, queueNotice, roomCovers, roomFits, setBigLayout, touchLayoutBig, zoneAlpha, type BigLayout, type BigZone, type Notice,
 } from '../src/data/hudBig.ts';
 import type { HudRect } from '../src/data/hudLayout.ts';
 import { BIG_TIPS, bigTipText, TIP_IDS, tipText } from '../src/data/tutorial.ts';
@@ -18,9 +18,9 @@ test('la sala se ve entera y ocupa mucho más que antes', () => {
   assert.ok(f.w * f.h > 1200 * 720 * 1.55, `${f.w}×${f.h}`);
 });
 
-/** Lo de siempre y con dedos: en tableta o 16:9, en móviles cada vez más largos y con la letra al máximo. */
+/** Con ratón o mando (pantallas cada vez más anchas) y con dedos: en tableta o 16:9, en móviles más largos y con la letra al máximo. */
 const LAYOUTS: { name: string; l: BigLayout; off: number; css: number }[] = [
-  { name: 'ordenador', l: BIG_HUD, off: 0, css: 1 },
+  ...[0, 40, 140, 330].map((off) => ({ name: `ordenador +${off}`, l: pcLayoutBig(off), off, css: 1 })),
   ...[0, 20, 60, 100, 140, 149, 150, 180, 208, 260, 400, 660].flatMap((off) =>
     [[1, 0.36], [1.5, 0.36], [1, 0.53], [1, 0.3]].map(([ui, css]) => ({ name: `móvil +${off} ×${ui} (${css})`, l: touchLayoutBig(off, ui, css), off, css })),
   ),
@@ -34,32 +34,50 @@ test('nada se sale de la pantalla ni se pisa', () => {
   }
 });
 
-test('nada tapa el suelo ni las puertas de una sala normal', () => {
-  for (const { name, l } of LAYOUTS) {
+test('sin franjas a los lados: la sala y sus paredes llenan la pantalla, mida lo que mida', () => {
+  for (const off of [0, 40, 140, 208, 330, 660]) for (const viewH of [BIG_H, 1300]) {
+    const viewW = BIG_W + off * 2;
+    for (const [kind, x1, y1] of [['room', 960, 560], ['big', 2000, 560], ['big', 960, 1200], ['boss', 2000, 1200]] as const) {
+      const floor = { x0: 80, y0: 80, x1, y1 };
+      const z = coverZoom(kind, x1 - 80, y1 - 80, viewW, viewH);
+      const b = bigBounds(floor, z, viewW, viewH);
+      const wall = { x: 80 - BIG_WALL, y: 80 - BIG_WALL, w: x1 - 80 + BIG_WALL * 2, h: y1 - 80 + BIG_WALL * 2 };
+      // La vista cabe dentro de los límites, y los límites no salen de las paredes
+      assert.ok(b.w * z >= viewW - 0.01 && b.h * z >= viewH - 0.01, `${kind} +${off}: la vista cabe`);
+      assert.ok(b.x >= wall.x - 0.01 && b.y >= wall.y - 0.01 && b.x + b.w <= wall.x + wall.w + 0.01 && b.y + b.h <= wall.y + wall.h + 0.01, `${kind} +${off}: se ve lo de fuera`);
+    }
+  }
+  // En 16:9 una sala normal cabe de una vez; en un móvil alargado, la cámara sigue al jugador
+  assert.ok(roomFits(coverZoom('room', 880, 480)));
+  assert.ok(!roomFits(coverZoom('room', 880, 480, BIG_W + 420), BIG_W + 420));
+});
+
+test('el HUD no tapa las puertas y del suelo, muy poco', () => {
+  for (const { name, l, off } of LAYOUTS) {
     const floor = bigFloor(l.zoom);
     const doors = Object.entries(bigDoors(l.zoom));
-    for (const [k, r] of Object.entries(bigRects(l))) {
-      assert.ok(!hit(r, floor), `${name}: ${k} tapa el suelo`);
-      for (const [d, q] of doors) assert.ok(!hit(r, q), `${name}: ${k} tapa la puerta ${d}`);
-    }
-    // El cartel del tutorial solo pasa por la puerta de arriba, que en sus salas no existe
+    const area = (r: HudRect) => Math.max(0, Math.min(r.x + r.w, floor.x + floor.w, BIG_W + off) - Math.max(r.x, floor.x, -off)) * Math.max(0, Math.min(r.y + r.h, floor.y + floor.h, BIG_H) - Math.max(r.y, floor.y, 0));
+    const total = Object.values(bigRects(l)).reduce((a, r) => a + area(r), 0) / ((BIG_W + off * 2) * BIG_H);
+    assert.ok(total < (l.touch ? 0.32 : off ? 0.13 : 0.07), `${name}: tapa el ${Math.round(total * 100)} % del suelo`);
+    // Con la sala entera en pantalla, ninguna puerta queda debajo (con dedos, los botones van por delante de las de los lados)
+    if (off === 0) for (const [k, r] of Object.entries(bigRects(l))) for (const [d, q] of doors) if (!l.touch || d === 'up' || d === 'down') assert.ok(!hit(r, q), `${name}: ${k} tapa la puerta ${d}`);
+    // El cartel del tutorial va arriba, donde sus salas no tienen puerta
     const t = bigTutorial(l);
-    assert.ok(!hit(t, floor) && t.w > 1000, name);
-    for (const [d, q] of doors) if (d !== 'up') assert.ok(!hit(t, q), d);
+    assert.ok(t.w > 900, `${name}: ${t.w}`);
     for (const k of ['pause', 'hp', 'map'] as const) assert.ok(!hit(t, l[k]), `${name}: ${k}`);
   }
 });
 
 test('con dedos, los botones son cuadrados, grandes y están a los lados', () => {
   for (const { name, l, off, css } of LAYOUTS.filter((x) => x.l.touch)) {
-    const floor = bigFloor(l.zoom);
     const btns = [l.active, l.use!, ...l.actions, ...l.powers, l.counters[2], l.counters[3]];
     for (const b of btns) {
       assert.equal(b.w, b.h, name);
       // 36 px CSS o más en cualquier móvil (con 390 px CSS de alto, 40)
       assert.ok(b.w >= (off >= 180 ? 111 : 80), `${name}: ${b.w}`);
       if (css >= 0.36) assert.ok(b.w * css >= 36, `${name}: ${b.w * css}`);
-      assert.ok(b.x + b.w <= floor.x || b.x >= floor.x + floor.w, name);
+      // Pegados a los lados: en medio, donde se pelea, no hay ninguno
+      assert.ok(b.x + b.w <= BIG_W * 0.21 || b.x >= BIG_W * 0.79, `${name}: ${b.x}`);
     }
     // Moverse con la izquierda y pelear con la derecha
     for (const b of [...l.powers, l.actions[0], l.actions[1]]) assert.ok(b.x > BIG_W / 2, name);
@@ -78,44 +96,23 @@ test('la barra del jefe va por debajo de la franja de arriba y centrada', () => 
 test('hasta 24 objetos caben en su sitio, sin montarse en la misma fila', () => {
   for (const { name, l } of LAYOUTS) {
     const area = l.items;
+    const r = itemRadius(area);
     for (const n of [0, 1, 4, 5, 10, 16, 24]) {
       const g = bigItemGrid(n, area);
       assert.equal(g.length, n);
-      for (const p of g) assert.ok(p.x - 20 >= area.x - 0.01 && p.x + 20 <= area.x + area.w + 0.01 && p.y - 20 >= area.y - 0.01 && p.y + 20 <= area.y + area.h + 0.01, `${name}: ${n}`);
-      for (let i = 1; i < n; i++) if (g[i].y === g[i - 1].y) assert.ok(g[i].x - g[i - 1].x >= 40);
+      for (const p of g) assert.ok(p.x - r >= area.x - 0.01 && p.x + r <= area.x + area.w + 0.01 && p.y - r >= area.y - 0.01 && p.y + r <= area.y + area.h + 0.01, `${name}: ${n}`);
+      for (let i = 1; i < n; i++) if (g[i].y === g[i - 1].y) assert.ok(g[i].x - g[i - 1].x >= r * 2, name);
     }
     // Los 10 que se pueden llevar, sin apretar las filas
     const ten = bigItemGrid(10, area);
-    assert.ok(ten.every((p, i) => i === 0 || p.y === ten[i - 1].y || p.y - ten[i - 1].y >= 40), name);
+    assert.ok(ten.every((p, i) => i === 0 || p.y === ten[i - 1].y || p.y - ten[i - 1].y >= r * 2), name);
   }
-});
-
-test('en las salas que se recorren, la cámara enseña todo el suelo sin que lo tape el HUD', () => {
-  // Una sala grande de 2 × 2 casillas
-  const floor = { x0: 80, y0: 80, x1: 1840, y1: 1200 };
-  for (const kind of ['big', 'boss'] as const) {
-    const z = BIG_ZOOM[kind];
-    const b = bigBounds(floor, kind);
-    // Con la cámara en la esquina de arriba a la izquierda, el suelo empieza ya fuera de las franjas del HUD
-    assert.ok((floor.x0 - b.x) * z >= BIG_HUD.items.x + BIG_HUD.items.w, `${kind}: izquierda`);
-    assert.ok((floor.y0 - b.y) * z >= (kind === 'boss' ? BIG_BOSS.bar.y + BIG_BOSS.bar.h : BIG_HUD.hp.y + BIG_HUD.hp.h), `${kind}: arriba`);
-    assert.ok((b.x + b.w - floor.x1) * z >= BIG_W - BIG_HUD.map.x, `${kind}: derecha`);
-    assert.ok((b.y + b.h - floor.y1) * z >= BIG_H - BIG_HUD.powers[0].y, `${kind}: abajo`);
-  }
-  // Una sala de 2 × 1 es menos alta que la vista: queda centrada, no pegada arriba
-  const flat = { x0: 80, y0: 80, x1: 1840, y1: 200 };
-  const c = bigBounds(flat, 'big');
-  assert.ok(Math.abs(c.h - BIG_H / BIG_ZOOM.big) < 1e-6);
-  assert.ok(c.y < flat.y0 && c.y + c.h > flat.y1);
-  // En pantalla ancha se ve más a los lados, pero el suelo sigue empezando donde acaba el HUD (centrado con la sala)
-  const wide = bigBounds(floor, 'big', 2560);
-  assert.ok((floor.x0 - wide.x) * BIG_ZOOM.big >= BIG_HUD.items.x + BIG_HUD.items.w + 320);
 });
 
 test('las esquinas del HUD se apagan solo con el jugador debajo', () => {
   try {
     for (const { name, l } of LAYOUTS) {
-      setBigLayout(l.touch ? l : null);
+      setBigLayout(l);
       assert.equal(BIG_HUD, l);
       const zones = Object.keys(BIG_ZONES) as BigZone[];
       for (const z of zones) assert.equal(zoneAlpha(z, 960, 540), 1, name);
@@ -160,7 +157,7 @@ test('las tapas rodean la sala sin pisarla, sin huecos y también en las salas e
   const area = (r: HudRect) => r.w * r.h;
   for (const cells of [[{ gx: 3, gy: 2 }], [{ gx: 0, gy: 0 }, { gx: 1, gy: 0 }], [{ gx: 1, gy: 1 }, { gx: 2, gy: 1 }, { gx: 2, gy: 2 }]]) {
     const covers = roomCovers(cells);
-    const rooms = cells.map((c) => ({ x: c.gx * 960, y: c.gy * 640, w: 960, h: 640 }));
+    const rooms = cells.map((c) => ({ x: c.gx * 1040, y: c.gy * 640, w: 1040, h: 640 }));
     const all = [...covers, ...rooms];
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!hit(all[i], all[j]));
     // Casillas y tapas llenan el rectángulo entero, con una casilla de margen

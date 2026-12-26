@@ -1,7 +1,8 @@
 // Defensa de torres (modo nuevo): mapas en rejilla con caminos fijos. Unos tienen un solo camino con curvas y otros
 // dos o tres entradas que confluyen hacia la base. Lógica pura, sin Phaser, para poder testearla.
 
-export const TD_COLS = 16;
+/** Tan anchos como una sala del modo Normal: el mapa llega de pared a pared. */
+export const TD_COLS = 20;
 export const TD_ROWS = 11;
 
 export interface Cell {
@@ -40,6 +41,13 @@ export const levelsForTier = (tier: number): number =>
   MIN_LEVELS + Math.max(0, Math.min(MAX_LEVELS - MIN_LEVELS, Math.round((Math.max(0, tier) * (MAX_LEVELS - MIN_LEVELS)) / 15 - 0.01)));
 
 const c = (x: number, y: number): Cell => ({ x, y });
+/**
+ * Casilla de una plantilla. Están dibujadas en 16 columnas y se reparten en las TD_COLS del mapa: se añade una tras las
+ * columnas 2, 6, 9 y 13, así los tramos rectos siguen rectos y lo que iba pegado sigue pegado.
+ */
+export const cell16 = (x: number, y: number): Cell => c(x + [2, 6, 9, 13].filter((k) => x > k).length, y);
+
+const p = cell16;
 
 /** Plantillas de camino: unas de un solo camino con curvas y otras de 2-3 entradas que confluyen. */
 interface Layout {
@@ -49,86 +57,86 @@ interface Layout {
 }
 
 export const LAYOUTS: readonly Layout[] = [
-  { shape: 'Un camino con curvas', paths: [[c(0, 2), c(5, 2), c(5, 7), c(10, 7), c(10, 3), c(15, 3)]], blocked: [c(2, 8), c(13, 8), c(8, 1), c(14, 10)] },
-  { shape: 'Un túnel en zigzag', paths: [[c(0, 1), c(13, 1), c(13, 4), c(2, 4), c(2, 8), c(15, 8)]], blocked: [c(7, 6), c(8, 6), c(15, 4), c(0, 10)] },
+  { shape: 'Un camino con curvas', paths: [[p(0, 2), p(5, 2), p(5, 7), p(10, 7), p(10, 3), p(15, 3)]], blocked: [p(2, 8), p(13, 8), p(8, 1), p(14, 10)] },
+  { shape: 'Un túnel en zigzag', paths: [[p(0, 1), p(13, 1), p(13, 4), p(2, 4), p(2, 8), p(15, 8)]], blocked: [p(7, 6), p(8, 6), p(15, 4), p(0, 10)] },
   {
     shape: 'Dos entradas que se juntan',
-    paths: [[c(0, 2), c(7, 2), c(7, 5), c(15, 5)], [c(0, 9), c(7, 9), c(7, 5), c(15, 5)]],
-    blocked: [c(12, 1), c(13, 1), c(12, 9), c(13, 9), c(3, 5)],
+    paths: [[p(0, 2), p(7, 2), p(7, 5), p(15, 5)], [p(0, 9), p(7, 9), p(7, 5), p(15, 5)]],
+    blocked: [p(12, 1), p(13, 1), p(12, 9), p(13, 9), p(3, 5)],
   },
-  { shape: 'Un sendero largo que sube y baja', paths: [[c(3, 0), c(3, 8), c(8, 8), c(8, 2), c(12, 2), c(12, 10)]], blocked: [c(0, 5), c(15, 1), c(15, 6), c(6, 10)] },
+  { shape: 'Un sendero largo que sube y baja', paths: [[p(3, 0), p(3, 8), p(8, 8), p(8, 2), p(12, 2), p(12, 10)]], blocked: [p(0, 5), p(15, 1), p(15, 6), p(6, 10)] },
   {
     shape: 'Dos entradas que se cruzan',
     paths: [
-      [c(6, 0), c(6, 4), c(11, 4), c(11, 8), c(15, 8)],
-      [c(0, 9), c(4, 9), c(4, 4), c(11, 4), c(11, 8), c(15, 8)],
+      [p(6, 0), p(6, 4), p(11, 4), p(11, 8), p(15, 8)],
+      [p(0, 9), p(4, 9), p(4, 4), p(11, 4), p(11, 8), p(15, 8)],
     ],
-    blocked: [c(1, 2), c(9, 1), c(14, 3), c(8, 9), c(13, 10)],
+    blocked: [p(1, 2), p(9, 1), p(14, 3), p(8, 9), p(13, 10)],
   },
   {
     shape: 'Tres entradas en paralelo',
     paths: [
-      [c(0, 1), c(8, 1), c(8, 5), c(15, 5)],
-      [c(0, 5), c(8, 5), c(15, 5)],
-      [c(0, 9), c(8, 9), c(8, 5), c(15, 5)],
+      [p(0, 1), p(8, 1), p(8, 5), p(15, 5)],
+      [p(0, 5), p(8, 5), p(15, 5)],
+      [p(0, 9), p(8, 9), p(8, 5), p(15, 5)],
     ],
-    blocked: [c(4, 3), c(4, 7), c(12, 2), c(12, 8)],
+    blocked: [p(4, 3), p(4, 7), p(12, 2), p(12, 8)],
   },
-  { shape: 'Una espiral hacia el centro', paths: [[c(0, 1), c(14, 1), c(14, 9), c(1, 9), c(1, 3), c(12, 3), c(12, 7), c(4, 7), c(4, 5), c(9, 5)]], blocked: [c(15, 5), c(0, 6)] },
+  { shape: 'Una espiral hacia el centro', paths: [[p(0, 1), p(14, 1), p(14, 9), p(1, 9), p(1, 3), p(12, 3), p(12, 7), p(4, 7), p(4, 5), p(9, 5)]], blocked: [p(15, 5), p(0, 6)] },
   {
     shape: 'Tres entradas que confluyen',
     paths: [
-      [c(0, 2), c(6, 2), c(6, 5), c(15, 5)],
-      [c(6, 10), c(6, 7), c(10, 7), c(10, 5), c(15, 5)],
-      [c(12, 0), c(12, 3), c(10, 3), c(10, 5), c(15, 5)],
+      [p(0, 2), p(6, 2), p(6, 5), p(15, 5)],
+      [p(6, 10), p(6, 7), p(10, 7), p(10, 5), p(15, 5)],
+      [p(12, 0), p(12, 3), p(10, 3), p(10, 5), p(15, 5)],
     ],
-    blocked: [c(2, 7), c(14, 9), c(3, 0), c(14, 1)],
+    blocked: [p(2, 7), p(14, 9), p(3, 0), p(14, 1)],
   },
   // Mapas avanzados: bucles que se cruzan, bifurcaciones y cuatro entradas
-  { shape: 'Un camino con un bucle que se cruza', paths: [[c(0, 3), c(10, 3), c(10, 8), c(6, 8), c(6, 1), c(14, 1), c(14, 9)]], blocked: [c(2, 8), c(12, 5), c(3, 0), c(8, 10)] },
+  { shape: 'Un camino con un bucle que se cruza', paths: [[p(0, 3), p(10, 3), p(10, 8), p(6, 8), p(6, 1), p(14, 1), p(14, 9)]], blocked: [p(2, 8), p(12, 5), p(3, 0), p(8, 10)] },
   {
     shape: 'Una entrada que se bifurca',
     paths: [
-      [c(0, 5), c(4, 5), c(4, 1), c(11, 1), c(11, 5), c(15, 5)],
-      [c(0, 5), c(4, 5), c(4, 9), c(11, 9), c(11, 5), c(15, 5)],
+      [p(0, 5), p(4, 5), p(4, 1), p(11, 1), p(11, 5), p(15, 5)],
+      [p(0, 5), p(4, 5), p(4, 9), p(11, 9), p(11, 5), p(15, 5)],
     ],
-    blocked: [c(2, 2), c(13, 8), c(7, 0), c(7, 10)],
+    blocked: [p(2, 2), p(13, 8), p(7, 0), p(7, 10)],
   },
   {
     shape: 'Cuatro entradas que confluyen',
     paths: [
-      [c(0, 1), c(5, 1), c(5, 5), c(15, 5)],
-      [c(0, 9), c(5, 9), c(5, 5), c(15, 5)],
-      [c(10, 0), c(10, 2), c(8, 2), c(8, 5), c(15, 5)],
-      [c(10, 10), c(10, 8), c(8, 8), c(8, 5), c(15, 5)],
+      [p(0, 1), p(5, 1), p(5, 5), p(15, 5)],
+      [p(0, 9), p(5, 9), p(5, 5), p(15, 5)],
+      [p(10, 0), p(10, 2), p(8, 2), p(8, 5), p(15, 5)],
+      [p(10, 10), p(10, 8), p(8, 8), p(8, 5), p(15, 5)],
     ],
-    blocked: [c(2, 5), c(12, 2), c(12, 8), c(2, 7)],
+    blocked: [p(2, 5), p(12, 2), p(12, 8), p(2, 7)],
   },
   {
     shape: 'Un bucle doble con dos entradas',
     paths: [
-      [c(0, 2), c(7, 2), c(7, 8), c(3, 8), c(3, 5), c(12, 5), c(12, 9), c(15, 9)],
-      [c(10, 0), c(10, 5), c(12, 5), c(12, 9), c(15, 9)],
+      [p(0, 2), p(7, 2), p(7, 8), p(3, 8), p(3, 5), p(12, 5), p(12, 9), p(15, 9)],
+      [p(10, 0), p(10, 5), p(12, 5), p(12, 9), p(15, 9)],
     ],
-    blocked: [c(1, 0), c(13, 7), c(5, 0), c(9, 9)],
+    blocked: [p(1, 0), p(13, 7), p(5, 0), p(9, 9)],
   },
   // Fases añadidas (Psíquico y Normal): dos entradas enfrentadas que bajan juntas al centro y una serpentina con tres entradas
   {
     shape: 'Dos entradas enfrentadas que bajan juntas al centro',
     paths: [
-      [c(0, 1), c(6, 1), c(6, 4), c(3, 4), c(3, 8), c(12, 8), c(12, 6), c(8, 6)],
-      [c(15, 1), c(9, 1), c(9, 4), c(3, 4), c(3, 8), c(12, 8), c(12, 6), c(8, 6)],
+      [p(0, 1), p(6, 1), p(6, 4), p(3, 4), p(3, 8), p(12, 8), p(12, 6), p(8, 6)],
+      [p(15, 1), p(9, 1), p(9, 4), p(3, 4), p(3, 8), p(12, 8), p(12, 6), p(8, 6)],
     ],
-    blocked: [c(1, 6), c(14, 4), c(7, 10), c(11, 2)],
+    blocked: [p(1, 6), p(14, 4), p(7, 10), p(11, 2)],
   },
   {
     shape: 'Una serpentina con tres entradas',
     paths: [
-      [c(0, 2), c(13, 2), c(13, 5), c(2, 5), c(2, 8), c(15, 8)],
-      [c(7, 0), c(7, 2), c(13, 2), c(13, 5), c(2, 5), c(2, 8), c(15, 8)],
-      [c(15, 6), c(4, 6), c(4, 8), c(15, 8)],
+      [p(0, 2), p(13, 2), p(13, 5), p(2, 5), p(2, 8), p(15, 8)],
+      [p(7, 0), p(7, 2), p(13, 2), p(13, 5), p(2, 5), p(2, 8), p(15, 8)],
+      [p(15, 6), p(4, 6), p(4, 8), p(15, 8)],
     ],
-    blocked: [c(4, 0), c(10, 4), c(0, 9), c(14, 10)],
+    blocked: [p(4, 0), p(10, 4), p(0, 9), p(14, 10)],
   },
 ];
 

@@ -2,7 +2,7 @@
 // el suelo no tape las casillas donde se coloca.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TD_MAPS, buildableCells, pathCells } from '../src/data/towerDefense/maps.ts';
+import { TD_COLS, TD_MAPS, TD_ROWS, buildableCells, pathCells } from '../src/data/towerDefense/maps.ts';
 import { TERRAIN_INFO, type TerrainKind } from '../src/data/towerDefense/variants.ts';
 import { TYPE_COLORS } from '../src/data/types.ts';
 import type { Painted } from '../src/ui/art/board.ts';
@@ -22,8 +22,9 @@ test('el camino se ve entero y las casillas libres dejan ver el suelo', () => {
   for (const id of new Set(TD_MAPS.map((m) => m.biome))) {
     const m = TD_MAPS.find((q) => q.biome === id)!;
     const p = tdGroundPixels(m, LOOK);
-    assert.deepEqual([p.w, p.h], [16 * TD_ART, 11 * TD_ART]);
-    for (const path of m.paths) for (const c of pathCells(path)) assert.ok(solid(p, c.x, c.y) > 0.6, `${id}: camino en ${c.x},${c.y}`);
+    assert.deepEqual([p.w, p.h], [TD_COLS * TD_ART, TD_ROWS * TD_ART]);
+    // En la entrada, medio: empieza bajo su remolino
+    for (const path of m.paths) for (const [i, c] of pathCells(path).entries()) assert.ok(solid(p, c.x, c.y) > (i ? 0.6 : 0.35), `${id}: camino en ${c.x},${c.y}`);
     const free = buildableCells(m);
     const mean = free.reduce((s, c) => s + solid(p, c.x, c.y), 0) / free.length;
     assert.ok(mean < 0.12, `${id}: las casillas libres salen tapadas (${mean.toFixed(2)})`);
@@ -31,7 +32,7 @@ test('el camino se ve entero y las casillas libres dejan ver el suelo', () => {
 });
 
 test('cada terreno especial tiene su dibujo', () => {
-  const m = { ...TD_MAPS[0], paths: [[{ x: 0, y: 10 }, { x: 15, y: 10 }]], blocked: [] };
+  const m = { ...TD_MAPS[0], paths: [[{ x: 0, y: 10 }, { x: 19, y: 10 }]], blocked: [] };
   const bare = tdGroundPixels(m, LOOK);
   for (const kind of Object.keys(TERRAIN_INFO) as TerrainKind[]) {
     const p = tdGroundPixels(m, { ...LOOK, terrain: [{ x: 6, y: 4, kind }] });

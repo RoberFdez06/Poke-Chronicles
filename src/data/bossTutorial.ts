@@ -113,14 +113,14 @@ export function tutorialFloor(seed: number, plan: readonly TutStage[], exits: re
 }
 
 /** Rocas de la sala del botín (columna, fila), para probar la bomba. Las demás salas donde se explica van vacías. */
-export const LOOT_ROCKS: readonly (readonly [number, number])[] = [[15, 8], [16, 8], [16, 9]];
+export const LOOT_ROCKS: readonly (readonly [number, number])[] = [[17, 8], [18, 8], [18, 9]];
 
 /** Sala de trampas de la Torre: dos barreras de pinchos con el paso en lados contrarios, y dónde van las tres marcas. */
 export const SPIKES: readonly (readonly [number, number])[] = [
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((y) => [6, y - 1] as const),
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((y) => [13, y + 3] as const),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((y) => [15, y + 3] as const),
 ];
-export const SPIKE_MARKS: readonly (readonly [number, number])[] = [[2, 2], [10, 5], [17, 9]];
+export const SPIKE_MARKS: readonly (readonly [number, number])[] = [[2, 2], [11, 5], [19, 9]];
 
 /** Etapa a la que pertenece una sala del piso del tutorial. */
 export const stageOfRoom = (room: Pick<Room, 'id' | 'kind'>, plan: readonly TutStage[]): TutStage => (room.kind === 'boss' ? 'boss' : plan[room.id] ?? plan[0]);

@@ -250,7 +250,7 @@ import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';
 import { locomotionOf } from '../data/locomotion';
 import { CX, CY, DCX, DCY, gameViewport, H, LW, OFF, W } from '../ui/layout';
-import { BIG_BOSS, BIG_HUD, BIG_PROMPT, BIG_ZOOM, bigBounds, bigTutorial, roomCovers, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
+import { BIG_BOSS, BIG_HUD, BIG_PROMPT, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, pcLayoutBig, roomCovers, roomFits, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { BigHud, type BigAction, type BigForm, type BigHudHost, type BigHudState } from './bigHud';
 import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialExits, tutorialFloor, tutorialPlan, tutorialStats, type TutExit, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
@@ -415,8 +415,8 @@ import { roomWatch, stuckFoe } from '../data/roomClear';
 const FALL_LOOK_MS = 500; // pausa tras aterrizar en la arena nueva (nadie se mueve ni recibe daño)
 
 // Cada sala ocupa una pantalla del mundo; ROOM es su interior relativo a la celda
-const VIEW = { w: 960, h: 640 };
-const ROOM = { x: 80, y: 80, w: 800, h: 480 };
+const VIEW = { w: 1040, h: 640 };
+const ROOM = { x: 80, y: 80, w: 880, h: 480 };
 /** Paisaje que tapa las salas de al lado (interfaz grande): por encima de todo lo del mundo; el HUD tiene su cámara. */
 const COVER_DEPTH = 17;
 /** Eventos sin pelea al entrar: su sala va despejada. */
@@ -998,7 +998,7 @@ export class GameScene extends Phaser.Scene {
   /** Restos de PS del robo de vida (se cura de uno en uno). */
   private lifestealAcc = 0;
   /** Barra grande del jefe arriba de la pantalla (nombre, tipo y vida), como en Isaac. */
-  private bossBar?: { boss: Sprite; bar: { set: (ratio: number) => void }; objects: Phaser.GameObjects.GameObject[]; group?: Sprite[]; shield?: { g: Phaser.GameObjects.Graphics; x: number; w: number } };
+  private bossBar?: { boss: Sprite; bar: { set: (ratio: number) => void }; objects: Phaser.GameObjects.GameObject[]; box: Phaser.GameObjects.Container; group?: Sprite[]; shield?: { g: Phaser.GameObjects.Graphics; x: number; w: number } };
   private escKey!: Phaser.Input.Keyboard.Key;
   private menuPadPrev = false;
   /** El cursor está sobre una ranura de poder: ahí un clic no dispara. */
@@ -4274,12 +4274,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Zoom y límites de la cámara de una sala, y dónde queda centrada con el jugador en (x, y). */
   private bigCamera(room: Room, x: number, y: number): { zoom: number; bounds: HudRect | null; cx: number; cy: number } {
     const kind = this.bigKind(room);
-    const zoom = (kind === 'room' ? BIG_HUD.zoom : BIG_ZOOM[kind]) * this.roomZoom;
-    const i = this.interior(room);
-    // Entera en pantalla, salvo en móvil con «Zoom de la sala»: entonces también se sigue al jugador
-    if (kind === 'room' && this.roomZoom <= 1) return { zoom, bounds: null, cx: i.cx, cy: i.cy };
     const v = gameViewport();
-    const b = bigBounds(this.groupRect(room), kind, v.w, v.h, zoom);
+    const r = this.groupRect(room);
+    const zoom = coverZoom(kind, r.x1 - r.x0, r.y1 - r.y0, v.w, v.h, this.roomZoom);
+    // Si cabe entera, quieta; si no (pantallas más alargadas que 16:9, salas grandes), sigue al jugador
+    if (kind === 'room' && roomFits(zoom, v.w, v.h)) return { zoom, bounds: null, cx: r.cx, cy: r.cy };
+    const b = bigBounds(r, zoom, v.w, v.h);
     const hw = v.w / zoom / 2;
     const hh = v.h / zoom / 2;
     return { zoom, bounds: b, cx: Phaser.Math.Clamp(x, b.x + hw, b.x + b.w - hw), cy: Phaser.Math.Clamp(y, b.y + hh, b.y + b.h - hh) };
@@ -4310,7 +4310,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** ¿La cámara sigue al jugador en esta sala? En las grandes siempre; en las normales, solo con zoom de móvil. */
   private camFollows(room: Room): boolean {
-    return room.group !== undefined || this.roomZoom > 1;
+    const v = gameViewport();
+    return room.group !== undefined || !roomFits(this.camZoom, v.w, v.h);
   }
 
   /** Cierra o abre las puertas de toda la sala grande. */
@@ -10956,6 +10957,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       const hp = list.reduce((a, e) => a + (e.active ? Math.max(0, e.getData('hp') as number) : 0), 0);
       const max = list.reduce((a, e) => a + ((e.getData('maxHp') as number | undefined) ?? 1), 0);
       bb.bar.set(hp / Math.max(1, max));
+      // La barra también se apaga si pasas por debajo
+      const at = { x: (this.player.x - this.cameras.main.worldView.x) * this.cameras.main.zoom - OFF, y: (this.player.y - this.cameras.main.worldView.y) * this.cameras.main.zoom };
+      const B = BIG_BOSS.bar;
+      const under = at.x > B.x - 30 && at.x < B.x + B.w + 30 && at.y < B.y + B.h + 34;
+      bb.box.setAlpha(Phaser.Math.Linear(bb.box.alpha, under ? 0.3 : 1, 0.2));
       // Fase 2: la sala se intensifica y la música acelera
       if (!this.bossHot && hp / Math.max(1, max) < BOSS_PHASE2_AT) {
         this.bossHot = true;
@@ -11096,7 +11102,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const { hud, txt, over } = kit;
     const touch = touchOnlyDevice();
     const ui = loadMobileView().uiSize / 100;
-    setBigLayout(touch ? touchLayoutBig(OFF, ui, this.scale.displaySize.width / LW) : null);
+    setBigLayout(touch ? touchLayoutBig(OFF, ui, this.scale.displaySize.width / LW) : pcLayoutBig(OFF));
     this.bigHud?.destroy();
     this.comboHud?.destroy();
     for (const o of this.hudParts) o.destroy();
@@ -11248,8 +11254,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const v = gameViewport();
     if (cam.width !== v.w) cam.setViewport(v.x, v.y, v.w, v.h);
     this.layoutHudCams();
-    if (touchOnlyDevice()) this.buildHud();
-    else if (this.current && this.player?.active && !this.transitioning) this.setRoomCamera(this.current);
+    // La interfaz va pegada a los bordes: con otro ancho, otra colocación (y la cámara, que se pone al montarla)
+    this.buildHud();
   }
 
   private newCharges(): Record<ChargeSource, ChargeState> {
@@ -12440,8 +12446,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Algo mayor que su dibujo y debajo de la franja de arriba
     const b = BIG_BOSS.bar;
     const k = b.w / 880;
-    objects.push(this.toHud(this.add.container(b.x - (CX - 440) * k, b.y - 4 * k, objects)).setScale(k));
-    this.bossBar = { boss, bar, objects, group, shield: { g: shG, x: hud.barX, w: hud.barW } };
+    const box = this.toHud(this.add.container(b.x - (CX - 440) * k, b.y - 4 * k, objects)).setScale(k);
+    objects.push(box);
+    this.bossBar = { boss, bar, objects, group, box, shield: { g: shG, x: hud.barX, w: hud.barW } };
   }
 
   // --- Monedas y bayas en el suelo ---
@@ -12619,10 +12626,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.shopArt?.destroy();
     const door = this.backWall(room, i);
     this.shopArt = buildShopArt(this, i.x0, i.y0, i.cx, i.cy, SHOP_OFFSETS, door);
-    const sx = door ? i.x0 + 236 : i.cx;
+    const sx = door ? i.x0 + 276 : i.cx;
     this.addWall(sx - 106, i.y0 + 110, 212, 60);
     new Plaque(this, sx, i.y0 + 154, 'Tienda', { tone: 'gold', size: 18, depth: 1 });
-    this.addNeighbour(room, i.x0 + 50, i.y0 + 336);
+    this.addNeighbour(room, i.x0 + 74, i.y0 + 336);
     this.shopViews = this.shop.map((slot, k) => {
       if (slot.sold) return [];
       const x = i.cx + SHOP_OFFSETS[k];

@@ -11,7 +11,7 @@ const K = 0x151b28;
 
 export type WallProp = 'vine' | 'moss' | 'torch' | 'lamp' | 'stalactite' | 'vein' | 'banner' | 'web' | 'pipe' | 'icicles' | 'snowcap' | 'kelp' | 'net' | 'crystal' | 'ice' | 'shroom' | 'shell';
 const SIZE: Record<WallProp, readonly [number, number]> = {
-  vine: [18, 34], moss: [18, 34], torch: [12, 13], lamp: [12, 18], stalactite: [14, 26], vein: [16, 24], banner: [18, 28], web: [28, 26], pipe: [640, 11], icicles: [26, 20], snowcap: [672, 9],
+  vine: [18, 34], moss: [18, 34], torch: [12, 13], lamp: [12, 18], stalactite: [14, 26], vein: [16, 24], banner: [18, 28], web: [28, 26], pipe: [704, 11], icicles: [26, 20], snowcap: [672, 9],
   kelp: [12, 26], net: [44, 24], crystal: [30, 28], ice: [30, 28], shroom: [18, 13], shell: [14, 10],
 };
 

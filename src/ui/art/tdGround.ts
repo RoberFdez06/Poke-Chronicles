@@ -38,16 +38,10 @@ const roadOf = (biome: string) => ROAD[biome] ?? ROAD.bosque;
 export const roadArrow = (biome: string) => (biome === 'volcan' ? 0xffc060 : mixColor(roadOf(biome).t[0], DARK, 0.35));
 
 type Seg = readonly [number, number, number, number];
-/** Tramos de todos los caminos, en píxeles; el primero sale del mapa por su entrada. */
+/** Tramos de todos los caminos, en píxeles: empiezan bajo el remolino de su entrada. */
 function segments(map: TdMap): Seg[] {
   const c = (q: Cell) => [(q.x + 0.5) * TD_ART, (q.y + 0.5) * TD_ART] as const;
-  return map.paths.flatMap((p) => p.slice(1).map((q, i): Seg => {
-    const [ax, ay] = c(p[i]);
-    const [bx, by] = c(q);
-    if (i > 0) return [ax, ay, bx, by];
-    const len = Math.hypot(bx - ax, by - ay) || 1;
-    return [ax - ((bx - ax) / len) * TD_ART, ay - ((by - ay) / len) * TD_ART, bx, by];
-  }));
+  return map.paths.flatMap((p) => p.slice(1).map((q, i): Seg => [...c(p[i]), ...c(q)]));
 }
 /** Distancia de un punto al camino, si el tramo más cercano va en horizontal y lo que lleva andado. */
 function near(segs: readonly Seg[], x: number, y: number) {

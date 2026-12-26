@@ -105,6 +105,14 @@ export class TdTouchMap {
     this.apply();
   }
 
+  /** Lo que se ve del mundo con el mapa entero (sin acercar), y el zoom de ese encaje. */
+  get whole(): Rect & { zoom: number } {
+    const [w, h, z] = [LW / this.fit, H / this.fit, this.fit];
+    const cx = this.world.x + this.world.w / 2 + (LW / 2 - this.vp.x - this.vp.w / 2) / z;
+    const cy = this.world.y + this.world.h / 2 + (H / 2 - this.vp.y - this.vp.h / 2) / z;
+    return { x: cx - w / 2, y: cy - h / 2, w, h, zoom: z };
+  }
+
   get zoomRel(): number {
     return this.fit > 0 ? this.zoom / this.fit : 1;
   }

@@ -16,14 +16,14 @@ import Phaser from 'phaser';
 import { decimal } from '../data/decimal';
 import { fitDesign, LW } from '../ui/layout';
 import { touchOnlyDevice } from '../data/controls';
-import { DESIGN_ZOOM, designToCanvas, designView, cssPerUnit, infoSide, nearestCell, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type Rect, type TdTouchLayout } from '../data/towerDefense/touchTd';
+import { DESIGN_ZOOM, canvasToDesign, designToCanvas, designView, cssPerUnit, infoSide, nearestCell, rectContains, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type Rect, type TdTouchLayout } from '../data/towerDefense/touchTd';
 import { TdTouchMap } from '../ui/tdTouchMap';
 import { fitTextIn, tdTouchBox, useTdTouch } from '../ui/tdTouchScene';
 import { NavInput, PadButtons, UI, MenuList } from '../ui/nav';
 import { mobileUi } from '../ui/uiScale';
 import { metalPanel, STEEL_EDGE } from '../ui/art/skillArt';
-import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
-import { tdDeskLayout, type TdDeskLayout } from '../data/towerDefense/deskTd';
+import { decorateRoom, ringRects } from '../ui/art/roomDecor';
+import { TD_WALL, tdDeskLayout, tdFloor, tdPanelLeft, tdPanelRect, type TdDeskLayout } from '../data/towerDefense/deskTd';
 import { fitTextLine } from '../ui/fitText';
 import { COLORS, drawBox, fadeIn, goTo, HEX, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
 import { habitatPixels } from '../ui/art/habitatArt';
@@ -99,10 +99,9 @@ const GEO: MapGeom = { ox: OX, oy: OY, cell: CELL };
 const NAVY = UI.text;
 const SPEEDS = [1, 2, 3] as const;
 const spriteUrl = (id: number) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
-/** Tamaño del mapa y grosor de las paredes de alrededor, como en las salas. */
+/** Tamaño del mapa. */
 const MAP_W = TD_COLS * CELL;
 const MAP_H = TD_ROWS * CELL;
-const WALL = 40;
 const sx = (x: number) => OX + x * CELL;
 const sy = (y: number) => OY + y * CELL;
 
@@ -265,9 +264,12 @@ export class TowerDefenseScene extends Phaser.Scene {
   private ev = { x: 0, y: 0, w: 1, s: 1, bossX: 0, bossY: 0, bossW: 1 };
   /** Colocación con ratón, teclado o mando (en táctil, `tl`). */
   private dl: TdDeskLayout | null = null;
-  /** Lo que trae la oleada (columna izquierda) y para qué oleada se escribió. */
+  /** Lo que trae la oleada (pared de abajo) y para qué oleada se escribió. */
   private infoTexts: Phaser.GameObjects.Text[] = [];
   private infoKey = '';
+  /** La ficha de lo elegido: en qué lado está y lo que ocupa (null, cerrada). */
+  private panelLeft = false;
+  private panelBox: Rect | null = null;
   /** Lecciones de Nora por dar, y cuándo se puede (deja ver primero lo que ha pasado). */
   private lessons: TdLessonId[] = [];
   private lessonAt = 0;
@@ -334,6 +336,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.lessonAt = 0;
     this.infoTexts = [];
     this.infoKey = '';
+    this.panelLeft = false;
+    this.panelBox = null;
   }
 
   /** Tipo tema del nivel para la música. */
@@ -541,7 +545,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.drawCourse();
   }
 
-  /** Cartel del objetivo: arriba del mapa (con dedos, abajo, donde va la ayuda). */
+  /** Cartel del objetivo: en la pared de abajo, donde va la ayuda (con dedos, encima). */
   private drawCourse() {
     this.courseUi?.destroy();
     this.courseUi = null;
@@ -551,7 +555,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const L = this.tl;
     const m = L ? L.map : this.dl!.map;
     const h = L ? L.font * 2.1 : 28;
-    const box: Rect = L ? { x: m.x + 6, y: m.y + m.h - h - 6, w: m.w - 12, h } : { x: this.dl!.boss.x, y: this.dl!.boss.y, w: m.w - 8, h };
+    const box: Rect = L ? { x: m.x + 6, y: m.y + m.h - h - 6, w: m.w - 12, h } : { x: this.dl!.info.x, y: this.dl!.info.y + 1, w: this.dl!.help.x + this.dl!.help.w - this.dl!.info.x, h };
     const font = L ? L.font : 13;
     const mid = box.y + box.h / 2;
     const g = drawBox(this.add.graphics(), box.x, box.y, box.w, box.h, { border: 0xe8b04c });
@@ -593,20 +597,15 @@ export class TowerDefenseScene extends Phaser.Scene {
     const L = this.tl;
     if (L) return { stats: L.strip, team: join(L.team), call: L.wave, skills: join(L.abilities), base, panel: this.sheetOpen() ? L.right : undefined };
     const D = this.dl!;
-    const last = this.infoTexts[this.infoTexts.length - 1];
-    return { stats: D.stats, team: join(D.team), call: D.call, skills: join(D.abilities), base, panel: this.panelBtns.length ? { ...D.panel, h: Math.min(D.panel.h, Math.max(...this.panelBtns.map((q) => q.y + q.h)) + 10 - D.panel.y) } : undefined, info: last ? { ...D.info, h: Math.min(D.info.h, last.y + last.height + 10 - D.info.y) } : undefined };
+    return { stats: D.stats, team: join(D.team), call: D.call, skills: join(D.abilities), base, panel: this.panelBtns.length ? this.panelBox ?? undefined : undefined, info: D.info };
   }
 
   // --- Montaje ---
 
   private build() {
     const biome = biomeById(this.map.biome);
-    const tiles = bakeBiomeTiles(this, biome);
     const W = MAP_W;
     const H = MAP_H;
-    // Suelo del bioma, con sus paredes y su paisaje alrededor hasta donde llegue la pantalla, como en una sala
-    this.surround(biome, tiles.wall);
-    this.add.tileSprite(OX, OY, W, H, tiles.floor).setOrigin(0).setTileScale(1.5).setDepth(0.1);
     // Camino, casillas, marcas del tipo y terreno, todo en un solo dibujo (tdGround.ts)
     const lv = isLevelMap(this.map) ? this.map : null;
     const look = { floor: biome.colors.floor, rock: biome.colors.rock, rockTop: biome.colors.rockTop, theme: lv?.theme, terrain: lv?.terrain, seed: this.args.mapIdx * 977 + this.args.level * 31 };
@@ -666,15 +665,21 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.drawAmbient(0);
   }
 
-  /** Paredes y paisaje del bioma alrededor del mapa: el mapa hace de suelo de una sala. */
-  private surround(biome: BiomeLook, wall: string) {
-    const room = { x0: OX, y0: OY, x1: OX + MAP_W, y1: OY + MAP_H };
-    const cell = { x: OX + MAP_W / 2 - 480, y: OY + MAP_H / 2 - 320, w: 960, h: 640 };
-    for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) if (dx || dy) addOutside(this, biome, cell.x + dx * cell.w, cell.y + dy * cell.h, cell.w, cell.h, -1);
-    const outer = { x: OX - WALL, y: OY - WALL, w: MAP_W + WALL * 2, h: MAP_H + WALL * 2 };
-    const ts = WALL / 32;
-    for (const r of ringRects(outer, WALL)) this.add.tileSprite(r.x, r.y, r.w, r.h, wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
-    decorateRoom(this, biome, cell, room, WALL, this.args.mapIdx * 977 + this.args.level * 31, ts * 2.4);
+  /** La sala: suelo del bioma de lado a lado de la pantalla y sus paredes en los bordes, como en el modo Normal. */
+  private buildRoom() {
+    const biome = biomeById(this.map.biome);
+    const tiles = bakeBiomeTiles(this, biome);
+    const seen = this.tmap!.whole;
+    const u = DESIGN_ZOOM / seen.zoom;
+    const L = this.tl;
+    const see = L ? { side: 30 * u, top: (L.strip.y + L.strip.h + L.pad - L.view.y) * u, bottom: 24 * u } : { side: TD_WALL.side * u, top: TD_WALL.bar * u, bottom: TD_WALL.bar * u };
+    const f = tdFloor({ x: OX, y: OY, w: MAP_W, h: MAP_H }, seen, see);
+    this.add.tileSprite(f.x, f.y, f.w, f.h, tiles.floor).setOrigin(0).setTileScale(1.5).setTilePosition((f.x - OX) / 1.5, (f.y - OY) / 1.5).setDepth(0.09);
+    const wall = Math.ceil(Math.max(see.side, see.top, see.bottom, 40)) + 2;
+    const outer = { x: f.x - wall, y: f.y - wall, w: f.w + wall * 2, h: f.h + wall * 2 };
+    const ts = 1.25;
+    for (const r of ringRects(outer, wall)) this.add.tileSprite(r.x, r.y, r.w, r.h, tiles.wall).setOrigin(0).setTileScale(ts).setTilePosition((r.x - outer.x) / ts, (r.y - outer.y) / ts).setDepth(0);
+    decorateRoom(this, biome, { x: outer.x - 40, y: outer.y - 40, w: outer.w + 80, h: outer.h + 80 }, { x0: f.x, y0: f.y, x1: f.x + f.w, y1: f.y + f.h }, wall, this.args.mapIdx * 977 + this.args.level * 31, ts * 2.4);
   }
 
   /** Dónde se ve el mapa (diseño). */
@@ -687,16 +692,17 @@ export class TowerDefenseScene extends Phaser.Scene {
     const before = new Set(this.children.list);
     if (this.touch) this.tl = this.touchLayoutNow();
     else this.dl = tdDeskLayout(designView(LW), MAP_W, MAP_H, this.td.team.length, ABILITIES.length);
+    const L = this.tl;
+    this.tmap?.layout(this.mapArea(), L ? L.k / DESIGN_ZOOM : 1);
+    this.buildRoom();
     this.buildHud();
     this.buildTeam();
     this.buildBar();
-    const L = this.tl;
     // Avisos arriba a la izquierda del mapa (nunca en el centro): estrechos, como mucho 2 y breves para no tapar el camino
     this.toasts = L
       ? new ToastStack(this, L.map.x + L.pad, L.map.y + L.pad, Math.min(L.map.w * 0.48, L.font * 20), (c) => c.setDepth(70), 2, (px) => Math.max(px, L.fontMin))
       : new ToastStack(this, this.mapArea().x + 6, this.mapArea().y + 6, 240, (c) => c.setDepth(70), 2);
     this.uiObjs = this.children.list.filter((o) => !before.has(o));
-    this.tmap?.layout(this.mapArea(), L ? L.k / DESIGN_ZOOM : 1);
   }
 
   // --- Cámara del mapa y, en táctil, su disposición ---
@@ -874,6 +880,9 @@ export class TowerDefenseScene extends Phaser.Scene {
   }
 
   private cellAt(p: Phaser.Input.Pointer): { x: number; y: number } | null {
+    // La ficha flota encima del suelo: lo que hay debajo no se pulsa
+    const d = canvasToDesign(p.x, p.y, LW);
+    if (this.panelBox && this.panelBtns.length && rectContains(this.panelBox, d.x, d.y)) return null;
     const w = this.tmap ? this.tmap.worldAt(p.x, p.y) : this.cameras.main.getWorldPoint(p.x, p.y);
     const x = Math.floor((w.x - OX) / CELL);
     const y = Math.floor((w.y - OY) / CELL);
@@ -906,20 +915,21 @@ export class TowerDefenseScene extends Phaser.Scene {
     const st = (x: number, y: number, size: number, color = NAVY) =>
       this.add.text(x, y, '', { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: 'bold', color }).setOrigin(0, 0.5).setDepth(62);
     // Nombre del mapa con la insignia de su tipo tema
-    typeIcon(this, D.title.x + 17, D.title.y + D.title.h / 2, this.td.theme, 1.8).setDepth(62);
-    const title = fitTextLine(st(D.title.x + 32, D.title.y + D.title.h / 2, 13).setText(`${this.map.name} · ${this.td.endless ? 'Infinito' : `Nv. ${this.args.level}`}`), D.title.w - 42, 8);
+    const mid = D.title.y + D.title.h / 2;
+    typeIcon(this, D.title.x + 17, mid, this.td.theme, 1.8).setDepth(62);
+    const title = fitTextLine(st(D.title.x + 32, mid, 13).setText(`${this.map.name} · ${this.td.endless ? 'Infinito' : `Nv. ${this.args.level}`}`), D.title.w - 42, 8);
     const x = D.stats.x;
-    tdIcon(this, x + 18, D.stats.y + 17, 'heart', 2.4).setDepth(62);
-    tdIcon(this, x + 18, D.stats.y + 43, 'coin', 2.4).setDepth(62);
-    this.hud = { hp: st(x + 98, D.stats.y + 17, 12), money: st(x + 34, D.stats.y + 43, 19, UI.gold), wave: st(x + 12, D.wave.y + 14, 14), next: st(x + 12, D.wave.y + 31, 11, UI.textSoft), title };
-    this.teamHead = new GlyphText(this, D.teamHead.x + D.teamHead.w / 2, D.teamHead.y + D.teamHead.h / 2, 'Tu equipo', { size: 13, color: NAVY, stroke: '#0b1120', strokeWidth: 4, originX: 0.5, auto: false, maxWidth: D.teamHead.w }).setDepth(62);
-    // Arriba, encima del mapa: el jefe a la izquierda y el evento a la derecha
-    this.ev = { x: D.event.x, y: D.event.y, w: D.event.w, s: 1, bossX: D.boss.x, bossY: D.boss.y, bossW: D.boss.w };
+    tdIcon(this, x + 18, mid, 'heart', 2.4).setDepth(62);
+    tdIcon(this, x + 152, mid, 'coin', 2.4).setDepth(62);
+    this.hud = { hp: st(x + 98, mid, 12), money: st(x + 166, mid, 17, UI.gold), wave: st(D.wave.x + 13, mid, 13), next: st(D.wave.x + 13, mid + 0.5, 11, UI.textSoft), title };
+    this.teamHead = new GlyphText(this, D.teamHead.x + D.teamHead.w / 2, D.teamHead.y + D.teamHead.h / 2, '', { size: 11, color: NAVY, stroke: '#0b1120', strokeWidth: 4, originX: 0.5, auto: false, maxWidth: D.teamHead.w }).setDepth(62);
+    // El jefe, en la pared de arriba; el evento, en su sitio, o justo debajo si están los dos
+    this.ev = { x: D.boss.x, y: D.boss.y, w: D.boss.w, s: 1, bossX: D.boss.x + 3, bossY: D.boss.y + 3, bossW: D.boss.w - 6 };
     const e = this.ev;
-    this.bossName = this.add.text(e.bossX + e.bossW / 2, e.bossY + 15, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5, 0).setStroke('#18202c', 4).setDepth(62);
+    this.bossName = this.add.text(e.bossX + e.bossW / 2, e.bossY + 14, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5, 0).setStroke('#18202c', 4).setDepth(62);
     this.eventIcon = tdIcon(this, e.x + 16, 0, 'chief', 2).setDepth(62).setVisible(false);
     this.eventText = this.add
-      .text(e.x + 32, 0, '', { fontFamily: UI.FONT, fontSize: '12px', fontStyle: 'bold', color: '#ffffff', wordWrap: { width: e.w - 40 }, lineSpacing: 1 })
+      .text(e.x + 32, 0, '', { fontFamily: UI.FONT, fontSize: '11px', fontStyle: 'bold', color: '#ffffff', wordWrap: { width: e.w - 40 }, lineSpacing: 1 })
       .setStroke('#18202c', 4)
       .setDepth(62);
   }
@@ -1018,8 +1028,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       const b = this.makeBtn(r.x, r.y, r.w, r.h, '', () => this.useAbility(id));
       b.icon = this.add.image(r.x + r.w / 2, r.y + r.h / 2, towerSkillIcon(this, id)).setDisplaySize(r.w, r.h).setDepth(62);
       b.color = ABILITY_INFO[id].color;
-      this.cdTexts.push(this.add.text(r.x + r.w / 2, r.y + r.h / 2, '', { fontFamily: UI.FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 6).setDepth(64));
-      keyText(r.x + 6, r.y + r.h - 12, id);
+      this.cdTexts.push(this.add.text(r.x + r.w / 2, r.y + r.h / 2, '', { fontFamily: UI.FONT, fontSize: '19px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 5).setDepth(64));
+      keyText(r.x + 4, r.y + r.h - 9, id, 0, 10);
       this.barBtns.push(b);
     });
     const plate = (r: Rect, label: string, act: () => void, en: () => boolean, size: number, key: TdKeyAction) => {
@@ -1028,9 +1038,9 @@ export class TowerDefenseScene extends Phaser.Scene {
     };
     plate(D.call, 'Siguiente oleada', () => this.callWave(), () => this.td.phase === 'prep', 12, 'wave');
     plate(D.speed, 'x1', () => this.cycleSpeed(), () => true, 14, 'speed');
-    plate(D.pause, 'Pausa', () => this.openPause(), () => true, 12, 'pause');
-    // Ayuda, debajo del mapa: cambia con lo elegido y con el dispositivo (updateHelp)
-    for (let i = 0; i < 2; i++) this.help.push(new GlyphText(this, D.help.x + D.help.w / 2, D.help.y + 8 + i * 15, '', { size: 11, color: '#ffffff', bold: false, originX: 0.5, stroke: '#0b1120', strokeWidth: 3, maxWidth: D.help.w - 16 }).setDepth(62));
+    plate(D.pause, '', () => this.openPause(), () => true, 12, 'pause');
+    // Ayuda, en la pared de abajo: cambia con lo elegido y con el dispositivo (updateHelp)
+    for (let i = 0; i < 2; i++) this.help.push(new GlyphText(this, D.help.x + D.help.w / 2, D.help.y + 10 + i * 14, '', { size: 11, color: '#ffffff', bold: false, originX: 0.5, stroke: '#0b1120', strokeWidth: 4, maxWidth: D.help.w - 12 }).setDepth(62));
   }
 
   private monTexture(id: number): { key: string; frame?: number; pmd: boolean } {
@@ -2413,11 +2423,12 @@ export class TowerDefenseScene extends Phaser.Scene {
     const dev = currentInput() as TdDevice;
     const hr = game.hp / game.maxHp;
     const hpColor = hr > 0.5 ? 0x4cd964 : hr > 0.25 ? 0xffcc00 : 0xff3b30;
-    if (this.dl) drawBar(g, this.dl.stats.x + 34, this.dl.stats.y + 11, 58, 12, hr, hpColor);
+    if (this.dl) drawBar(g, this.dl.stats.x + 32, this.dl.stats.y + 10, 60, 12, hr, hpColor);
     this.hud.hp.setText(`${game.hp}/${game.maxHp}`);
     this.hud.money.setText(`${game.money}`);
     this.hud.wave.setText(game.endless ? `Oleada ${Math.max(1, game.wave)}` : `Oleada ${Math.max(1, game.wave)}/${game.totalWaves}`);
     this.hud.next.setText(game.phase === 'prep' ? `Llega en ${Math.max(0, Math.ceil(game.prepLeft))} s` : game.phase === 'wave' ? `${game.enemies.length} en el mapa` : '');
+    if (this.dl) this.hud.next.setX(this.hud.wave.x + this.hud.wave.width + 10);
     if (this.tl) this.drawStripTouch(g, this.tl, hr, hpColor);
     const sheet = this.sheetOpen();
     const teamShown = !this.tl || (!sheet && this.moving === null);
@@ -2460,7 +2471,10 @@ export class TowerDefenseScene extends Phaser.Scene {
         const shift = dev === 'touch' ? 0 : -8;
         if (b.text) b.text.x = b.x + b.w / 2 + shift;
         if (i === NA + 1) b.text?.setText(`x${SPEEDS[this.speedIdx]}`);
-        if (i === NA + 2) b.text?.setText('Pausa');
+        if (i === NA + 2) {
+          if (b.text) b.text.setText('Pausa');
+          else for (const q of [0, 8]) g.fillStyle(COLORS.ink, 1).fillRect(b.x + b.w / 2 - 15 + q, b.y + 8, 7, 16).fillStyle(0xffffff, 1).fillRect(b.x + b.w / 2 - 14 + q, b.y + 9, 5, 14);
+        }
         if (i === NA) {
           b.text?.setText(game.phase === 'prep' ? `Oleada ya (+${Math.max(0, Math.floor(game.prepLeft))} $)` : game.phase === 'wave' ? 'Oleada en curso' : '—');
           // Flecha que empuja cuando se puede llamar
@@ -2555,8 +2569,8 @@ export class TowerDefenseScene extends Phaser.Scene {
       line = `${info.name} · ${Number.isFinite(info.duration) ? `${Math.max(0, Math.ceil(game.eventLeft))} s` : 'toda la oleada'}\n${info.desc}`;
       if (Number.isFinite(info.duration)) ratio = game.eventLeft / info.duration;
     }
-    const E = this.ev;
-    // En ordenador van uno al lado del otro; en táctil, el evento debajo de la barra del jefe
+    // Con jefe, el evento baja: en ordenador, encima del suelo; en táctil, debajo de la barra del jefe
+    const E = this.dl && boss ? { ...this.dl.event, s: 1 } : this.ev;
     const y = boss && this.tl ? E.y + 34 * E.s : E.y;
     if (!line) {
       this.eventText.setVisible(false);
@@ -2571,9 +2585,9 @@ export class TowerDefenseScene extends Phaser.Scene {
       else this.eventIcon.setTexture(tdIconKey(icon)).setScale(2 * E.s);
     }
     const q = 4 * E.s;
-    this.eventText.setText(line).setPosition(E.x + 34 * E.s, y + 5 * E.s).setVisible(true);
-    this.eventIcon.setPosition(E.x + 17 * E.s, y + 20 * E.s).setVisible(true);
-    const h = Math.max(36 * E.s, this.eventText.height + 12 * E.s);
+    this.eventText.setWordWrapWidth(E.w - 40 * E.s).setText(line).setPosition(E.x + 34 * E.s, y + (this.dl ? 3 : 5) * E.s).setVisible(true);
+    this.eventIcon.setPosition(E.x + 18 * E.s, y + 17 * E.s).setVisible(true);
+    const h = this.dl ? Math.max(32, this.eventText.height + 6) : Math.max(36 * E.s, this.eventText.height + 12 * E.s);
     g.fillStyle(0x18202c, 0.82).fillRect(E.x, y, E.w, h);
     g.fillStyle(color, 1).fillRect(E.x, y, q, h);
     if (ratio >= 0) {
@@ -2609,7 +2623,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     for (const { t, a } of this.keyTexts) t.setText(glyph(a), dev);
     const prev = glyph('prev');
     const next = glyph('next');
-    this.teamHead.setText(prev ? `${prev} ◀ Tu equipo ▶ ${next}` : 'Tu equipo', dev);
+    this.teamHead.setText(prev ? `${prev} ${next}` : '', dev);
   }
 
   private updatePanel(g: Phaser.GameObjects.Graphics) {
@@ -2622,8 +2636,11 @@ export class TowerDefenseScene extends Phaser.Scene {
         : this.placing !== null
           ? `p${this.placing}`
           : `i${this.td.wave}-${this.td.phase}`;
-    if (key !== this.panelKey) {
+    const at = tw ?? rs ?? (this.placing !== null ? this.cursor : null);
+    const left = at ? tdPanelLeft(at.x, TD_COLS, this.panelLeft) : this.panelLeft;
+    if (key !== this.panelKey || left !== this.panelLeft) {
       this.panelKey = key;
+      this.panelLeft = left;
       this.rebuildPanel(tw);
     }
     if (this.placing !== null && !tw) {
@@ -2657,17 +2674,20 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   /** Ordenador: fondo de la ficha de lo elegido (solo si hay algo) y de lo que trae la oleada. */
   private drawPanels(g: Phaser.GameObjects.Graphics, D: TdDeskLayout) {
+    this.panelBox = null;
     if (this.panelTexts.length) {
       const end = Math.max(...this.panelTexts.map((t) => (t.text ? t.y + t.height : 0)), ...this.panelBtns.map((b) => b.y + b.h));
-      steel(g, { ...D.panel, h: Math.min(D.panel.h, end + 10 - D.panel.y) });
+      const r = tdPanelRect(D, this.panelLeft);
+      this.panelBox = { ...r, h: Math.min(r.h, end + 10 - r.y) };
+      steel(g, this.panelBox);
     }
     const key = `${this.td.wave}-${this.td.phase}`;
     if (key !== this.infoKey) {
       this.infoKey = key;
       this.rebuildInfo(D);
     }
-    const last = this.infoTexts[this.infoTexts.length - 1];
-    if (last) steel(g, { ...D.info, h: Math.min(D.info.h, last.y + last.height + 10 - D.info.y) });
+    // Lo que viene y la ayuda, sobre la pared: solo un fondo oscuro
+    for (const r of [this.infoTexts.length ? D.info : null, D.help]) if (r) g.fillStyle(0x0c1230, 0.8).fillRect(r.x, r.y, r.w, r.h).fillStyle(STEEL_EDGE, 0.7).fillRect(r.x, r.y, r.w, 2);
   }
 
   /** Vista previa al colocar: terreno de la casilla del cursor y sinergias que activaría. */
@@ -2686,10 +2706,10 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.panelTexts = [];
     this.panelBtns = [];
     if (this.tl) return this.rebuildPanelTouch(tw, this.tl);
-    const D = this.dl!;
-    const x = D.panel.x + 8;
-    const y0 = D.panel.y + 10;
-    const pw = D.panel.w - 16;
+    const P = tdPanelRect(this.dl!, this.panelLeft);
+    const x = P.x + 10;
+    const y0 = P.y + 10;
+    const pw = P.w - 20;
     const txt = (y: number, s: string, size = 14, color = NAVY, bold = false) => {
       const t = this.add
         .text(x, y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color, wordWrap: { width: pw }, lineSpacing: 2 })
@@ -2802,31 +2822,22 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.infoTexts = [];
     if (this.td.over) return;
     const next = this.td.phase === 'wave' ? this.td.wave : this.td.wave + 1;
-    let y = D.info.y + 10;
-    const txt = (s: string, size: number, color = NAVY, bold = false) => {
-      const t = this.add
-        .text(D.info.x + 10, y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color, wordWrap: { width: D.info.w - 18 }, lineSpacing: 2 })
-        .setDepth(62);
-      this.infoTexts.push(t);
-      y += t.height + 5;
+    // Dos renglones: qué viene y, si hace falta, el consejo
+    const txt = (y: number, s: string, size: number, color = NAVY, bold = false) => {
+      const t = this.add.text(D.info.x + 11, D.info.y + y, s, { fontFamily: UI.FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color }).setOrigin(0, 0.5).setDepth(62);
+      this.infoTexts.push(fitTextLine(t, D.info.w - 22, 7));
     };
     const spawns = waveSpawns(this.map, this.args.level, Math.max(1, next));
     const count = new Map<EnemyKind, number>();
     for (const s of spawns) count.set(s.kind, (count.get(s.kind) ?? 0) + 1);
-    txt(this.td.phase === 'wave' ? 'Ahora en el mapa' : `Llega la oleada ${next}`, 13, NAVY, true);
-    const lines = [...count.entries()].map(([k, n]) => `${ENEMY_KIND_LABEL[k]}: ${n}`);
-    const up = this.td.phase === 'prep' ? this.td.upcomingEvent : this.td.waveEvent;
-    if (up) lines.push(`Evento: ${WAVE_EVENT_INFO[up].name}`);
+    const parts = [...count.entries()].map(([k, n]) => `${ENEMY_KIND_LABEL[k]} ${n}`);
     const contra = spawns.filter((q) => q.contra).length;
-    if (contra) lines.push(`Contra-tipos: ${contra}`);
-    txt(lines.join('\n'), 12);
+    if (contra) parts.push(`Contra-tipos ${contra}`);
     const trick = [...count.keys()].find((k) => (TRICK_KINDS as readonly string[]).includes(k)) as TrickKind | undefined;
-    if (trick) {
-      txt(TRICK_INFO[trick].tip, 11, '#d49cff');
-    } else if (count.get('flying')) {
-      this.teach('td_air');
-      txt('¡Voladores! Solo los alcanzan Volador, Eléctrico, Psíquico, Dragón, Fantasma, Hada y Hielo (o la rama Táctica).', 11, '#ff9a8a');
-    }
+    const tip = trick ? TRICK_INFO[trick].tip : count.get('flying') ? 'Voladores: solo los alcanzan Volador, Eléctrico, Psíquico, Dragón, Fantasma, Hada, Hielo o la rama Táctica.' : '';
+    txt(tip ? 11 : 17, `${this.td.phase === 'wave' ? 'En el mapa' : `Oleada ${next}`}: ${parts.join(' · ')}`, 12, NAVY, true);
+    if (tip) txt(24, tip, 10, trick ? '#d49cff' : '#ff9a8a');
+    if (!trick && count.get('flying')) this.teach('td_air');
   }
 
   /**
