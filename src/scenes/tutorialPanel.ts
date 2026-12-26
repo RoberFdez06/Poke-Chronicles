@@ -99,6 +99,11 @@ export class TutorialPanel {
     if (currentInput() !== this.device) this.draw();
   }
 
+  /** El cartel del objetivo está a la vista (ocupa el sitio de los avisos). */
+  get showing(): boolean {
+    return this.objs.length > 0;
+  }
+
   destroy() {
     this.objs.forEach((o) => o.destroy());
     this.objs = [];

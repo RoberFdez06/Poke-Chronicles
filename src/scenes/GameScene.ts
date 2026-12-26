@@ -5309,6 +5309,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // La vida baja para que la poción se note
       if (step?.id === 'potion') this.hp = Math.min(this.hp, Math.round(this.stats.maxHp * 0.55));
       panel.heard();
+      if (panel.showing) this.toasts?.clear();
       if (!panel.progress.done && currentStep(panel.progress) === step) this.tutBegin();
     }, () => this.tutEnd(false));
   }
@@ -13135,7 +13136,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** Aviso en la columna derecha del HUD (T37): no tapa la sala. */
   private notify(text: string, o: ToastOptions = {}) {
-    if (!this.toasts) return;
+    // En el tutorial manda el cartel del objetivo, que ocupa ese sitio
+    if (!this.toasts || this.tutPanel?.showing) return;
     this.toasts.show(text, o);
   }
 

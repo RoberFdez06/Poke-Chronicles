@@ -551,7 +551,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const g = drawBox(this.add.graphics(), box.x, box.y, box.w, box.h, { border: 0xe8b04c });
     const label = (x: number, text: string, color: string, ox: number) => this.add.text(x, mid, text, { fontFamily: UI.FONT, fontSize: `${font}px`, fontStyle: 'bold', color }).setOrigin(ox, 0.5);
     const n = label(box.x + 12, `${c.step + 1} de ${TD_COURSE.length - 1}`, HEX.gold, 0);
-    const skip = label(box.x + box.w - 10, L ? 'Saltar paso' : 'Saltar paso (T)', HEX.textSoft, 1).setInteractive({ useHandCursor: true });
+    const skip = label(box.x + box.w - 10, L ? 'Saltar paso' : currentInput() === 'gamepad' ? 'Saltar paso: en la pausa' : 'Saltar paso (T)', HEX.textSoft, 1).setInteractive({ useHandCursor: true });
     if (skip.input) (skip.input.hitArea as Phaser.Geom.Rectangle).setTo(-12, -10, skip.width + 24, skip.height + 20);
     skip.on('pointerdown', () => this.courseEvent('continue'));
     const text = label(n.x + n.width + 14, `${goal.text}${goal.n ? `  ${c.count}/${goal.n}` : ''}`, HEX.text, 0);
