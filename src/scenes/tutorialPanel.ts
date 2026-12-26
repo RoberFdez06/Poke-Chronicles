@@ -2,12 +2,10 @@ import Phaser from 'phaser';
 import type { HudRect } from '../data/hudLayout';
 import { fitTextBox, fitTextLine } from '../ui/fitText';
 import { advance, currentStep, enterStage, goalCount, newTutorial, skipAll, stageInfo, talkDone, tutButtons, type TutEvent, type TutorialMode, type TutProgress, type TutStage } from '../data/bossTutorial';
-import { GAME_VIEW, H } from '../ui/layout';
 import { drawBox, FONT, HEX, lowFx } from '../ui/theme';
 import { GlyphText } from '../ui/art/keyGlyphs';
 import { hintGlyphs, TOUCH_HINT } from '../ui/tutHints';
 import { currentInput } from '../ui/inputMode';
-import { hudFont } from '../ui/uiScale';
 import { sfx } from '../ui/audio';
 
 /**
@@ -33,8 +31,8 @@ export class TutorialPanel {
       onSkip: () => void;
       /** Ha empezado otro paso (o ya no quedan). `prev`: el que se acaba. */
       onStep: (prev: string) => void;
-      /** Interfaz grande: el cartel cabe entero en esta franja. */
-      strip?: HudRect;
+      /** Franja donde va el cartel. */
+      strip: HudRect;
     },
   ) {
     this.progress = newTutorial(mode, short);
@@ -111,20 +109,19 @@ export class TutorialPanel {
     const { n, of } = goalCount(this.progress);
     const info = stageInfo(this.progress);
     const s = this.scene;
-    const strip = this.opts.strip;
-    const r = strip ?? { x: GAME_VIEW.x + 8, y: H - 92, w: GAME_VIEW.w - 16, h: 84 };
-    const size = strip ? 25 : hudFont(17);
+    const r = this.opts.strip;
+    const size = 25;
     const mid = r.y + r.h / 2;
     const g = drawBox(s.add.graphics(), r.x, r.y, r.w, r.h, { border: 0xe8b04c });
     const pad = 22;
     // A la izquierda, la sala
     const room = s.add.text(r.x + pad, mid, `Sala ${info.n} de ${info.of}\n${info.label}`, { fontFamily: FONT, fontSize: `${Math.round(size * 0.76)}px`, fontStyle: 'bold', color: HEX.gold, lineSpacing: -2 }).setOrigin(0, 0.5);
-    fitTextBox(room, strip ? 210 : r.w * 0.2, r.h - 12, 12);
-    let x = r.x + pad + Math.max(strip ? 190 : 0, room.width) + 16;
+    fitTextBox(room, 210, r.h - 12, 12);
+    let x = r.x + pad + Math.max(190, room.width) + 16;
     g.fillStyle(0x4a5c9c, 1).fillRect(x, r.y + 14, 3, r.h - 28);
     x += 20;
     // A la derecha, saltar
-    const btnW = strip ? 230 : r.w * 0.24;
+    const btnW = 230;
     const right = r.x + r.w - 12;
     const labels = tutButtons(touch);
     const button = (by: number, label: string, onClick: () => void) => {

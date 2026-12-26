@@ -19,9 +19,6 @@ import { BOSS_CINE_STORE, bossCineKey, shouldShowBossCine } from '../data/bossCi
 import { bounceOffRects, clipSegmentToRects, segmentBlocked } from '../data/projectileRules';
 import { phaseAtSeconds, phasePowerMul, pickByPhase, PHASE_DESC, PHASE_NOTICE, type Phase } from '../data/dayNight';
 import { TouchControls } from '../ui/touchControls';
-import { touchCanvasWideNow } from '../ui/wideScreen';
-import { touchHudSegs, TOUCH_HUD_SCALE_ENABLED } from '../data/touchLayout';
-import { hudFont, hudFontAt, hudFontOrigin, hudUiScale, setHudUiScale } from '../ui/uiScale';
 import { loadMobileView, MOBILE_MAP, MOBILE_VIEW_CHANGED, saveMobileView, viewFactor } from '../data/mobileView';
 import { pickAimTarget, touchAimDir } from '../data/touchAim';
 import {
@@ -97,7 +94,7 @@ import {
   MODE_LABEL,
 } from '../data/modes';
 import { acceptNpcMission, gainSeed, takeGardenBerries, updateGarden, addRunHistory, loadKeys, loadMissions, loadShinies, loadDarks, addDark, addDarkSeen, loadTutorial, loadUpgrades, recordMissionEvent, saveTutorial, submitDaily, submitRecord, loadFx, saveFx } from '../data/save';
-import { BIG_TIP_BUTTONS, bigTipText, disableTips, markTipSeen, shouldShowTip, tipButtons, tipText, TIPS, type TipId } from '../data/tutorial';
+import { BIG_TIP_BUTTONS, bigTipText, disableTips, markTipSeen, shouldShowTip, tipButtons, TIPS, type TipId } from '../data/tutorial';
 import { abilityFor, pinchMul, type Ability } from '../data/abilities';
 import { closeFloor, emptyCounters, floorTimes, noteCombo, noteDash, noteParry, notePerfectParry, notePickup, noteRoomTime, openFloor, type RunCounters, type RunRecord } from '../data/runHistory';
 import { ToastStack, type ToastOptions } from '../ui/toast';
@@ -164,7 +161,7 @@ import { castFusion } from './fusionCast';
 import { moveSignatureFx } from '../ui/art/moveFx2';
 import { type Look, motifFor, motifTone, thrownFor } from '../data/moveSignatures';
 import { debugFusionMove, debugStyleList, debugStyleMove } from '../data/moveDebug';
-import { drawFusedSlotFrame, fusionFlash } from '../ui/art/fusionArt';
+import { fusionFlash } from '../ui/art/fusionArt';
 import type { FusionData } from './FusionScene';
 import { bossCinematic, bossTitle } from '../ui/art/bossIntro';
 import { bossHud } from '../ui/art/bossHud';
@@ -174,7 +171,7 @@ import { ARENA_AT, fallTheme } from '../level/arenaPhase';
 import { BOSS_PHASE2_AT, BOSS_ATTACK_LABEL as PATTERN_LABEL, isPatternAttack, patternMs, patternWarnAngles, patternWaves, type PatternAttack } from '../data/bossPatterns';
 import { shotSfx } from '../data/sounds';
 import { forceMood, initialMood, stepMood, type MoodState, type MusicMood } from '../audio/musicState';
-import { drawHudFrame, drawSlotFrame } from '../ui/art/hud';
+import { drawHudFrame } from '../ui/art/hud';
 import { bakeProjectile, bakeProjectiles, projMode, projOf, projRotation, statusPuff, typeImpact, typeTrail } from '../ui/art/typeFx';
 import { ARENA_WARN_MS, EVENT_GAP_MS, arenaFall, arenaPhase, FALL_FADE_MS, FALL_GLOW, FALL_HAZARD, FALL_HOLD_MS, FALL_LANDING, FALL_SHAKE_MS, FALL_TOTAL_MS, FALL_WARNING, nextBossEvent, type ArenaPhase } from '../level/arenaPhase';
 import { MEGA_DAMAGE_MUL, MEGA_SPEED_MUL, MEGA_WARN_MS, megaHelpersToSummon, megaInvulnerable, megaName, megaWarning, shouldMegaEvolve, legendMegaAtPhase } from '../data/megaBoss';
@@ -197,7 +194,7 @@ import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark } from '../data/darkMon';
 import { guardianReward, MEGA_DESCENT_MS, megaAltarMode, megaGuardianBeatenKey } from '../level/megaAltar';
 import { guardianKindLabel, MEGA_GUARDIAN, minibossHp, pickGuardian } from '../data/guardians';
-import { drawMegaCine, drawMegaStoneHud, drawPowerMeterFill, drawPowerSelHud, megaCineBurst, playerFormAura } from '../ui/art/megaFx';
+import { drawMegaCine, megaCineBurst, playerFormAura } from '../ui/art/megaFx';
 import { megaCamRestore, megaCineFrame, megaCinePlan, megaTypeStyle, type MegaCamHome } from './megaCinematic';
 import { formCineFrame, formCinePlan, formCineSwapAt, type FormCineKind } from './formCinematic';
 import { drawFormCineBack, drawFormCineFront, type WorldBox } from '../ui/art/formCineFx';
@@ -210,12 +207,11 @@ import { clampFinaleHp, FINALE_AFTER_BEAT_MS, FINALE_ATTACK_LABEL, FINALE_BEAT_M
 import { chunksFx, drawBubble, goldenGlow, healWaveFx, moundFx, summonFx, swallowFx, windupFx } from '../ui/art/foeFx';
 import { chargedShotFx, chargeGlow } from '../ui/art/shotFx';
 import { mixColor } from '../ui/art/tint';
-import { setFitLine } from '../ui/fitText';
 import { heavyCastFx } from '../ui/art/flowFx';
-import { addPedestal, gauge, liftUp, type LiftLook, moveIcon, socket } from '../ui/art/skillArt';
+import { addPedestal, liftUp, type LiftLook, moveIcon, socket } from '../ui/art/skillArt';
 import { megaBlastFx, reactionChain, reactionFx } from '../ui/art/reactionFx';
 import { shinyChainBadge } from '../ui/art/shinyChainArt';
-import { buildClue, buildNpc, drawBallIcon } from '../ui/art/worldArt';
+import { buildClue, buildNpc } from '../ui/art/worldArt';
 import { buildShopArt, type ShopArt } from '../ui/art/shopArt';
 import { buildPiece, buildStage, type StageId } from '../ui/art/stage';
 import { Plaque, type PlaqueOptions } from '../ui/art/plaque';
@@ -253,16 +249,14 @@ import { dir8Row, pmdScale } from '../data/pmdAnim';
 import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';
 import { locomotionOf } from '../data/locomotion';
-import { CX, CY, DCX, DCY, GAME_VIEW, GAME_ZOOM, gameViewport, H, HUD, LW, OFF, setBigView, W } from '../ui/layout';
-import { BIG_BOSS, BIG_HUD, BIG_PROMPT, BIG_TUTORIAL, BIG_ZOOM, bigBounds, roomCovers, type BigRoomKind } from '../data/hudBig';
+import { CX, CY, DCX, DCY, gameViewport, H, LW, OFF, W } from '../ui/layout';
+import { BIG_BOSS, BIG_HUD, BIG_PROMPT, BIG_ZOOM, bigBounds, bigTutorial, roomCovers, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { BigHud, type BigAction, type BigForm, type BigHudHost, type BigHudState } from './bigHud';
-import { HUD_LEFT_SEGS, HUD_RIGHT_SEGS, hudPanelSlices, hudSlices, hudToScreen, screenToHud, type HudSeg } from '../data/wideLayout';
 import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialFloor, tutorialPlan, tutorialStats, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
 import { TutorialProps } from './tutorialProps';
 import { openTalk } from './TutorTalkScene';
 import { TutorialPanel } from './tutorialPanel';
-import { counterRowLayout, hudLayout, itemGrid, nameFontSize, HUD_BADGE_MAX_W, HUD_ITEM_R, HUD_PROGRESS_FONT } from '../data/hudLayout';
 import {
   flowField,
   isWalkable,
@@ -305,7 +299,7 @@ import { comboBonus, comboHit, comboHurt, comboLevelIndex, newCombo, tickCombo, 
 import { DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashing, newDash, startDash, type DashState } from '../data/dash';
 import { dashBurst, dashPuff, dashSparks, dashTrail, parryBurst, parryShield, threatMark } from '../ui/art/parryFx';
 import { ComboHud } from '../ui/art/comboHud';
-import { addHpBar, COLORS, drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, shorten, pixOval, pixRound, strokePixelOval } from '../ui/theme';
+import { drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, pixRound, strokePixelOval } from '../ui/theme';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
 import {
   applyStatus,
@@ -382,10 +376,8 @@ import { behaviorFor, behaviorForSpecies, enemyStats, pickFloorEnemies, EnemyBeh
 } from '../data/enemies';
 import { drawMinimap, minimapBounds, minimapRoomAt, ROOM_LABEL } from './minimap';
 import { hudThemeFor } from '../ui/art/hudTheme';
-import { wallShade, addHudAmbient, drawHudBackdrop, strips } from '../ui/art/hudBackdrop';
 import { addBakeTarget, onGpuRestored, paintBake } from '../ui/bakedGraphics';
-import { setHitRect } from '../ui/hitArea';
-import { byDevice, drawKeyGlyph, GlyphText } from '../ui/art/keyGlyphs';
+import { drawKeyGlyph } from '../ui/art/keyGlyphs';
 import { bossCallout, floatPopup, PromptPanel } from '../ui/floatText';
 import { cancelCharge, chargedShapeFor, chargeProgress, CHARGE_DAMAGE_MUL, CHARGE_MOVE_MUL, CHARGE_SOURCES, isCharging, newCharge, stepCharge, type ChargeSource, type ChargeState } from '../data/charge.ts';
 import { newParry, parryCooldownLeft, parryOpen, parryReflectDamage, parryStun, pressParry, takeCounterCrit, threatLevel, timeToImpact, tryParry, PARRY_GRACE_MS, PARRY_WINDOW_MS, type ParryResult, type ParryState } from '../data/parry';
@@ -394,7 +386,7 @@ import { openConfirm } from './ConfirmScene';
 import { onFocusLost } from '../ui/focusPause';
 import { confirmText } from '../data/confirm';
 import { adrenalineActive, adrenalineDamageMul, adrenalineFill, adrenalineSpeedMul, fillAdrenaline, gainAdrenaline, newAdrenaline, tickAdrenaline, touchAdrenaline, type AdrenalineSource, type AdrenalineState } from '../data/adrenaline';
-import { MEGA_STONE_ID, MEGA_BLOCK_TEXT, megaBlock, megaDisplayName, megaFormName, megaOffered, newPowerFormState, POWER_FORMS, powerFormActive, powerFormDamageMul, powerFormFill, powerFormFromSave, powerFormMaxHpBonus, powerFormSpeedMul, powerFormToSave, startPowerForm, tickPowerForm, type PowerFormState, absorbWithShield, gmaxFormName, pickPower, pickTeraType, resolveTeraType, TERA_TYPES, TERA_GEM_ID, POWER_BLOCK_TEXT, powerCost, powerFormSizeMul, powerFormTeraType, useZMove, Z_MOVE_DAMAGE_MUL, type PowerChoice, type PowerContext, powerBlock, powerOptions, cyclePowerSel, POWER_SEL_LABEL, type PowerSel, effectivePowerSel, powerPress, powerSelFromSave, POWER_SEL_ORDER, DYNAMAX_BAND_ID, Z_CRYSTAL_ID } from '../data/powerForm';
+import { MEGA_STONE_ID, MEGA_BLOCK_TEXT, megaBlock, megaDisplayName, megaFormName, megaOffered, newPowerFormState, POWER_FORMS, powerFormActive, powerFormDamageMul, powerFormFill, powerFormFromSave, powerFormMaxHpBonus, powerFormSpeedMul, powerFormToSave, startPowerForm, tickPowerForm, type PowerFormState, absorbWithShield, gmaxFormName, pickPower, pickTeraType, resolveTeraType, TERA_TYPES, TERA_GEM_ID, POWER_BLOCK_TEXT, powerCost, powerFormSizeMul, powerFormTeraType, useZMove, Z_MOVE_DAMAGE_MUL, type PowerChoice, type PowerContext, powerBlock, powerOptions, cyclePowerSel, POWER_SEL_LABEL, type PowerSel, effectivePowerSel, powerPress, powerSelFromSave, DYNAMAX_BAND_ID, Z_CRYSTAL_ID } from '../data/powerForm';
 import { meterOnDamage, meterOnParry, newPowerMeter, powerMeterFill, spendPowerMeter, tickPowerMeter, type PowerMeterState } from '../data/powerMeter';
 import {
   canCaptureLegend, CLUE_NAMES, clueOnFloor, finishLair, HUNT, huntText, lairOnFloor, leaveFloor, legendCaptureChance, legendPhase,
@@ -434,7 +426,6 @@ const TOWER_ALTAR_DONE = 200000;
 const TOWER_SUPPLY_DONE = 200005;
 const WALL = 40;
 /** Casilla de cada forma en el selector de formas de poder (franja de abajo del HUD). */
-const POWER_SLOT = 40;
 /** Radio máximo del cuerpo del jugador (px): menos de media casilla, para caber por pasillos de una casilla. */
 const PLAYER_BODY_R = 16;
 /** Invulnerable tras un golpe (antes 900): con los ataques en cadena de los jefes, un fallo costaba dos golpes seguidos. */
@@ -454,15 +445,9 @@ const CENTER_PINK = 0xff6fae;
 /** Distancia para usar el mostrador o un artículo con Enter / A, y para usarlo al pisarlo. */
 const NEAR = 120;
 const TOUCH = 46;
-/** T49: posición (desde el borde izquierdo de la franja) de los contadores de monedas, llaves, bombas y pociones. */
-/** Panel izquierdo del HUD: posiciones de cada pieza (data/hudLayout.ts, con tests para que nada se pise). */
-const HL = hudLayout(HUD.left.w - HUD.pad * 2);
-const HUD_COUNT_X = HL.counterX;
 /** Distintivo ADMIN: franja de arriba, pegado a la izquierda de la sala (lejos del minimapa y los avisos de la
  * derecha, y a la izquierda de la barra del jefe, que empieza en CX − 440). */
-const ADMIN_BADGE = { x: HUD.left.w + 10, y: 16, w: 116, h: 28 } as const;
-/** Franja del HUD clásico donde se pinta el minimapa. */
-const CLASSIC_MAP_RECT = { x: HUD.right.x - 16, y: 0, w: HUD.right.w + 16, h: H };
+const ADMIN_BADGE = { x: CX - 58, y: 6, w: 116, h: 28 } as const;
 /** Posiciones de los 3 artículos de la tienda respecto al centro de la sala. */
 const SHOP_OFFSETS = [-200, 0, 200];
 
@@ -762,7 +747,6 @@ export class GameScene extends Phaser.Scene {
   private capturing = false;
   private ballKey!: Key;
   private r3Prev = false;
-  private ballHud?: { g: Phaser.GameObjects.Graphics; x: number; y: number; shown: string };
   /**
    * T74: forma de poder (megaevolución). El tiempo avanza con `game.loop.time` (no con Clock.now) y se recorta el paso,
    * así la pausa no la gasta. `megaKey` = textura de la forma mega cargada (null = sin sprite: el normal con brillo).
@@ -785,20 +769,13 @@ export class GameScene extends Phaser.Scene {
   /** T80: ruta por la que se ha llegado a este piso (null = la de siempre) y las elegidas en la partida. */
   private route: RouteOption | null = null;
   private routesTaken: RouteOption[] = [];
-  private powerMeterHud?: { g: Phaser.GameObjects.Graphics; x: number; y: number; w: number; h: number; shown: string };
   private megaGlowAt = 0;
   private megaInputKey!: Key;
   private dpadUpPrev = false;
-  private megaHud?: { g: Phaser.GameObjects.Graphics; x: number; y: number; shown: string };
-  private megaZone?: Phaser.GameObjects.Zone;
   /** Forma de poder elegida con la tecla/botón de cambiar (null = la automática). */
   private powerSel: PowerSel | null = null;
   private powerNextKey!: Key;
   private dpadSidePrev = 0;
-  /** Icono del objeto de la forma elegida encima del botón del HUD (Banda Dinamax, Teragema o Cristal Z). */
-  private powerSelIcon?: Phaser.GameObjects.Image;
-  /** Selector de forma de poder (franja de abajo): una casilla por forma disponible, la elegida marcada, y su estado. */
-  private powerSelHud?: { g: Phaser.GameObjects.Graphics; icons: Phaser.GameObjects.Image[]; zones: Phaser.GameObjects.Zone[]; title: Phaser.GameObjects.Text; label: Phaser.GameObjects.Text; shown: string; flashUntil: number };
   /** Inicial oscuro (darkMon.ts): más fuerte en todo y con aura oscura. */
   private dark = false;
   /** Piso (o ronda) en que se usó la fusión de poderes (data/fusion.ts); 0 = ninguna. */
@@ -947,11 +924,6 @@ export class GameScene extends Phaser.Scene {
   private counterTouch = false;
   private prompt!: PromptPanel;
   private enterKey!: Key;
-  private coinsHud!: Phaser.GameObjects.Text;
-  /** Contadores colocados por el ancho de sus cifras (counterRowLayout): iconos, zonas de clic y última firma. */
-  private counterRow?: { icons: Phaser.GameObjects.Image[]; zones: ({ setX(x: number): unknown } | undefined)[]; sig: string };
-  private keysHud!: Phaser.GameObjects.Text;
-  private bombsHud!: Phaser.GameObjects.Text;
   /** Llaves (abren cofres) y bombas (rompen rocas y abren la sala secreta). */
   private keys = START_KEYS;
   private bombs = START_BOMBS;
@@ -968,7 +940,6 @@ export class GameScene extends Phaser.Scene {
   private huntObjs: Phaser.GameObjects.GameObject[] = [];
   private potionKey!: Key;
   private l3Prev = false;
-  private potionsHud?: Phaser.GameObjects.Text;
   /** T53: parry (ventana, recarga y crítico pendiente), su tecla y su cuadro del HUD con la recarga. */
   private parry: ParryState = newParry();
   /** T77: carga del disparo cargado, una por fuente (teclado, ratón, mando). Es una entrada propia, no el disparo normal. */
@@ -978,7 +949,6 @@ export class GameScene extends Phaser.Scene {
   /** Esquiva (dash): estado, tecla, cuadro del HUD con la recarga, cruceta abajo y doble clic derecho. */
   private dash: DashState = newDash();
   private dashKey!: Key;
-  private dashHud?: { g: Phaser.GameObjects.Graphics; x: number; y: number; w: number; h: number; shown: string; glyph?: Phaser.GameObjects.Container };
   private dpadDownPrev = false;
   private rightDownAt = -1;
   private dashTrailAt = 0;
@@ -988,12 +958,10 @@ export class GameScene extends Phaser.Scene {
   private threatG?: Phaser.GameObjects.Graphics;
   /** Escudo del parry mientras su ventana está abierta. */
   private parryShieldFx?: Phaser.GameObjects.Graphics;
-  private parryHud?: { g: Phaser.GameObjects.Graphics; x: number; y: number; w: number; h: number; shown: string };
   /** T55: adrenalina (sube con bajas, esquivas y parrys) y su barra del HUD. */
   private adrenaline: AdrenalineState = newAdrenaline();
   /** Cuándo toca la siguiente brasa de la adrenalina (reloj de la escena). */
   private adrenalineTrailAt = 0;
-  private adrenalineHud?: { g: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; x: number; y: number; w: number; h: number; shown: string };
   /** Multiplicador de daño mientras dura Ataque X o el Caramelo Raro. */
   private buffMul = 1;
   /** Cofres de este piso: sala → posición y dibujo. */
@@ -1011,7 +979,6 @@ export class GameScene extends Phaser.Scene {
   private active: { id: string; charge: number } | null = null;
   private activeKey!: Key;
   private lbPrev = false;
-  private activeHud?: { g: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; shown: string };
   /** Sinergias activas (ids) para avisar cuando aparece una nueva. */
   private synergies: string[] = [];
   /** Efectos especiales de las sinergias activas y quien los hace en la partida (synergyRuntime.ts). */
@@ -1060,29 +1027,6 @@ export class GameScene extends Phaser.Scene {
   private adminBadge?: { g: Phaser.GameObjects.Graphics; t: Phaser.GameObjects.Text; shown: string };
   private adminNames = new Map<number, string>();
 
-  private hud: Phaser.GameObjects.Text[] = [];
-  /** HUD: nombre, progreso y PS en un cuadro arriba a la izquierda. */
-  private nameText!: Phaser.GameObjects.Text;
-  private hpText!: Phaser.GameObjects.Text;
-  private progressHud!: Phaser.GameObjects.Text;
-  private hpBar!: ReturnType<typeof addHpBar>;
-  private invText!: Phaser.GameObjects.Text;
-  /** Iconos de los objetos pasivos en el HUD. */
-  private invIcons: Phaser.GameObjects.GameObject[] = [];
-  private activeIcon?: Phaser.GameObjects.Image;
-  /** Fondo de cada ranura de poder y lo que muestra (para no redibujarlo en cada fotograma). */
-  private slotBoxes: Phaser.GameObjects.Graphics[] = [];
-  private slotShown: string[] = [];
-  /** Nombre del tipo de cada poder (Volador y Veneno se confundían solo por el color). */
-  private slotTypes: Phaser.GameObjects.Text[] = [];
-  private slotIcons: (Phaser.GameObjects.Image | undefined)[] = [];
-  /** Botón con el que se lanza cada poder (tecla o botón del mando, según con qué juegues). */
-  private slotBadges: Phaser.GameObjects.Text[] = [];
-  /** Glifos pixel art de la tecla o botón de cada ranura de poder. */
-  private slotGlyphs: (Phaser.GameObjects.Container | undefined)[] = [];
-  /** Botón de la bomba, la poción y el objeto activo (tecla o botón del mando), junto a cada uno en el HUD. */
-  private actionBadges: { g: Phaser.GameObjects.Graphics; t: Phaser.GameObjects.Text; x: number; y: number; pad: string; action: 'active' | 'bomb' | 'potion' | 'parry' | 'ball' | 'mega'; maxW: number; gl?: Phaser.GameObjects.Container }[] = [];
-  private badgeShown = '';
   private banner!: Phaser.GameObjects.Text;
   private toasts?: ToastStack | BigHud;
   /** Quita el aviso de "sin conexión" al salir de la escena. */
@@ -1092,7 +1036,7 @@ export class GameScene extends Phaser.Scene {
   private minimap!: Phaser.GameObjects.Graphics;
   private mapBake!: Phaser.GameObjects.RenderTexture;
   /** Columna derecha entera: el mapa nunca sale de ella (y sus motivos asoman un poco por arriba y por la izquierda). */
-  private mapBakeRect = CLASSIC_MAP_RECT;
+  private mapBakeRect: HudRect = { x: 0, y: 0, w: 1, h: 1 };
   /** Hasta dónde baja el mapa dibujado (los hay de una fila y de muchas). */
   private mapBottom = 0;
   /** «Modo automático» (solo móvil, data/autoMode.ts): ajuste guardado, último poder lanzado solo, dirección anterior
@@ -1106,18 +1050,11 @@ export class GameScene extends Phaser.Scene {
   /** HUD (T30/N8): capa en coordenadas reales, con su propia cámara sin zoom, en las franjas de alrededor de la sala. */
   private hudLayer!: Phaser.GameObjects.Container;
   private hudCam?: Phaser.Cameras.Scene2D.Camera;
-  /** Pantalla ancha: cámaras de los paneles izquierdo y derecho del HUD (hudCam pinta el centro). */
-  private hudSideCams: Phaser.Cameras.Scene2D.Camera[] = [];
-  /**
-   * Táctil con el lienzo ensanchado sin bandas (rama `movilhud`): los controles táctiles se pintan en esta capa con
-   * una cámara sin zoom (coordenadas de pantalla), así no se parten entre las cámaras escaladas de los paneles.
-   */
-  private touchLayer?: Phaser.GameObjects.Container;
-  private touchCam?: Phaser.Cameras.Scene2D.Camera;
-  /** Zoom de la cámara de la sala: GAME_ZOOM, o más en móvil con «Zoom de la sala» (y entonces sigue al jugador). */
-  private camZoom = GAME_ZOOM;
-  /** Interfaz grande (Ajustes, solo en ordenador): la sala ocupa la pantalla y el HUD va en sus esquinas (bigHud.ts). */
-  private big = false;
+  /** Zoom de la cámara de la sala (BIG_ZOOM), y cuánto lo sube «Zoom de la sala» en móvil (entonces sigue al jugador). */
+  private camZoom: number = BIG_ZOOM.room;
+  private roomZoom = 1;
+  /** Con dedos: se ha tocado el botón de usar. */
+  private useTapped = false;
   private bigHud?: BigHud;
   /** El clic izquierdo empezó fuera del HUD: se sigue disparando aunque el puntero pase por encima. */
   private mouseFire = false;
@@ -1184,18 +1121,15 @@ export class GameScene extends Phaser.Scene {
     this.invulnUntil = 0;
     this.parry = newParry();
     this.charges = this.newCharges();
-    this.parryHud = undefined;
     // El combo empieza en cada piso y en cada partida (antes se arrastraba incluso de una partida a la siguiente);
     // el máximo de la partida va en los contadores (noteCombo)
     this.combo = newCombo();
     this.dash = newDash();
-    this.dashHud = undefined;
     this.dpadDownPrev = false;
     this.rightDownAt = -1;
     this.threatG = undefined;
     this.parryShieldFx = undefined;
     this.adrenaline = newAdrenaline();
-    this.adrenalineHud = undefined;
     this.dexIndex = undefined;
     this.dexDefeated = new Set(loadDefeated());
     loadCollectionIndex().then((ix) => void (this.dexIndex = buildDexIndex(ix))).catch(() => undefined);
@@ -1218,7 +1152,6 @@ export class GameScene extends Phaser.Scene {
     this.challengeWave = 0;
     this.active = null;
     this.lbPrev = false;
-    this.activeHud = undefined;
     this.synergies = [];
     this.synFx = emptyFx();
     this.synFound = loadSynergiesFound();
@@ -1238,14 +1171,6 @@ export class GameScene extends Phaser.Scene {
     this.overHud = false;
     this.transitioning = false;
     this.padPrev = [false, false, false, false];
-    this.hud = [];
-    this.slotBoxes = [];
-    this.slotShown = [];
-    this.slotTypes = [];
-    this.slotIcons = [];
-    this.slotBadges = [];
-    this.actionBadges = [];
-    this.badgeShown = '';
     this.floorItems = [];
     this.doorMap.clear();
     this.visited.clear();
@@ -1255,8 +1180,6 @@ export class GameScene extends Phaser.Scene {
     this.trapdoor = undefined;
     this.towerArrow = undefined;
     this.guide = undefined;
-    this.invIcons = [];
-    this.activeIcon = undefined;
     this.finale = undefined;
     this.finaleMembers = [];
     this.finalePh = 1;
@@ -1331,21 +1254,15 @@ export class GameScene extends Phaser.Scene {
     // La sala ocupa el centro de la pantalla; alrededor quedan las franjas del HUD
     for (const c of [...this.cameras.cameras]) if (c !== this.cameras.main) this.cameras.remove(c);
     this.hudCam = undefined;
-    this.hudSideCams = [];
-    this.touchCam = undefined;
-    this.touchLayer = undefined;
-    // Ajustes de vista en móvil: zoom de la sala y tamaño de la interfaz (en escritorio, factor 1)
+    // Ajustes de vista en móvil: zoom de la sala y tamaño de la letra (en escritorio, factor 1)
     const view = loadMobileView();
     const mobileView = touchOnlyDevice();
-    // Interfaz grande o clásica (Ajustes); en móvil, siempre la clásica con sus controles táctiles
-    this.big = !mobileView && loadFx().hud === 'big';
-    setBigView(this.big);
+    this.roomZoom = viewFactor(view.roomZoom, mobileView);
     this.bigHud = undefined;
     this.foeRings = [];
     this.covers = [];
     this.stages.clear();
-    this.camZoom = this.big ? BIG_ZOOM.room : GAME_ZOOM * viewFactor(view.roomZoom, mobileView);
-    setHudUiScale(viewFactor(view.uiSize, mobileView));
+    this.camZoom = BIG_HUD.zoom * this.roomZoom;
     {
       const v = gameViewport();
       this.cameras.main.setViewport(v.x, v.y, v.w, v.h).setZoom(this.camZoom).centerOn(DCX, DCY);
@@ -1412,17 +1329,12 @@ export class GameScene extends Phaser.Scene {
     this.storiesSeen = [...(r?.storiesSeen ?? this.carry?.storiesSeen ?? [])];
     this.route = r ? r.route : (this.carry?.route ?? null);
     this.routesTaken = [...(r?.routesTaken ?? this.carry?.routesTaken ?? [])];
-    this.powerMeterHud = undefined;
     this.megaPulseAt = 0;
     this.megaKey = null;
     this.megaCine = undefined;
     this.megaLookGate = null;
     this.megaGlowAt = 0;
     this.dpadUpPrev = false;
-    this.megaHud = undefined;
-    this.megaZone = undefined;
-    this.powerSelIcon = undefined;
-    this.powerSelHud = undefined;
     this.dpadSidePrev = 0;
     this.darkAuraStop = undefined;
     this.minibossKind = undefined;
@@ -2427,7 +2339,7 @@ export class GameScene extends Phaser.Scene {
         else o.cameraFilter |= cam;
       }
     }
-    if (this.big) this.coverAround([...all].map((id) => this.floor.rooms[id]));
+    this.coverAround([...all].map((id) => this.floor.rooms[id]));
   }
 
   // --- Eventos de la T48: fuente, huevo, sala del tiempo y ayudante ---
@@ -2851,18 +2763,6 @@ export class GameScene extends Phaser.Scene {
     this.checkClear();
   }
 
-  /** Poké Ball del HUD: a color si se puede lanzar, apagada si ya capturaste o estás esperando. */
-  private paintBall(time: number) {
-    const h = this.ballHud;
-    if (!h) return;
-    const state = canThrow(this.capture, time);
-    if (h.shown === state) return;
-    h.shown = state;
-    const a = state === 'ok' ? 1 : 0.3;
-    h.g.clear();
-    drawBallIcon(h.g, h.x, h.y, a, state === 'done');
-  }
-
   /** Ayudante del huevo: sigue al jugador y ataca al enemigo más cercano. Se crea si su dibujo está cargado. */
   private spawnAlly() {
     this.ally?.sprite.destroy();
@@ -3248,19 +3148,6 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.ignore(this.hudLayer);
     const hudCam = this.cameras.add(0, 0, W, H).setName('hud');
     this.hudCam = hudCam;
-    // Pantalla ancha (data/wideLayout.ts): el HUD se pinta con tres cámaras (panel izquierdo, centro y panel
-    // derecho) para pegar los paneles a los bordes reales. El id de hudCam lleva también los bits de las otras
-    // dos, así «ignore» y «cameraFilter &= ~hudCam.id» valen para las tres sin tocar el resto del código.
-    // Paneles más grandes en ancho: hasta 3 cámaras por lado (un tramo cada una, ver hudPanelSlices)
-    this.hudSideCams = [0, 1, 2, 3, 4, 5].map((i) => this.cameras.add(0, 0, HUD.left.w, H).setName(`hud-side-${i}`));
-    // La cámara táctil se crea antes de juntar los ids: Phaser da a cada cámara nueva el primer bit que no es el id
-    // de ninguna otra, y con hudCam ya sumado (254) su bit 2 parecía libre. La táctil se quedaba con él y, al ignorar
-    // hudCam su capa, la ignoraba también ella: los botones táctiles no se veían.
-    // Y se guarda ya: layoutHudCams elige los tramos del panel según haya cámara táctil, y sin ella ponía los de
-    // escritorio mientras los botones usaban los táctiles (Parry y Esquiva acababan encima de la primera ranura).
-    const touchCam = touchOnlyDevice() && TOUCH_HUD_SCALE_ENABLED ? this.cameras.add(0, 0, W, H).setName('touch').setVisible(false) : undefined;
-    this.touchCam = touchCam;
-    for (const c of this.hudSideCams) (hudCam as { id: number }).id |= c.id;
     this.layoutHudCams();
     hudCam.ignore(this.children.list.filter((o) => o !== this.hudLayer));
     const onAdded = (go: Phaser.GameObjects.GameObject) => go !== this.hudLayer && hudCam.ignore(go);
@@ -3269,21 +3156,8 @@ export class GameScene extends Phaser.Scene {
     const hud = <T extends Phaser.GameObjects.GameObject>(o: T, parent = this.hudLayer): T => {
       parent.add(o);
       o.cameraFilter &= ~hudCam.id;
-      this.tagHudFont(o);
       return o;
     };
-    // Táctil: capa y cámara propias para los controles cuando el HUD va escalado (ver touchLayer). La cámara no
-    // pinta nada más; sin HUD escalado está apagada y los controles siguen en la capa del HUD como siempre.
-    if (touchCam) {
-      const touchLayer = this.add.container(0, 0).setDepth(51);
-      this.cameras.main.ignore(touchLayer);
-      hudCam.ignore(touchLayer);
-      touchCam.ignore(this.children.list.filter((o) => o !== touchLayer));
-      const onAddedTouch = (go: Phaser.GameObjects.GameObject) => go !== touchLayer && touchCam.ignore(go);
-      this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, onAddedTouch);
-      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.events.off(Phaser.Scenes.Events.ADDED_TO_SCENE, onAddedTouch));
-      this.touchLayer = touchLayer;
-    }
     const txt = (x: number, y: number, size: number, color: string = '#f8f8f8', bold = false) =>
       hud(this.add.text(x, y, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : 'normal', color }));
     const over = <T extends Phaser.GameObjects.Zone | Phaser.GameObjects.Text>(o: T): T => {
@@ -3292,51 +3166,13 @@ export class GameScene extends Phaser.Scene {
       return o;
     };
 
-    this.themeHud(hud);
-    this.bigHud = this.big ? this.buildBigHud(hud, over) : undefined;
-    if (!this.bigHud) this.buildClassicHud(hud, txt, over);
-    // Modo admin: distintivo arriba (clic: panel). Solo existe en dev o con la cuenta admin.
-    if (adminAllowed()) {
-      const g = hud(this.add.graphics());
-      const A = this.adminBadgeAt();
-      const t = txt(A.x + A.w / 2, A.y + A.h / 2, 13, '#ffffff', true).setOrigin(0.5);
-      this.adminBadge = { g, t, shown: '' };
-      over(hud(this.add.zone(A.x + A.w / 2, A.y + A.h / 2, A.w, A.h).setInteractive({ useHandCursor: true }))).on('pointerdown', () => this.openAdminPanel());
-    }
-    {
-      // Combo: en la interfaz clásica, en la esquina superior izquierda de la sala; en la grande, encima de los poderes
-      const k = GAME_VIEW.w / VIEW.w;
-      const at = this.big ? { x: BIG_HUD.combo.x + 8, y: BIG_HUD.combo.y + 34 } : { x: GAME_VIEW.x + (ROOM.x + 22) * k, y: GAME_VIEW.y + (ROOM.y + 36) * k };
-      const big = this.bigHud;
-      this.comboHud = new ComboHud(this, at.x, at.y, FONT, big ? (o) => big.adoptIn('bottomRight', o) : hud, this.big);
-      // T84: contador de la cadena shiny, debajo del combo (la estrella la pinta shinyChainBadge a su izquierda)
-      const chain = this.big ? { x: BIG_HUD.chain.x + 22, y: BIG_HUD.chain.y + 4, size: 20 } : { x: at.x + 18, y: at.y + 92, size: 16 };
-      this.shinyChainHud = hud(
-        this.add.text(chain.x, chain.y, '', { fontFamily: FONT, fontSize: `${chain.size}px`, color: '#ffd34d', stroke: '#000000', strokeThickness: 4 }),
-      ).setVisible(false);
-    }
-    // Minimapa arriba a la derecha
-    // El Graphics solo guarda el dibujo; en pantalla sale la imagen, que se repinta cuando cambia el mapa (drawMap)
-    this.minimap = hud(this.add.graphics().setVisible(false));
-    this.mapBakeRect = this.big ? { x: BIG_HUD.map.x - 16, y: 0, w: W - BIG_HUD.map.x + 16, h: BIG_HUD.map.y + BIG_HUD.map.h + 8 } : CLASSIC_MAP_RECT;
-    this.mapBake = hud(addBakeTarget(this, this.mapBakeRect));
-    this.bigHud?.adoptIn('topRight', this.mapBake);
+    this.themeHud();
+    this.hudKit = { hud, txt, over };
+    this.buildHud();
     onGpuRestored(this, () => this.drawMap());
-    // Modo automático (solo móvil): botón pequeño en la franja de arriba, a la derecha de la barra del jefe
-    if (this.touch) {
-      const r = GameScene.AUTO_BTN;
-      const g = hud(this.add.graphics());
-      const t = txt(r.x + r.w / 2 + 10, r.y + r.h / 2, hudFont(16), '#f8f8f8', true).setOrigin(0.5);
-      this.autoBtn = { g, t, shown: '' };
-      const z = hud(this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive());
-      z.on('pointerdown', () => this.toggleAuto());
-      const tip = txt(0, 0, hudFont(16), '#ffe9a8', true).setOrigin(1, 0).setShadow(2, 2, '#000000', 0).setDepth(5).setVisible(false);
-      this.mapTip = { t: tip, until: 0 };
-      this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-        // El minimapa está en el diseño del HUD: con los paneles escalados se pasa el toque a ese diseño
-        const d = this.hudPoint(p.x, p.y);
-        this.tapMinimap(d.x, d.y);
-      });
+    if (touchOnlyDevice()) {
+      this.touch = new TouchControls(this, (o) => void hud(o), () => this.touchBlocked());
+      this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.tapMinimap(p.x - OFF, p.y));
       // Se vuelve a leer al empezar y al volver de la pausa (se puede cambiar en Ajustes desde ella)
       this.auto = loadAutoMode();
       const reload = () => {
@@ -3350,21 +3186,14 @@ export class GameScene extends Phaser.Scene {
         this.events.off(Phaser.Scenes.Events.WAKE, reload);
       });
       this.drawAutoBtn();
-    }
+    } else this.touch = undefined;
     // Contador de FPS (Ajustes > Mostrar FPS), abajo a la derecha
     if (loadFx().showFps) this.fpsText = hud(this.add.text(W - 8, H - 6, '', { fontFamily: FONT, fontSize: '16px', color: '#9fe39a' }).setOrigin(1, 1));
     // Apagado con `alpha` y no con el relleno transparente: así Phaser no lo pinta (a pantalla completa) mientras no se ve
-    this.hurtFlash = hud(this.add.rectangle(GAME_VIEW.x + GAME_VIEW.w / 2, GAME_VIEW.y + GAME_VIEW.h / 2, this.big ? LW : GAME_VIEW.w, GAME_VIEW.h, 0xff2a2a).setAlpha(0));
-    // Avisos (T37): tarjetas en la franja derecha, bajo el minimapa
-    this.toasts?.clear();
+    this.hurtFlash = hud(this.add.rectangle(CX, CY, LW, H, 0xff2a2a).setAlpha(0));
     this.offlineOff?.();
     this.offlineOff = onOfflineData(() => this.notifyOffline());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.offlineOff?.());
-    this.toasts = this.bigHud ?? new ToastStack(this, HUD.right.x + HUD.pad, 200, HUD.right.w - HUD.pad * 2, (box, parts) => {
-      this.hudLayer.add(box);
-      if (this.hudCam) for (const o of [box, ...parts]) o.cameraFilter &= ~this.hudCam.id;
-      // En táctil, como mucho dos avisos y con letra legible (no bajan hasta Parry y Esquiva)
-    }, this.touch ? 2 : 4, (px) => hudFont(px));
     // Cartel del centro, solo para el fin de partida (como los diálogos de los juegos)
     this.bannerBox = hud(this.add.graphics());
     this.banner = hud(
@@ -3374,7 +3203,7 @@ export class GameScene extends Phaser.Scene {
         fontStyle: 'bold',
         color: HEX.text,
         align: 'center',
-        wordWrap: { width: GAME_VIEW.w - 200 },
+        wordWrap: { width: W - 520 },
       }),
     ).setOrigin(0.5);
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.leftButtonDown() && (this.mouseFire = !this.overHud));
@@ -3382,7 +3211,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => p.middleButtonDown() && this.doParry());
     // Esquiva con ratón: doble clic derecho (el clic derecho mantenido mueve hacia el cursor; el segundo toque impulsa)
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (this.touch || !p.rightButtonDown() || !this.inGameView(p)) return;
+      if (this.touch || !p.rightButtonDown()) return;
       const now = this.game.loop.time;
       if (this.rightDownAt >= 0 && now - this.rightDownAt <= 300) {
         this.rightDownAt = -1;
@@ -3398,11 +3227,8 @@ export class GameScene extends Phaser.Scene {
       if (this.shop.length === 0) this.shop = rollShop(this.rng(RNG.shop), new Set(this.passives), this.movePool, this.passivePool(), this.floorNum);
       this.buildShop(this.floor.rooms[this.floor.shopId]);
     }
-    // «Enter / A / clic: …» en un panel fijo abajo a la izquierda de la sala (antes flotaba sobre cada cosa; la franja
-    // de abajo es de los consejos)
-    this.prompt = this.big
-      ? new PromptPanel(this, BIG_PROMPT.x, BIG_PROMPT.y, BIG_PROMPT.maxW, (o) => this.toHud(o), 24, true)
-      : new PromptPanel(this, GAME_VIEW.x + 12, HUD.bottom.y - 34, GAME_VIEW.w - 24, (o) => this.toHud(o), hudFont(18));
+    // «Enter / A / clic: …» en un panel fijo abajo, en el centro (antes flotaba sobre cada cosa)
+    this.prompt = new PromptPanel(this, BIG_PROMPT.x, BIG_PROMPT.y, BIG_PROMPT.maxW, (o) => this.toHud(o), 24, true);
 
     // La sala actual tiene que estar puesta antes de la trampilla: su búsqueda de sitio mira en qué sala está cada punto
     // (al continuar una partida con el jefe vencido, this.current aún no existía y el juego se colgaba)
@@ -3838,8 +3664,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (this.ended || !this.player?.active || this.scene.isPaused()) return;
     if (!this.powerChoices().opts.includes(c)) return;
     this.powerSel = c;
-    if (this.megaHud) this.megaHud.shown = '';
-    if (this.powerSelHud) this.powerSelHud.shown = '';
     sfx('select');
     const why = this.powerWhy(c);
     const cost = c === 'mega' ? 'con la Mega Piedra' : `${powerCost(c, this.passives)} % del medidor`;
@@ -3872,15 +3696,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const { opts } = this.powerChoices();
     const press = powerPress(opts, this.powerSel);
     if (press.kind === 'none') return this.megaEvolve(); // sin formas: el aviso de siempre (te falta la piedra…)
-    // Interfaz grande (sin selector en pantalla): la primera pulsación elige y la siguiente la usa
-    if (press.kind === 'choose' && this.big) return this.cyclePower(1);
-    if (press.kind === 'choose') {
-      sfx('select');
-      if (this.powerSelHud) (this.powerSelHud.flashUntil = this.time.now + 1600), (this.powerSelHud.shown = '');
-      const dev = this.touch ? 'touch' : currentInput();
-      const how = dev === 'touch' ? 'toca una en el selector de abajo' : dev === 'gamepad' ? 'cámbiala con la cruceta izquierda/derecha' : `pulsa ${keyLabel(loadKeys().powerNext)}, o clic en el selector de abajo`;
-      return this.notify(`Elige qué forma usar: ${press.opts.map((o) => POWER_SEL_LABEL[o]).join(', ')}\n(${how})`, { kind: 'warning', icon: 'pokeball' });
-    }
+    // La primera pulsación elige y la siguiente la usa
+    if (press.kind === 'choose') return this.cyclePower(1);
     const sel = press.form;
     if (sel === 'mega') return this.megaEvolve();
     const why = powerBlock(this.powerForm, sel, this.powerContext());
@@ -3890,7 +3707,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   private startPower(choice: PowerChoice) {
     if (!spendPowerMeter(this.powerMeter, powerCost(choice, this.passives))) return;
-    if (this.powerMeterHud) this.powerMeterHud.shown = '';
     this.tutPanel?.event('transform');
     if (choice === 'z') return this.zMove();
     const tera = choice === 'tera' ? resolveTeraType(this.teraPick, this.biome.types, this.tearType, rawEffectiveness) : null;
@@ -4185,134 +4001,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
   }
 
-  /** T75: tira del medidor de poder con las formas de theme.ts (cuadro GBA); solo si llevas un objeto que lo use. */
-  private paintPowerMeter() {
-    const h = this.powerMeterHud;
-    if (!h) return;
-    const show = pickPower(this.powerForm, this.powerContext()) !== null;
-    const fill = powerMeterFill(this.powerMeter);
-    const key = `${show}:${Math.round(fill * 50)}${fill >= 1 && !lowFx() ? ':' + Math.floor(this.game.loop.time / 60) : ''}`;
-    if (h.shown === key) return;
-    h.shown = key;
-    h.g.clear();
-    if (!show) return;
-    drawBox(h.g, h.x, h.y, h.w, h.h, { fill: 0x1d2440 });
-    // Relleno con franjas, marcas del gasto de cada forma (Tera 60 %, Dinamax/Z 100 %) y destello al llenarse
-    drawPowerMeterFill(h.g, h.x, h.y, h.w, h.h, fill, this.game.loop.time);
-  }
-
-  /** Mega Piedra del HUD: solo si llevas la piedra y tu Pokémon tiene mega; brilla si se puede, se vacía mientras dura. */
-  private paintMega() {
-    const h = this.megaHud;
-    if (!h) return;
-    const ctx = this.megaContext();
-    // T75: el mismo botón sirve para Dinamax, Tera y Z: se ve si se ofrece alguna y brilla si alguna se puede
-    const offered = this.powerButtonOffered();
-    const on = powerFormActive(this.powerForm);
-    const pick = pickPower(this.powerForm, this.powerContext());
-    void pick;
-    void ctx;
-    // Brilla solo si la forma ELEGIDA se puede usar (no si se puede otra)
-    const curSel = this.powerChoices().sel;
-    const ready = !!curSel && this.powerWhy(curSel) === null;
-    const fill = on ? powerFormFill(this.powerForm) : 0;
-    const key = `${offered}:${ready}:${on}:${Math.round(fill * 20)}:${this.powerForm.usedThisFloor}:${this.powerSel}:${(ready || on) && !lowFx() ? Math.floor(this.game.loop.time / 80) : 0}`;
-    if (h.shown === key) return;
-    // Si cambia si se ofrece (coges o sueltas la piedra, evolucionas), se redibuja su etiqueta de tecla/botón
-    if (h.shown.split(':')[0] !== String(offered)) this.badgeShown = '';
-    h.shown = key;
-    h.g.clear();
-    this.megaZone?.setVisible(offered);
-    if (offered) this.tip('forms');
-    if (!offered) {
-      this.powerSelIcon?.setVisible(false);
-      return;
-    }
-    // Mega Piedra: esfera con la hélice del símbolo mega; aro dorado que se vacía mientras dura la forma.
-    // Si la forma elegida (o la automática) no es la mega, el dibujo de su objeto con el aro de estado
-    const used = this.powerForm.usedThisFloor && !on;
-    const st = used ? 'used' : on ? 'on' : ready ? 'ready' : 'idle';
-    const shownSel: PowerSel | null = on ? (this.powerForm.active === 'mega' ? 'mega' : this.powerForm.active) : this.powerChoices().sel;
-    if (!shownSel) {
-      // Varias formas y ninguna elegida: botón apagado (pulsarlo pide elegir en el selector de abajo)
-      this.powerSelIcon?.setVisible(false);
-      drawPowerSelHud(h.g, h.x, h.y, 'idle', 0, this.game.loop.time, 0x8a94a8);
-    } else if (shownSel === 'mega') {
-      this.powerSelIcon?.setVisible(false);
-      drawMegaStoneHud(h.g, h.x, h.y, st, fill, this.game.loop.time);
-    } else {
-      const item = shownSel === 'tera' ? TERA_GEM_ID : shownSel === 'z' ? Z_CRYSTAL_ID : DYNAMAX_BAND_ID;
-      const color = shownSel === 'tera' ? typeColor(powerFormTeraType(this.powerForm) ?? this.tearType) : shownSel === 'z' ? 0xffd34d : 0xe8384f;
-      drawPowerSelHud(h.g, h.x, h.y, st, fill, this.game.loop.time, color);
-      if (this.powerSelIcon) {
-        if (this.textures.exists(itemIconKey(item))) this.powerSelIcon.setTexture(itemIconKey(item));
-        this.powerSelIcon.setVisible(true).setAlpha(used ? 0.45 : 1);
-      }
-    }
-  }
-
-  /**
-   * Selector de formas de poder: una casilla con el icono pixel art de su objeto (Mega Piedra, Banda Dinamax,
-   * Teragema, Cristal Z) por cada forma disponible; la elegida con marco dorado; apagada si no se puede ahora; a la
-   * derecha, el nombre de la elegida y su estado (lista, activa o por qué no). Sin elegida (y varias), lo pide.
-   */
-  private paintPowerSel() {
-    const h = this.powerSelHud;
-    if (!h) return;
-    const { opts, sel } = this.powerChoices();
-    const on = powerFormActive(this.powerForm);
-    const flash = this.time.now < h.flashUntil ? Math.floor(this.time.now / 160) % 2 : -1;
-    const whys = opts.map((o) => this.powerWhy(o));
-    const key = `${opts.join(',')}|${sel}|${whys.join('|')}|${on}|${flash}|${!!this.touch}`;
-    if (h.shown === key) return;
-    h.shown = key;
-    h.g.clear();
-    const show = opts.length > 0;
-    h.title.setVisible(show);
-    h.label.setVisible(show);
-    h.icons.forEach((i) => i.setVisible(false));
-    h.zones.forEach((z) => z.setVisible(false).disableInteractive());
-    if (!show) return;
-    const sy = HUD.bottom.y + HUD.bottom.h / 2;
-    const gap = 8;
-    const total = opts.length * POWER_SLOT + (opts.length - 1) * gap;
-    const x0 = CX - total / 2 - 60;
-    h.title.setPosition(x0 - 12, sy).setText('Forma:');
-    opts.forEach((o, k) => {
-      const cx = x0 + POWER_SLOT / 2 + k * (POWER_SLOT + gap);
-      const chosen = o === sel;
-      const ready = whys[k] === null;
-      const half = POWER_SLOT / 2;
-      // Marco GBA: borde oscuro, fondo y, la elegida, aro dorado (parpadea si el botón pide elegir)
-      h.g.fillStyle(0x101828, 1).fillRect(cx - half - 2, sy - half - 2, POWER_SLOT + 4, POWER_SLOT + 4);
-      h.g.fillStyle(chosen ? 0x3a3060 : 0x1d2440, 1).fillRect(cx - half, sy - half, POWER_SLOT, POWER_SLOT);
-      if (chosen) {
-        h.g.lineStyle(3, 0xffd34d, 1).strokeRect(cx - half + 1.5, sy - half + 1.5, POWER_SLOT - 3, POWER_SLOT - 3);
-      } else if (flash === 1) {
-        h.g.lineStyle(2, 0xffffff, 0.9).strokeRect(cx - half + 1, sy - half + 1, POWER_SLOT - 2, POWER_SLOT - 2);
-      }
-      // Estado: punto verde (lista) o rojo (bloqueada / en recarga) en la esquina
-      h.g.fillStyle(0x101828, 1).fillRect(cx + half - 11, sy - half + 3, 8, 8);
-      h.g.fillStyle(ready ? 0x66bb6a : 0xe53935, 1).fillRect(cx + half - 10, sy - half + 4, 6, 6);
-      const item = o === 'mega' ? MEGA_STONE_ID : o === 'tera' ? TERA_GEM_ID : o === 'z' ? Z_CRYSTAL_ID : DYNAMAX_BAND_ID;
-      const icon = h.icons[k];
-      if (this.textures.exists(itemIconKey(item))) icon.setTexture(itemIconKey(item));
-      icon.setPosition(cx, sy).setVisible(true).setAlpha(ready || chosen ? 1 : 0.4);
-      const z = h.zones[k];
-      z.setPosition(cx, sy).setData('form', o).setVisible(true).setInteractive({ useHandCursor: true });
-    });
-    const lx = x0 + total + 14;
-    if (!sel) {
-      const how = this.touch || currentInput() === 'touch' ? 'toca una' : currentInput() === 'gamepad' ? 'cruceta ←/→' : `${keyLabel(loadKeys().powerNext)} o clic`;
-      h.label.setPosition(lx, sy).setColor('#ffcc80').setText(`Elige una forma (${how})`);
-      return;
-    }
-    const i = opts.indexOf(sel);
-    const active = on && (this.powerForm.active === sel || (sel === 'mega' && this.powerForm.active === 'mega'));
-    const st = active ? 'activa' : whys[i] === null ? 'lista' : (whys[i] ?? '');
-    h.label.setPosition(lx, sy).setColor(active || whys[i] === null ? '#a5d6a7' : '#ef9a9a').setText(`${POWER_SEL_LABEL[sel]}: ${st}`);
-  }
-
   // --- Guardado (como en Isaac: solo, en el hueco elegido) ---
 
   private toSaved(item: DroppedItem): SavedDrop {
@@ -4598,43 +4286,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Cámara: fija en la sala, o siguiendo al jugador dentro de los límites de la sala grande. */
   private setRoomCamera(room: Room) {
     const cam = this.cameras.main;
-    if (this.big) return this.setBigCamera(room);
-    if (!this.camFollows(room)) {
-      cam.stopFollow();
-      cam.removeBounds();
-      return;
-    }
-    // Sala grande, o sala normal con «Zoom de la sala» > 100 % (móvil): se sigue al jugador sin salir de la sala
-    const cells = room.group === undefined ? [room] : this.groupIds(room).map((id) => this.floor.rooms[id]);
-    const x0 = Math.min(...cells.map((r) => r.gx)) * VIEW.w;
-    const y0 = Math.min(...cells.map((r) => r.gy)) * VIEW.h;
-    const x1 = (Math.max(...cells.map((r) => r.gx)) + 1) * VIEW.w;
-    const y1 = (Math.max(...cells.map((r) => r.gy)) + 1) * VIEW.h;
-    cam.setBounds(x0, y0, x1 - x0, y1 - y0);
-    cam.setRoundPixels(true);
-    cam.startFollow(this.player, true, 0.12, 0.12);
-  }
-
-  /** Interfaz grande: zoom de cada sala (la normal se ve entera; las grandes y las arenas de jefe se recorren). */
-  private bigKind(room: Room): BigRoomKind {
-    return room.group === undefined ? 'room' : room.kind === 'boss' ? 'boss' : 'big';
-  }
-
-  /** Interfaz grande: zoom y límites de la cámara de una sala, y dónde queda centrada con el jugador en (x, y). */
-  private bigCamera(room: Room, x: number, y: number): { zoom: number; bounds: HudRect | null; cx: number; cy: number } {
-    const kind = this.bigKind(room);
-    const zoom = BIG_ZOOM[kind];
-    const i = this.interior(room);
-    if (kind === 'room') return { zoom, bounds: null, cx: i.cx, cy: i.cy };
-    const v = gameViewport();
-    const b = bigBounds(this.groupRect(room), kind, v.w, v.h);
-    const hw = v.w / zoom / 2;
-    const hh = v.h / zoom / 2;
-    return { zoom, bounds: b, cx: Phaser.Math.Clamp(x, b.x + hw, b.x + b.w - hw), cy: Phaser.Math.Clamp(y, b.y + hh, b.y + b.h - hh) };
-  }
-
-  private setBigCamera(room: Room) {
-    const cam = this.cameras.main;
     const c = this.bigCamera(room, this.player.x, this.player.y);
     this.camZoom = c.zoom;
     cam.setZoom(c.zoom);
@@ -4649,8 +4300,27 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     cam.startFollow(this.player, true, 0.12, 0.12);
   }
 
+  /** Zoom de cada sala (la normal se ve entera; las grandes y las arenas de jefe se recorren). */
+  private bigKind(room: Room): BigRoomKind {
+    return room.group === undefined ? 'room' : room.kind === 'boss' ? 'boss' : 'big';
+  }
+
+  /** Zoom y límites de la cámara de una sala, y dónde queda centrada con el jugador en (x, y). */
+  private bigCamera(room: Room, x: number, y: number): { zoom: number; bounds: HudRect | null; cx: number; cy: number } {
+    const kind = this.bigKind(room);
+    const zoom = (kind === 'room' ? BIG_HUD.zoom : BIG_ZOOM[kind]) * this.roomZoom;
+    const i = this.interior(room);
+    // Entera en pantalla, salvo en móvil con «Zoom de la sala»: entonces también se sigue al jugador
+    if (kind === 'room' && this.roomZoom <= 1) return { zoom, bounds: null, cx: i.cx, cy: i.cy };
+    const v = gameViewport();
+    const b = bigBounds(this.groupRect(room), kind, v.w, v.h, zoom);
+    const hw = v.w / zoom / 2;
+    const hh = v.h / zoom / 2;
+    return { zoom, bounds: b, cx: Phaser.Math.Clamp(x, b.x + hw, b.x + b.w - hw), cy: Phaser.Math.Clamp(y, b.y + hh, b.y + b.h - hh) };
+  }
+
   /**
-   * Interfaz grande: el paisaje del bioma sigue más allá de la sala y tapa las de al lado (roomCovers). Todas las casillas
+   * El paisaje del bioma sigue más allá de la sala y tapa las de al lado (roomCovers). Todas las casillas
    * usan la misma imagen pequeña: un solo tileSprite del tamaño del piso reservaba un lienzo de 5760 × 5760, y con él el
    * juego pasaba de 1 GB de memoria a 4.
    */
@@ -4660,66 +4330,21 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.covers = roomCovers(rooms).flatMap((r) => addOutside(this, this.biome, r.x, r.y, VIEW.w, VIEW.h, COVER_DEPTH));
   }
 
-  /** Botones táctiles por rehacer con el nuevo «Tamaño de la interfaz» (se hace al reanudar: con la escena en
-   * pausa, su capa DOM quedaría encima del menú). */
-  private touchRebuildPending = false;
-
   /**
    * «Zoom de la sala» y «Tamaño de la interfaz» (Ajustes, móvil) en el acto, sin tocar el estado de la partida:
-   * cámara (zoom, seguimiento y límites de la sala actual), letras del HUD, botones táctiles y minimapa.
+   * cámara (zoom, seguimiento y límites de la sala actual) y la interfaz, que se rehace con la letra nueva.
    */
   applyMobileView(): string {
     const view = loadMobileView();
-    const mob = touchOnlyDevice();
-    const cam = this.cameras.main;
-    this.camZoom = GAME_ZOOM * viewFactor(view.roomZoom, mob);
-    const oldUi = hudUiScale();
-    setHudUiScale(viewFactor(view.uiSize, mob));
-    const newUi = hudUiScale();
-    if (!this.player || !this.current || !this.hudLayer) return 'aún cargando: se aplicará al empezar';
-    const vp = gameViewport();
-    cam.setViewport(vp.x, vp.y, vp.w, vp.h).setZoom(this.camZoom);
-    this.setRoomCamera(this.current);
-    if (!this.camFollows(this.current)) {
-      const i = this.interior(this.current);
-      cam.centerOn(i.cx, i.cy);
-    }
-    // Letras del HUD: cada una se recalcula desde su tamaño de diseño con el nuevo factor, sin pasar de su tope
-    // (antes se multiplicaban ×1,5 sin tope y al 150 % se solapaban). Las que no salen de hudFont no cambian.
-    if (oldUi !== newUi) {
-      const walk = (o: Phaser.GameObjects.GameObject) => {
-        if (o instanceof Phaser.GameObjects.Text) {
-          const size = o.getData('hudSize') as number | undefined;
-          if (size !== undefined) o.setFontSize(hudFontAt(size, (o.getData('hudMax') as number | undefined) ?? Infinity, newUi));
-        } else if (o instanceof Phaser.GameObjects.Container) o.each(walk);
-      };
-      this.hudLayer.each(walk);
-      if (this.touch) {
-        this.touchRebuildPending = true;
-        if (this.scene.isPaused() || this.scene.isSleeping()) this.events.once(Phaser.Scenes.Events.RESUME, () => this.rebuildTouch());
-        else this.rebuildTouch();
-      }
-    }
-    this.drawMap();
-    return `zoom ${view.roomZoom} % (×${this.camZoom.toFixed(3)}) · interfaz ${view.uiSize} % (×${newUi})`;
-  }
-
-  /** Rehace los botones táctiles con el «Tamaño de la interfaz» actual (estado de la partida intacto). */
-  private rebuildTouch() {
-    if (!this.touchRebuildPending || !this.touch || this.ended) return;
-    this.touchRebuildPending = false;
-    this.touch.destroy();
-    this.touch = new TouchControls(this, (o) => void this.toHud(o), this.slotY(0), () => this.touchBlocked(), hudUiScale());
-    this.applyTouchView();
-    if (this.dashHud) this.dashHud.shown = '';
-    if (this.activeHud) this.activeHud.shown = '';
-    this.paintActive();
-    this.drawMap();
+    this.roomZoom = viewFactor(view.roomZoom, touchOnlyDevice());
+    if (!this.player || !this.current || !this.hudKit) return 'aún cargando: se aplicará al empezar';
+    this.buildHud();
+    return `zoom ${view.roomZoom} % (×${this.camZoom.toFixed(3)}) · interfaz ${view.uiSize} %`;
   }
 
   /** ¿La cámara sigue al jugador en esta sala? En las grandes siempre; en las normales, solo con zoom de móvil. */
   private camFollows(room: Room): boolean {
-    return room.group !== undefined || (!this.big && this.camZoom > GAME_ZOOM + 1e-6);
+    return room.group !== undefined || this.roomZoom > 1;
   }
 
   /** Cierra o abre las puertas de toda la sala grande. */
@@ -5088,15 +4713,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (this.megaRoomId !== undefined && this.visited.has(this.megaRoomId) && !this.eventsDone.has(megaStoneDoneKey(this.megaRoomId))) marks.set(this.megaRoomId, ROOM_EVENT_COLOR.megaStone);
     // T56: salas con regla, en cuanto se ven en el mapa y hasta limpiarlas
     for (const [id, rule] of this.roomRules) if (!this.cleared.has(id)) marks.set(id, ROOM_RULE_COLOR[rule]);
-    // Móvil: un 60 % más grande (lo que quepa en la franja, sin bajar hasta Parry y Esquiva) y con píxel entero
-    const mob = !!this.touch;
+    // Móvil: más grande (lo que quepa en su esquina) y con píxel entero
+    const mob = BIG_HUD.touch;
     const big = this.bigHud;
     const m = BIG_HUD.map;
-    const at = big
-      ? { right: m.x + m.w, top: m.y, scale: 1.6, maxW: m.w, maxH: m.h }
-      : { right: W - (mob ? 6 : HUD.pad), top: HUD.pad, scale: mob ? MOBILE_MAP.scale : 1.5, maxW: HUD.right.w - (mob ? 12 : HUD.pad * 2), maxH: mob ? MOBILE_MAP.maxH : undefined };
-    const bottom = drawMinimap(this.minimap, this.floor, this.current.id, this.visited, at.right, at.top, hidden, at.scale, at.maxW, marks, (o) => (big ? big.adoptIn('topRight', o) : this.toHud(o)), {
-      maxH: at.maxH,
+    const bottom = drawMinimap(this.minimap, this.floor, this.current.id, this.visited, m.x + m.w, m.y, hidden, mob ? MOBILE_MAP.scale : 1.6, m.w, marks, (o) => (big ? big.adoptIn('topRight', o) : this.toHud(o)), {
+      maxH: m.h,
       crisp: mob,
       trail: this.trail,
       cleared: this.cleared,
@@ -5106,7 +4728,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     });
     paintBake(this.mapBake, this.minimap, this.mapBakeRect);
     this.mapBottom = bottom;
-    this.toasts?.setTop(bottom + 16);
   }
 
   /** Cierra o abre las puertas de la sala. Con `animate`, los barrotes caen con un golpe o se retiran con polvo. */
@@ -5463,10 +5084,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const act = activeById(TUTORIAL_ACTIVE);
     if (act && !this.active) {
       this.active = { id: act.id, charge: act.charge };
-      if (this.activeHud) this.activeHud.shown = '';
     }
     this.refreshInventory();
-    if (this.megaHud) this.megaHud.shown = '';
     this.powerMeter.value = POWER_METER_MAX;
     this.stats = this.calcStats();
     this.hp = this.stats.maxHp;
@@ -5497,7 +5116,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       },
       onSkip: () => this.tutEnd(false),
       onStep: (prev) => this.tutStep(prev),
-      strip: this.big ? BIG_TUTORIAL : undefined,
+      strip: bigTutorial(),
     });
     this.tutTalkAt = this.time.now + 700;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => (this.tutProps = undefined));
@@ -5535,7 +5154,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Con una forma ya elegida, la primera pulsación transforma (si no, solo abriría la elección)
       const { opts, sel } = this.powerChoices();
       if (!sel && opts.length) this.powerSel = opts[0];
-      if (this.megaHud) this.megaHud.shown = '';
     }
     if (step.id === 'chest') this.keys = Math.max(1, this.keys);
     if (step.id === 'item') {
@@ -5544,9 +5162,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
   }
 
-  /** Dónde está en la pantalla lo que Nora señala (solo con la interfaz grande: en las demás, lo dice con palabras). */
+  /** Dónde está en la pantalla lo que Nora señala . */
   private tutSpotRect(spot: TutSpot | undefined): HudRect | undefined {
-    if (!spot || !this.big) return undefined;
+    if (!spot) return undefined;
     const B = BIG_HUD;
     const join = (rs: readonly HudRect[]): HudRect => {
       const [x, y] = [Math.min(...rs.map((r) => r.x)), Math.min(...rs.map((r) => r.y))];
@@ -5603,7 +5221,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (!this.powerForm.active && this.powerMeter.value < POWER_METER_MAX) {
       this.powerMeter.value = POWER_METER_MAX;
       this.zUsed = false;
-      if (this.powerMeterHud) this.powerMeterHud.shown = '';
     }
     this.hp = refillHp(this.hp, this.stats.maxHp);
     // Lo que pide el paso nunca falta: objeto activo cargado, una bomba, una poción
@@ -5665,75 +5282,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const state = loadTutorial();
     if (!shouldShowTip(state, id)) return this.nextTip();
     saveTutorial(markTipSeen(state, id));
-    if (this.bigHud) {
-      const tch = currentInput() === 'touch';
-      this.tipObjects = [this.bigHud.showTip(TIPS[id].title, bigTipText(id, tch), tch ? tipButtons(true) : BIG_TIP_BUTTONS, (all) => this.closeTip(all))];
-      this.tipTimer = this.time.delayedCall(11000, () => this.closeTip());
-      return;
-    }
-    // En la franja de abajo, debajo de la sala: no la tapa (T37)
-    const w = GAME_VIEW.w;
-    const x = GAME_VIEW.x;
-    const h = 56;
-    const y = H - h - 2;
-    const box = drawBox(this.add.graphics(), x, y, w, h, { radius: 12 }).setAlpha(0.96).setData('top', y);
-    const title = this.add.text(x + 20, y + h / 2, `Consejo · ${TIPS[id].title}`, { fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
-    const touch = !!this.touch || currentInput() === 'touch';
-    // El de las formas de poder, con las teclas y botones dibujados (glifos pixel) del dispositivo que usas
-    const text: Phaser.GameObjects.GameObject = id === 'forms'
-      ? new GlyphText(this, title.x + title.width + 14, y + h / 2, this.formsTipText(), { size: 14, color: HEX.text, bold: false, auto: false, maxWidth: w - title.width - 440 })
-      : this.add.text(title.x + title.width + 14, y + h / 2, tipText(id, touch).replace(/\n/g, ' '), {
-        fontFamily: FONT, fontSize: `${hudFont(14)}px`, color: HEX.text, wordWrap: { width: w - title.width - 440 },
-      }).setOrigin(0, 0.5);
-    const button = (bx: number, label: string, onClick: () => void) => {
-      const b = this.add.text(bx, y + h / 2, label, { fontFamily: FONT, fontSize: `${hudFont(16)}px`, fontStyle: 'bold', color: HEX.prize })
-        .setOrigin(1, 0.5).setPadding(8, 6).setInteractive({ useHandCursor: true });
-      b.on('pointerover', () => b.setColor(HEX.text));
-      b.on('pointerout', () => b.setColor(HEX.prize));
-      b.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
-        ev?.stopPropagation?.();
-        onClick();
-      });
-      return b;
-    };
-    const labels = tipButtons(touch);
-    const ok = button(x + w - 20, labels.ok, () => this.closeTip());
-    const off = button(ok.x - ok.width - 24, labels.off, () => this.closeTip(true));
-    // Móvil (letra más grande): si el texto no cabe en la franja de abajo, el cuadro crece hacia arriba lo justo
-    const textH = (text as Phaser.GameObjects.Text).height ?? 0;
-    if (textH + 16 > h) {
-      const h2 = Math.ceil(textH + 20);
-      const y2 = H - h2 - 2;
-      drawBox(box.clear(), x, y2, w, h2, { radius: 12 }).setData('top', y2);
-      for (const o of [title, text, ok, off]) (o as Phaser.GameObjects.Text).setY(y2 + h2 / 2);
-    }
-    this.tipObjects = [box, title, text, ok, off];
-    // Con la pausa abierta el consejo se esconde (su barra de ayuda va en la misma franja de abajo)
-    const objs = this.tipObjects;
-    const hideTip = () => objs.forEach((o) => (o as Phaser.GameObjects.Text).setVisible?.(false));
-    const showTip = () => objs.forEach((o) => o.active && (o as Phaser.GameObjects.Text).setVisible?.(true));
-    this.events.on(Phaser.Scenes.Events.PAUSE, hideTip);
-    this.events.on(Phaser.Scenes.Events.RESUME, showTip);
-    box.once(Phaser.GameObjects.Events.DESTROY, () => {
-      this.events.off(Phaser.Scenes.Events.PAUSE, hideTip);
-      this.events.off(Phaser.Scenes.Events.RESUME, showTip);
-    });
-    for (const o of this.tipObjects) {
-      this.hudLayer.add(o);
-      if (this.hudCam) o.cameraFilter &= ~this.hudCam.id;
-    }
-    this.tipTimer = this.time.delayedCall(9000, () => this.closeTip());
-  }
-
-  /** Texto del consejo de formas de poder con las teclas configuradas (o los botones del mando). */
-  private formsTipText(): string {
-    const k = loadKeys();
-    return byDevice({
-      keyboard: `{key:${keyLabel(k.mega)}} usa la forma elegida · {key:${keyLabel(k.powerNext)}} cambia: Mega, Dinamax, Teracristal o Z`,
-      mouse: 'Clic en el icono junto a la Poké Ball: usar · {mouse:right} o rueda sobre él: cambiar de forma',
-      gamepad: '{pad:dpad-up} usa la forma elegida · {pad:dpad-left} {pad:dpad-right} cambian: Mega, Dinamax, Teracristal o Z',
-      touch: 'Toca el icono junto a la Poké Ball para usarla; mantenlo para cambiar de forma',
-    });
+    if (!this.bigHud) return;
+    const tch = currentInput() === 'touch';
+    this.tipObjects = [this.bigHud.showTip(TIPS[id].title, bigTipText(id, tch), tch ? tipButtons(true) : BIG_TIP_BUTTONS, (all) => this.closeTip(all))];
+    this.tipTimer = this.time.delayedCall(11000, () => this.closeTip());
   }
 
   private closeTip(all = false) {
@@ -5766,12 +5318,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const look = this.itemLook(item);
     liftUp(this, this.player, look, (x, y) => {
       if (this.ended) return;
-      const LX = HUD.left.x + HUD.pad;
-      const LW = HUD.left.w - HUD.pad * 2;
-      const [tx, ty] =
-        item.kind === 'move' ? [HUD.right.x + HUD.right.w / 2, this.slotY(0) + 32] : item.kind === 'active' ? [LX + LW / 2, H - 71] : [LX + LW / 2, HL.itemsY];
-      const bt = this.bigHud?.target(item.kind === 'move' ? 'power' : item.kind === 'active' ? 'active' : 'item');
-      this.flyToHud(look.key, undefined, x, y, bt?.x ?? tx, bt?.y ?? ty, undefined, look.size * 1.6);
+      const to = this.bigHud?.target(item.kind === 'move' ? 'power' : item.kind === 'active' ? 'active' : 'item');
+      if (to) this.flyToHud(look.key, undefined, x, y, to.x, to.y, undefined, look.size * 1.6);
     });
   }
 
@@ -5824,7 +5372,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.slotReady[pf.at] = 0;
         if (pf.newAt >= 0) this.slotReady[pf.newAt] = 0;
         this.fusionFloor = this.floorNum;
-        this.slotShown = this.slotShown.map(() => '');
         this.stats = this.calcStats();
         const f = pf.result.fusion!;
         if (this.player) fusionFlash(this, this.player.x, this.player.y, typeColor(f.types[0]), typeColor(f.types[1]));
@@ -6305,7 +5852,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.slotReady[i] = 0;
         this.slotReady[j] = 0;
         if (!free) this.fusionFloor = this.floorNum;
-        this.slotShown = this.slotShown.map(() => '');
         this.stats = this.calcStats();
         const f = r.result.fusion!;
         if (this.player) fusionFlash(this, this.player.x, this.player.y, typeColor(f.types[0]), typeColor(f.types[1]));
@@ -6569,23 +6115,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.popup(src.x, src.y - ((src.getData('size') as number | undefined) ?? 60) * 0.6, '¡Aturdido!', 0xd8d8c0);
   }
 
-  /** Cuadro del parry: dorado cuando está listo; blanco con la ventana abierta; mientras recarga, una barra que se vacía. */
-  private paintParry() {
-    const h = this.parryHud;
-    if (!h) return;
-    const loop = this.game.loop.time;
-    const left = parryCooldownLeft(this.parry, loop);
-    const open = parryOpen(this.parry, loop);
-    const counter = this.parry.counterUntil > this.time.now;
-    // Redibujar solo cuando cambia algo que se vea (pasos de 1/20)
-    const key = `${Math.ceil(left * 20)}:${counter}:${open}`;
-    if (h.shown === key) return;
-    h.shown = key;
-    h.g.clear();
-    drawHudFrame(h.g, h.x, h.y, h.w, h.h, open ? 0xffffff : counter ? 0xff6b3d : left > 0 ? 0x4a5474 : COLORS.gold);
-    if (left > 0 && !open) h.g.fillStyle(0x8fa4e0, 1).fillRect(h.x + 9, h.y + h.h - 12, (h.w - 18) * left, 3);
-  }
-
   /**
    * Marcas de aviso del parry: sobre cada proyectil o enemigo que te va a dar pronto, un rombo pixel («prepárate»)
    * que se vuelve blanco y late cuando entra en la ventana del parry («¡ahora!»). Solo lo que se puede bloquear.
@@ -6657,33 +6186,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.dashTrailAt = this.time.now + (lowFx() ? 50 : 22);
     dashTrail(this, this.player, typeColor(this.shotType()));
     if (!lowFx()) dashSparks(this, this.player.x, this.player.y, -this.dash.dir.x, -this.dash.dir.y, typeColor(this.shotType()));
-  }
-
-  /** Cuadro de la esquiva: listo (claro), recargando (gris con barra que se vacía) y su tecla o botón. */
-  private paintDash() {
-    const h = this.dashHud;
-    if (!h) return;
-    const left = dashCooldownLeft(this.dash, this.time.now);
-    const device = currentInput();
-    const key = `${Math.ceil(left * 20)}:${device}`;
-    if (h.shown === key) return;
-    h.shown = key;
-    const g = h.g.clear();
-    const ready = left <= 0;
-    if (this.touch) return void this.touch.setDashReady(ready);
-    drawHudFrame(g, h.x, h.y, h.w, h.h, ready ? 0x3f9fe0 : 0x4a5474);
-    // Icono pixel: tres rayas de velocidad y una flecha
-    const ix = h.x + h.w - 44;
-    const iy = h.y + h.h / 2;
-    g.fillStyle(ready ? 0xffffff : 0x8c98b6, 1).fillRect(ix, iy - 6, 10, 3).fillRect(ix + 3, iy - 1, 12, 3).fillRect(ix, iy + 4, 10, 3);
-    g.fillRect(ix + 18, iy - 7, 3, 15).fillRect(ix + 21, iy - 5, 3, 11).fillRect(ix + 24, iy - 3, 3, 7).fillRect(ix + 27, iy - 1, 2, 3);
-    if (!ready) g.fillStyle(0x9fd3ff, 1).fillRect(h.x + 9, h.y + h.h - 12, (h.w - 18) * left, 3);
-    h.glyph?.destroy();
-    h.glyph = undefined;
-    if (device !== 'touch') {
-      const name = device === 'gamepad' ? 'pad:dpad-down' : `key:${keyLabel(loadKeys().dash)}`;
-      h.glyph = this.hudGlyph(h.x + 26, h.y + h.h / 2, name, 24, 44).setAlpha(ready ? 1 : 0.5);
-    }
   }
 
   // --- T56: salas con reglas especiales (level/roomRules.ts) ---
@@ -6792,113 +6294,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     adrenalineTrail(this, this.player.x, this.player.y);
   }
 
-  /** Barra de adrenalina con las formas de theme.ts: cuadro GBA y relleno naranja (rojo intenso mientras está activa). */
-  private paintAdrenaline() {
-    const h = this.adrenalineHud;
-    if (!h) return;
-    const fill = adrenalineFill(this.adrenaline);
-    const on = adrenalineActive(this.adrenaline);
-    const key = `${Math.round(fill * 40)}:${on}`;
-    if (h.shown === key) return;
-    h.shown = key;
-    h.g.clear();
-    gauge(h.g, h.x + 6, h.y + 6, h.w - 12, h.h - 12, fill, on ? 0xff3d3d : 0xff8a2a, { ticks: 4, edge: on ? 0xff8a3d : undefined });
-    h.text.setText(on ? '¡Adrenalina!' : 'Adrenalina').setColor(on ? '#fff3b0' : '#f8f8f8');
-  }
-
-  /** Cuadro del objeto activo abajo a la izquierda: color, nombre corto y carga por casillas. */
-  private paintActionBadges() {
-    const device = currentInput();
-    if (this.badgeShown === device) return;
-    this.badgeShown = device;
-    const keys = loadKeys();
-    for (const b of this.actionBadges) {
-      b.g.clear();
-      // T74: la etiqueta de la megaevolución solo si se ofrece (Mega Piedra y Pokémon con mega)
-      b.t.setVisible(false);
-      b.gl?.destroy();
-      b.gl = undefined;
-      if (b.action === 'mega' && !this.powerButtonOffered()) continue;
-      if (device === 'touch') continue;
-      // Glifo pixel art de la tecla o del botón (nunca más ancho que su hueco)
-      const pad = device === 'gamepad';
-      const name = pad ? (b.pad === '↑' ? 'pad:dpad-up' : `pad:${b.pad}`) : `key:${keyLabel(keys[b.action])}`;
-      b.gl = this.hudGlyph(b.x, b.y, name, 22, b.maxW);
-    }
-  }
-
-  private paintActive() {
-    const h = this.activeHud;
-    if (!h) return;
-    const a = this.active ? activeById(this.active.id) : undefined;
-    const key = a ? `${a.id}:${this.active!.charge}` : 'nada';
-    if (h.shown === key) return;
-    h.shown = key;
-    const g = h.g.clear();
-    // En táctil el cuadro se esconde (lo tapa el joystick): el botón «Activo» se ilumina cuando está cargado
-    g.setVisible(!this.touch);
-    h.text.setVisible(!this.touch);
-    this.touch?.setActiveReady(!!a, !!a && isCharged(this.active!.charge, a.charge));
-    if (this.touch) return void this.activeIcon?.setVisible(false);
-    const x = HUD.left.x + HUD.pad;
-    const bw = HUD.left.w - HUD.pad * 2;
-    const y = H - HUD.pad - 110;
-    drawHudFrame(g, x, y, bw, 110).setAlpha(a ? 1 : 0.6);
-    if (!a) {
-      this.activeIcon?.setVisible(false);
-      return void h.text.setText('Sin objeto activo');
-    }
-    const ready = isCharged(this.active!.charge, a.charge);
-    socket(g, x + 36, y + 40, 24, ready ? COLORS.gold : undefined);
-    if (!this.activeIcon || !this.activeIcon.active) {
-      this.activeIcon = this.add.image(x + 36, y + 40, itemIconKey(a.id)).setScale(2.4);
-      this.hudLayer.add(this.activeIcon);
-      if (this.hudCam) this.activeIcon.cameraFilter &= ~this.hudCam.id;
-    }
-    this.activeIcon.setTexture(this.textures.exists(itemIconKey(a.id)) ? itemIconKey(a.id) : iconKey('pokeball')).setVisible(true).setAlpha(ready ? 1 : 0.5);
-    const sw = (bw - 32) / a.charge;
-    for (let k = 0; k < a.charge; k++) {
-      g.fillStyle(k < this.active!.charge ? 0x3fc35a : 0x404a5c, 1).fillRect(x + 16 + k * sw, y + 80, sw - 4, 12);
-    }
-    h.text.setText(`${shorten(a.name, 12)}\n${ready ? '¡LISTO!' : `${this.active!.charge}/${a.charge}`}`);
-  }
-
   private refreshInventory() {
     const counts = new Map<string, number>();
     for (const id of this.passives) counts.set(id, (counts.get(id) ?? 0) + 1);
-    // Iconos de los objetos en rejilla (con "x2" si se repiten); el texto queda vacío
-    this.invIcons.forEach((o) => o.destroy());
-    this.invIcons = [];
-    if (this.bigHud) {
-      this.bigHud.setItems(`Objetos ${slotsLabel(this.passives, this.bossesBeaten)}`, [...counts].map(([id, n]) => ({ id, n, level: levelOf(this.itemLevels, id) })));
-      return;
-    }
-    // T73: huecos ocupados / disponibles encima de los iconos
-    this.invText.setText(`Objetos ${slotsLabel(this.passives, this.bossesBeaten)}`);
-    const LX = HUD.left.x + HUD.pad;
-    const LW = HUD.left.w - HUD.pad * 2;
-    // Rejilla de data/hudLayout.ts: debajo del título, repartida en todo el ancho (4 por fila)
-    const cells = itemGrid(counts.size, LW);
-    [...counts].forEach(([id, n], k) => {
-      const x = LX + cells[k].x;
-      const y = cells[k].y;
-      const key = this.textures.exists(itemIconKey(id)) ? itemIconKey(id) : iconKey('bag');
-      const img = this.add.image(x, y, key);
-      // El icono cabe en su círculo sea cual sea el tamaño de su textura
-      img.setScale(Math.min(2.2, (HUD_ITEM_R * 2 - 6) / Math.max(1, img.width, img.height)));
-      const hole = this.add.graphics();
-      socket(hole, x, y, HUD_ITEM_R);
-      const objs: Phaser.GameObjects.GameObject[] = [hole, img];
-      // T73: nivel de mejora de la forja («+2») arriba a la izquierda del icono
-      const lv = levelOf(this.itemLevels, id);
-      if (lv > 0) objs.push(this.add.text(x - 18, y - 16, `+${lv}`, { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: '#ffcc80' }).setOrigin(0, 0).setStroke('#101828', 4));
-      if (n > 1) objs.push(this.add.text(x + 18, y + 16, `x${n}`, { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(1, 1).setStroke('#101828', 4));
-      for (const o of objs) {
-        this.hudLayer.add(o);
-        if (this.hudCam) o.cameraFilter &= ~this.hudCam.id;
-        this.invIcons.push(o);
-      }
-    });
+    this.bigHud?.setItems(`Objetos ${slotsLabel(this.passives, this.bossesBeaten)}`, [...counts].map(([id, n]) => ({ id, n, level: levelOf(this.itemLevels, id) })));
   }
 
   // --- Navegación entre salas ---
@@ -7076,8 +6475,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.cameras.main.stopFollow();
     this.cameras.main.removeBounds();
     // Interfaz grande: cada sala tiene su zoom, y en las que se recorren la cámara va ya a donde seguirá al jugador
-    const to = this.big ? this.bigCamera(next, x, y) : { zoom: this.camZoom, cx: n.cx, cy: n.cy };
-    if (this.big) this.cameras.main.zoomTo(to.zoom, 300, 'Sine.easeInOut', true);
+    const to = this.bigCamera(next, x, y);
+    this.cameras.main.zoomTo(to.zoom, 300, 'Sine.easeInOut', true);
     this.cameras.main.pan(to.cx, to.cy, 300, 'Sine.easeInOut', true, (_cam: unknown, progress: number) => {
       if (progress < 1) return;
       this.transitioning = false;
@@ -8609,7 +8008,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (b.shown === key) return;
     b.shown = key;
     b.g.clear();
-    const A = this.adminBadgeAt();
+    const A = ADMIN_BADGE;
     if (key === 'cheat') drawAdminPlate(b.g, A.x, A.y, A.w, A.h);
     else b.g.fillStyle(0x1a0d12, 0.55).fillRect(A.x, A.y + 2, A.w, A.h - 4);
     b.t.setText(key === 'cheat' ? '   PARTIDA ADMIN' : 'ADMIN (F9)').setAlpha(key === 'cheat' ? 1 : 0.7).setX(A.x + A.w / 2);
@@ -8722,8 +8121,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       else this.passives.push(MEGA_STONE_ID);
     }
     this.refreshInventory();
-    if (this.megaHud) this.megaHud.shown = '';
-    this.badgeShown = '';
   }
 
   /** Panel admin: da las piezas de una sinergia (objetos sin mirar los huecos y, si pide poder, uno de ese tipo). */
@@ -8775,7 +8172,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       { label: () => `Megaevolucionar${megaFormName(this.formId) ? '' : ' (tu Pokémon no tiene mega)'}`, run: () => this.adminPower('mega') },
       { label: () => `Dar la Mega Piedra${this.passives.includes(MEGA_STONE_ID) ? ' (ya la llevas)' : ''}`, run: () => (this.adminGiveStone(), 'Mega Piedra en la bolsa.') },
       { label: () => 'Megaevolucionar al jefe de la sala', run: () => (window as unknown as { __POKEISAAC_DEBUG__?: { forceMega: () => string } }).__POKEISAAC_DEBUG__?.forceMega() ?? 'Sin consola de depuración.' },
-      { label: () => 'Llenar el medidor de poder', run: () => (this.adminCheat(), (this.powerMeter.value = POWER_METER_MAX), this.powerMeterHud && (this.powerMeterHud.shown = ''), 'Medidor lleno.') },
+      { label: () => 'Llenar el medidor de poder', run: () => (this.adminCheat(), (this.powerMeter.value = POWER_METER_MAX), 'Medidor lleno.') },
       { label: () => `Jugar con el inicial oscuro: ${this.dark ? 'Sí' : 'No'}`, run: () => this.adminDark() },
       { label: () => `Siguiente enemigo / minijefe / jefe oscuro: ${adminNextDarkPending() ? 'Sí' : 'No'}`, run: () => (setAdminNextDark(!adminNextDarkPending()), adminNextDarkPending() ? 'El próximo que aparezca será oscuro.' : 'Sin forzar oscuro.') },
       { label: () => `Forma de poder ◀ ${ADMIN_FORMS[u.form][1]} ▶  (Enter: activar)`, adjust: (d) => (u.form = stepValue(u.form, d, 0, ADMIN_FORMS.length - 1)), run: () => this.adminPower(ADMIN_FORMS[u.form][0]) },
@@ -10734,7 +10131,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const make = (kind: GuideKind) => {
       const arrow = this.add.image(0, 0, `guide-arrow-${kind}`);
       const icon = this.add.image(0, 0, `guide-icon-${kind}`);
-      const text = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: `${hudFont(14)}px`, color: kind === 'boss' ? '#ffb0a0' : '#b8ffc8' }).setOrigin(0.5, 0).setStroke('#101828', 4);
+      const text = this.add.text(0, 0, '', { fontFamily: FONT, fontSize: '14px', color: kind === 'boss' ? '#ffb0a0' : '#b8ffc8' }).setOrigin(0.5, 0).setStroke('#101828', 4);
       const c = this.add.container(0, 0, [arrow, icon, text]).setDepth(40).setVisible(false);
       this.toHud(c);
       return { c, arrow, icon, text, state: '' };
@@ -10798,8 +10195,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const targets = gd.on ? this.guideTargets() : {};
     const cam = this.cameras.main;
     const view = { x: cam.x - OFF, y: cam.y, w: cam.width, h: cam.height };
-    const ui = hudUiScale() * (this.touch ? 1.25 : 1);
-    const px = Math.max(3, Math.round(4 * ui));
+    const px = this.touch ? 5 : 4;
     const size = 11 * px;
     const margin = size / 2 + 10;
     let prev: { x: number; y: number } | undefined;
@@ -11255,7 +10651,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     } else this.autoPrev = { x: 0, y: 0 };
     // Ratón: mantener el clic derecho lleva al personaje hacia el cursor
     const pointer = this.input.activePointer;
-    if (mx === 0 && my === 0 && pointer.rightButtonDown() && this.inGameView(pointer)) {
+    if (mx === 0 && my === 0 && pointer.rightButtonDown()) {
       const p = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
       const tx = p.x - this.player.x;
       const ty = p.y - this.player.y;
@@ -11321,10 +10717,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Centro Pokémon y tienda: Enter o A cerca del mostrador o de un artículo (A no lanza entonces el poder 1)
     // Bomba: E o RB (el clic va en el icono del HUD)
     const rbNow = hasPad && !!pad!.buttons[5]?.pressed;
-    if (Phaser.Input.Keyboard.JustDown(this.bombKey) || (rbNow && !this.rbPrev) || this.touch?.consume('bomb')) this.placeBomb();
+    if (Phaser.Input.Keyboard.JustDown(this.bombKey) || (rbNow && !this.rbPrev)) this.placeBomb();
     // Poción (T49): su tecla, pulsar el stick izquierdo (L3) o el botón táctil (el clic va en el HUD)
     const l3Now = hasPad && !this.tutPanel && !!pad!.buttons[10]?.pressed; // en el tutorial, L3 salta la guía
-    if (Phaser.Input.Keyboard.JustDown(this.potionKey) || (l3Now && !this.l3Prev) || this.touch?.consume('potion')) this.drinkPotion();
+    if (Phaser.Input.Keyboard.JustDown(this.potionKey) || (l3Now && !this.l3Prev)) this.drinkPotion();
     this.l3Prev = l3Now;
     // T65: Poké Ball con su tecla, pulsando el stick derecho (R3) o con clic en la del HUD
     const r3Now = hasPad && !this.tutPanel && !!pad!.buttons[11]?.pressed; // en el tutorial, R3 avanza la guía
@@ -11342,13 +10738,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.rbPrev = rbNow;
     // Objeto activo: Espacio o LB (el clic va en su cuadro)
     const lbNow = hasPad && !!pad!.buttons[4]?.pressed;
-    if (Phaser.Input.Keyboard.JustDown(this.activeKey) || (lbNow && !this.lbPrev) || this.touch?.consume('active')) this.useActive();
+    if (Phaser.Input.Keyboard.JustDown(this.activeKey) || (lbNow && !this.lbPrev)) this.useActive();
     this.lbPrev = lbNow;
     if (this.stats.homing > 0) this.steerShots(delta);
     this.synRt?.update(time);
     this.stepLootAll(time, delta);
     this.updateDarkness();
-    if (tickAdrenaline(this.adrenaline, delta, this.cleared.has(this.current.id))) this.adrenalineHud && (this.adrenalineHud.shown = '');
+    tickAdrenaline(this.adrenaline, delta, this.cleared.has(this.current.id));
     this.updatePowerForm();
     const ltNow = hasPad && (pad!.buttons[6]?.value ?? 0) > 0.5;
     const rtNow = hasPad && (pad!.buttons[7]?.value ?? 0) > 0.5;
@@ -11358,18 +10754,17 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     // T53: parry con su tecla, RT o el botón táctil (el clic central y el del HUD van por eventos del puntero).
     // RT sigue cerrando el consejo si hay uno: las dos cosas a la vez no estorban y así no hay que elegir.
-    if (Phaser.Input.Keyboard.JustDown(this.parryKey) || (rtNow && !this.triggerPrev[1]) || this.touch?.consume('parry')) this.doParry();
+    if (Phaser.Input.Keyboard.JustDown(this.parryKey) || (rtNow && !this.triggerPrev[1])) this.doParry();
     this.triggerPrev = [ltNow, rtNow];
     // Esquiva: su tecla (Mayús por defecto), la cruceta abajo (botón 13, libre en partida) o el botón táctil
     // (el doble clic derecho y el clic en su cuadro van por eventos del puntero)
     const dpadDownNow = hasPad && !!pad!.buttons[13]?.pressed;
-    if (Phaser.Input.Keyboard.JustDown(this.dashKey) || (dpadDownNow && !this.dpadDownPrev) || this.touch?.consume('dash')) this.doDash();
+    if (Phaser.Input.Keyboard.JustDown(this.dashKey) || (dpadDownNow && !this.dpadDownPrev)) this.doDash();
     this.dpadDownPrev = dpadDownNow;
     this.updateDashFx();
     const padA = hasPad && pad!.A && !this.padPrev[0];
-    const usedA = this.updateInteract(Phaser.Input.Keyboard.JustDown(this.enterKey) || !!this.touch?.consume('use'), padA);
-    // «Usar» táctil: solo se ve cuando hay algo con lo que interactuar (el mismo aviso de abajo)
-    this.touch?.setUseVisible(this.prompt.hasText);
+    const usedA = this.updateInteract(Phaser.Input.Keyboard.JustDown(this.enterKey) || this.useTapped, padA);
+    this.useTapped = false;
 
     // Poderes: teclas 1-4 o botones A, B, X, Y
     this.abilityKeys.forEach((k, i) => {
@@ -11449,10 +10844,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const foes = this.enemies.countActive(true);
     this.calmTick(delta, foes > 0 && !this.cleared.has(this.current.id));
     this.paintFoeRings();
-    if (this.bigHud) {
-      this.bigHud.update(this.bigHudState(time, foes));
-      this.paintPlayerBar(time);
-    } else this.updateClassicTop(foes);
+    this.bigHud?.update(this.bigHudState(time, foes));
+    this.paintPlayerBar(time);
     const bb = this.bossBar;
     if (bb) {
       // El trío comparte barra: la suma de los tres
@@ -11479,7 +10872,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       }
     }
     this.adrenalineTrailTick();
-    if (!this.bigHud) this.updateClassicPanels(time);
     if (this.shieldRing) this.shieldRing.setPosition(this.player.x, this.player.y).setVisible(this.shieldLeft > 0);
 
     // Combo: su tiempo solo corre aquí (update no corre en pausa) y no durante intros ni transiciones entre salas;
@@ -11498,27 +10890,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
    * Dirección de disparo. Flechas (dos a la vez disparan en diagonal; dos opuestas se anulan),
    * si no, clic mantenido hacia el ratón, y si no, stick derecho.
    */
-  // --- HUD de la partida: interfaz grande (bigHud.ts, data/hudBig.ts) o clásica ---
+  // --- HUD de la partida (bigHud.ts, data/hudBig.ts) ---
 
-  /** Paleta del bioma para los paneles y, en la interfaz clásica, el fondo de las franjas de alrededor de la sala. */
-  private themeHud(hud: <T extends Phaser.GameObjects.GameObject>(o: T) => T) {
+  /** Color del bioma alrededor del lienzo mientras dura la partida. */
+  private themeHud() {
     const th = hudThemeFor(this.biome.id);
-    if (!this.big) {
-      // El fondo tiene unas 60 000 órdenes de dibujo: se pinta una vez en una imagen por franja (ver bakedGraphics.ts)
-      const backRects = strips();
-      const backs = backRects.map((r) => hud(addBakeTarget(this, r)));
-      const paintBack = () => {
-        const g = this.make.graphics({}, false);
-        drawHudBackdrop(g, th, this.floorSeed);
-        backs.forEach((rt, i) => paintBake(rt, g, backRects[i]));
-        g.destroy();
-      };
-      paintBack();
-      onGpuRestored(this, paintBack);
-      addHudAmbient(this, th, (o) => hud(o), lowFx());
-    }
     const prevBg = document.body.style.background;
-    const around = this.big ? th.bg : wallShade(th);
+    const around = th.bg;
     document.body.style.background = `#${around.toString(16).padStart(6, '0')}`;
     // Entre las cámaras del HUD (pantalla ancha) se veía el azul de fondo del juego en franjas: en partida, el color del bioma
     const clear = (this.renderer as unknown as { config: { backgroundColor: Phaser.Display.Color } }).config;
@@ -11528,227 +10906,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       document.body.style.background = prevBg;
       clear.backgroundColor = prevClear;
     });
-  }
-
-  /** Interfaz clásica (y la de móvil): HUD en dos columnas a los lados de la sala, con su cámara. */
-  private buildClassicHud(
-    hud: <T extends Phaser.GameObjects.GameObject>(o: T) => T,
-    txt: (x: number, y: number, size: number, color?: string, bold?: boolean) => Phaser.GameObjects.Text,
-    over: <T extends Phaser.GameObjects.Zone | Phaser.GameObjects.Text>(o: T) => T,
-  ) {
-    const LX = HUD.left.x + HUD.pad;
-    const LW = HUD.left.w - HUD.pad * 2;
-    const RX = HUD.right.x + HUD.pad;
-    const RW = HUD.right.w - HUD.pad * 2;
-
-    // Pausa (arriba a la izquierda), para jugar solo con ratón
-    hud(drawHudFrame(this.add.graphics(), LX + HL.pause.x, HL.pause.y, HL.pause.w, HL.pause.h));
-    const pauseAt = { x: LX + HL.pause.x + HL.pause.w / 2, y: HL.pause.y + HL.pause.h / 2 };
-    const bars = hud(this.add.graphics());
-    for (const x of [-11, 3]) bars.fillStyle(0xf8f8f8, 1).fillRect(pauseAt.x + x, pauseAt.y - 12, 8, 24).fillStyle(0x9fb0d8, 1).fillRect(pauseAt.x + x, pauseAt.y + 8, 8, 4);
-    const pb = over(hud(this.add.zone(pauseAt.x, pauseAt.y, HL.pause.w, HL.pause.h).setInteractive({ useHandCursor: true })));
-    // Táctil: la pausa se toca en todo su rincón (del borde del panel hasta antes de la barra de parry y de arriba
-    // hasta antes del medidor): ~29×35 px CSS en un móvil en vez de ~21. Es la única forma de pausar con el dedo
-    if (touchOnlyDevice()) {
-      const x0 = pb.x - pb.width / 2;
-      const y0 = pb.y - pb.height / 2;
-      const r = { x: HUD.left.x, y: 0, w: LX + HL.pause.x + HL.pause.w + 8 - HUD.left.x, h: HL.pause.y + HL.pause.h + 18 };
-      setHitRect(pb, r.x - x0, r.y - y0, r.w, r.h);
-    }
-    // T53: cuadro del parry a la derecha de la pausa (la recarga se ve vaciándose); clic en él también hace parry,
-    // aunque con ratón lo cómodo es el clic central, que no obliga a quitar el puntero de donde apuntas.
-    {
-      const { x: px0, y: py, w: pw, h: ph } = HL.parry;
-      const px = LX + px0;
-      this.parryHud = { g: hud(this.add.graphics()), x: px, y: py, w: pw, h: ph, shown: '' };
-      txt(px + 12, py + ph / 2, hudFont(14, 22), '#f8f8f8', true).setOrigin(0, 0.5).setText('Parry');
-      const parryBtn = over(hud(this.add.zone(px + pw / 2, py + ph / 2, pw, ph).setInteractive({ useHandCursor: true })));
-      parryBtn.on('pointerdown', () => this.doParry());
-    }
-    // T55: barra de adrenalina debajo del parry (se llena con bajas, esquivas y parrys; al llenarse, subidón)
-    {
-      const a = HL.adrenaline;
-      const g = hud(this.add.graphics());
-      const text = txt(LX + a.x + a.w / 2, a.y + a.h / 2, hudFont(12, 20), '#f8f8f8', true).setOrigin(0.5).setText('Adrenalina');
-      this.adrenalineHud = { g, text, x: LX + a.x, y: a.y, w: a.w, h: a.h, shown: '' };
-      // T75: medidor de poder, una tira fina entre la adrenalina y la ficha (solo con Banda Dinamax, Teragema o Cristal Z)
-      this.powerMeterHud = { g: hud(this.add.graphics()), x: LX + HL.meter.x, y: HL.meter.y, w: HL.meter.w, h: HL.meter.h, shown: '' };
-    }
-    // Ficha del Pokémon: nombre, progreso y PS
-    hud(drawHudFrame(this.add.graphics(), LX, HL.card.y, LW, HL.card.h));
-    this.nameText = txt(LX + HL.name.x, HL.name.y, 24, '#f8f8f8', true).setOrigin(0, 0.5);
-    // El progreso (piso, clima, huevo, enemigos…) puede ser largo: dos líneas como mucho, dentro de la ficha
-    this.progressHud = txt(LX + HL.progress.x, HL.progress.y, HUD_PROGRESS_FONT, '#b8c4e0')
-      .setOrigin(0, 0)
-      .setWordWrapWidth(HL.progress.w, true)
-      .setMaxLines(2);
-    this.hpBar = addHpBar(this, LX + HL.hpBar.x, HL.hpBar.y, HL.hpBar.w, HL.hpBar.h);
-    this.hpBar.objects.forEach((o) => hud(o));
-    this.hpText = txt(LX + HL.hpText.x, HL.hpText.y, hudFont(20), '#f8f8f8', true).setOrigin(1, 0.5);
-    // Monedas, llaves y bombas (clic en la bomba para soltar una)
-    hud(drawHudFrame(this.add.graphics(), LX, HL.counters.y, LW, HL.counters.h));
-    const counterIcons: Phaser.GameObjects.Image[] = [];
-    const count = (iconKey: string, x: number) => {
-      counterIcons.push(hud(this.add.image(x, HL.counterIconY, iconKey).setScale(2)));
-      return txt(x + 15, HL.counterIconY, hudFont(16, 22), '#f8f8f8', true).setOrigin(0, 0.5);
-    };
-    // T49: cuatro contadores (monedas, llaves, bombas y pociones); clic en la bomba o en la poción para usarlas
-    this.coinsHud = count(iconKey('coin'), LX + HUD_COUNT_X.coin);
-    this.keysHud = count(iconKey('key'), LX + HUD_COUNT_X.key);
-    this.bombsHud = count(iconKey('bomb'), LX + HUD_COUNT_X.bomb);
-    this.potionsHud = count(iconKey('potion'), LX + HUD_COUNT_X.potion);
-    const bombBtn = over(hud(this.add.zone(LX + HUD_COUNT_X.bomb + 12, HL.counterIconY + 8, 50, 60).setInteractive({ useHandCursor: true })));
-    bombBtn.on('pointerdown', () => this.placeBomb());
-    const potionBtn = over(hud(this.add.zone(LX + HUD_COUNT_X.potion + 12, HL.counterIconY + 8, 50, 60).setInteractive({ useHandCursor: true })));
-    potionBtn.on('pointerdown', () => this.drinkPotion());
-    this.counterRow = { icons: counterIcons, zones: [undefined, undefined, bombBtn, potionBtn], sig: '' };
-    // Objetos pasivos
-    this.invText = hud(this.add.text(LX + 2, HL.itemsTitleY, '', { fontFamily: FONT, fontSize: `${hudFont(15, 24)}px`, fontStyle: 'bold', color: '#ffffff' }));
-    // Objeto activo: abajo a la izquierda (clic para usarlo)
-    this.activeHud = {
-      g: hud(this.add.graphics()),
-      text: txt(LX + 70, H - 82, 15, '#f8f8f8', true).setOrigin(0, 0.5),
-      shown: '',
-    };
-    const activeBtn = over(hud(this.add.zone(LX + LW / 2, H - 71, LW, 110).setInteractive({ useHandCursor: true })));
-    // Con qué se usa cada cosa (se redibuja al cambiar de teclado a mando): bomba, poción y objeto activo
-    const badge = (x: number, y: number, pad: string, action: 'active' | 'bomb' | 'potion' | 'parry' | 'ball' | 'mega', maxW = 60) =>
-      this.actionBadges.push({ g: hud(this.add.graphics()), t: txt(x, y, 11, '#1d2848', true).setOrigin(0.5), x, y, pad, action, maxW });
-    badge(LX + HUD_COUNT_X.bomb + 6, HL.counterBadgeY, 'RB', 'bomb', HUD_BADGE_MAX_W.counter);
-    badge(LX + HUD_COUNT_X.potion + 6, HL.counterBadgeY, 'L3', 'potion', HUD_BADGE_MAX_W.counter);
-    badge(LX + LW - 36, H - HUD.pad - 110 + 18, 'LB', 'active');
-    badge(LX + HL.parryBadge.x, HL.parryBadge.y, 'RT', 'parry', 36);
-    // T65: Poké Ball arriba a la derecha del cuadro del nombre (clic para lanzarla)
-    this.ballHud = { g: hud(this.add.graphics()), x: LX + HL.ball.x, y: HL.ball.y, shown: '' };
-    const ballBtn = over(hud(this.add.zone(LX + HL.ball.x, HL.ball.y + 10, 42, 56).setInteractive({ useHandCursor: true })));
-    ballBtn.on('pointerdown', () => this.throwBall());
-    badge(LX + HL.ball.x, HL.ball.badgeY, 'R3', 'ball', HUD_BADGE_MAX_W.ball);
-    // T74: Mega Piedra a la izquierda de la Poké Ball (clic para megaevolucionar). Solo se ve si se ofrece (paintMega)
-    this.megaHud = { g: hud(this.add.graphics()), x: LX + HL.mega.x, y: HL.mega.y, shown: '' };
-    const megaZone = this.add.zone(LX + HL.mega.x, HL.mega.y + 10, 42, 56).setInteractive({ useHandCursor: true });
-    over(hud(megaZone));
-    // Clic: usar la forma elegida. Clic derecho o rueda: cambiar de forma. Táctil: mantener medio segundo para cambiar
-    let megaDownAt = -1;
-    megaZone.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      if (p.rightButtonDown()) return this.cyclePower(1);
-      megaDownAt = p.wasTouch ? this.time.now : -1;
-      if (!p.wasTouch) this.powerButton();
-    });
-    megaZone.on('pointerup', (p: Phaser.Input.Pointer) => {
-      if (!p.wasTouch || megaDownAt < 0) return;
-      const held = this.time.now - megaDownAt;
-      megaDownAt = -1;
-      if (held >= 500) this.cyclePower(1);
-      else this.powerButton();
-    });
-    megaZone.on('wheel', (_p: Phaser.Input.Pointer, _dx: number, dy: number) => dy !== 0 && this.cyclePower(dy > 0 ? 1 : -1));
-    this.megaZone = megaZone;
-    this.powerSelIcon = hud(this.add.image(LX + HL.mega.x, HL.mega.y, itemIconKey(TERA_GEM_ID)).setScale(1.4).setVisible(false));
-    badge(LX + HL.mega.x, HL.mega.badgeY, '↑', 'mega', HUD_BADGE_MAX_W.mega);
-    // Selector de forma de poder, siempre a la vista en la franja de abajo mientras haya alguna: clic/toque en una
-    // casilla la elige (y se recuerda); el botón de poder usa solo la elegida
-    {
-      const sy = HUD.bottom.y + HUD.bottom.h / 2;
-      const icons: Phaser.GameObjects.Image[] = [];
-      const zones: Phaser.GameObjects.Zone[] = [];
-      for (let k = 0; k < POWER_SEL_ORDER.length; k++) {
-        icons.push(hud(this.add.image(0, sy, itemIconKey(TERA_GEM_ID)).setScale(1.2).setVisible(false)));
-        const z = over(hud(this.add.zone(0, sy, POWER_SLOT, POWER_SLOT).setInteractive({ useHandCursor: true }))) as Phaser.GameObjects.Zone;
-        z.on('pointerdown', () => {
-          const c = z.getData('form') as PowerSel | undefined;
-          if (c) this.choosePower(c);
-        });
-        zones.push(z.setVisible(false));
-      }
-      this.powerSelHud = {
-        g: hud(this.add.graphics()),
-        icons,
-        zones,
-        title: txt(0, sy, 15, '#ffe9a8', true).setOrigin(1, 0.5),
-        label: txt(0, sy, 14, '#f8f8f8', true).setOrigin(0, 0.5),
-        shown: '',
-        flashUntil: 0,
-      };
-    }
-    activeBtn.on('pointerdown', () => this.useActive());
-    // Controles táctiles (T35), solo en móvil o tableta (en PC nunca): joysticks flotantes y botones pixel
-    this.touch = touchOnlyDevice() ? new TouchControls(this, (o) => void hud(o), this.slotY(0), () => this.touchBlocked(), hudUiScale()) : undefined;
-    this.applyTouchView();
-    // Poderes: cuatro cuadros abajo a la derecha (clic para lanzar)
-    const slotZones: (Phaser.GameObjects.Zone | Phaser.GameObjects.Text)[] = [];
-    for (let i = 0; i < SLOT_COUNT; i++) {
-      const y = this.slotY(i);
-      this.slotBoxes.push(hud(this.add.graphics()));
-      this.slotTypes.push(
-        txt(RX + RW - 52, y + 2, hudFont(12, 20), '#ffffff', true).setOrigin(0.5).setShadow(1, 1, '#00000088', 0),
-      );
-      this.slotShown.push('');
-      this.slotBadges.push(txt(RX + 30, y + 34, 13, '#ffffff', true).setOrigin(0.5).setShadow(1, 1, '#00000088', 0));
-      this.hud.push(txt(RX + 50, y + 34, hudFont(18), '#f8f8f8', true).setOrigin(0, 0.5));
-      const zone = over(hud(this.add.zone(RX + RW / 2, y + 32, RW, 64).setInteractive({ useHandCursor: true })));
-      slotZones.push(zone);
-      // En táctil sale solo hacia el enemigo más cercano (sin soltar el joystick de apuntar)
-      zone.on('pointerdown', () => !this.ended && !this.transitioning && this.castSlot(i, this.time.now, this.touch ? this.touchCastDir() : undefined));
-    }
-    // Esquiva: cuadro pequeño encima de las ranuras con su tecla/botón y la recarga (clic en él también esquiva)
-    {
-      const dy = this.slotY(0) - 52;
-      this.dashHud = { g: hud(this.add.graphics()), x: RX, y: dy, w: RW, h: 38, shown: '' };
-      const dashLabel = txt(RX + 54, dy + 19, 15, '#f8f8f8', true).setOrigin(0, 0.5).setText('Esquiva');
-      // En táctil la esquiva es su botón pixel (encima de las ranuras): este cuadro no se ve
-      if (this.touch) dashLabel.setVisible(false);
-      const dashBtn = over(hud(this.add.zone(RX + RW / 2, dy + 19, RW, 38).setInteractive({ useHandCursor: true })));
-      dashBtn.on('pointerdown', (p: Phaser.Input.Pointer) => !p.rightButtonDown() && this.doDash());
-      if (this.touch) dashBtn.disableInteractive();
-    }
-    // En táctil las ranuras de poder se ven y se tocan como en PC (tocar = lanzar al enemigo más cercano); el cuadro
-    // del objeto activo lo tapa su botón pixel «Activo», así que no recibe toques
-    if (this.touch) {
-      activeBtn.disableInteractive();
-      this.slotShown = this.slotShown.map(() => '');
-      if (this.activeHud) this.activeHud.shown = '';
-    }
-    void slotZones;
-    pb.on('pointerdown', () => this.openPause());
-  }
-
-  /** Interfaz clásica: ficha del Pokémon (nombre, progreso y PS). */
-  private updateClassicTop(foes: number) {
-    {
-      const nm = this.starterName.charAt(0).toUpperCase() + this.starterName.slice(1);
-      // Nombre largo: más pequeño para no pisar la Poké Ball ni la Mega Piedra
-      const maxW = this.powerButtonOffered() ? HL.name.maxWMega : HL.name.maxW;
-      if (this.nameText.text !== nm || this.nameText.getData('maxW') !== maxW) {
-        this.nameText.setFontSize(hudFont(nameFontSize(nm, maxW))).setText(nm).setData('maxW', maxW);
-        while (this.nameText.width > maxW && Number(this.nameText.style.fontSize.toString().replace('px', '')) > 12) {
-          this.nameText.setFontSize(Number(this.nameText.style.fontSize.toString().replace('px', '')) - 1);
-        }
-      }
-    }
-    this.progressHud.setText(`${progressText(this.mode, this.floorNum)}${this.weather ? ` · ${WEATHER_LABEL[this.weather]}` : ''}${this.eggLeft > 0 ? ` · Huevo (${this.eggLeft})` : ''}${this.tiredRooms > 0 ? ' · Cansado' : ''}${foes ? ` · ${foes} enem.` : ''}`);
-    this.hpText.setText(`${Math.max(0, Math.ceil(this.hp))}/${this.stats.maxHp}`);
-    this.hpBar.set(this.hp / this.stats.maxHp);
-  }
-
-  /** Interfaz clásica: el resto de paneles. Cada uno se repinta solo cuando cambia algo que se vea. */
-  private updateClassicPanels(time: number) {
-    this.paintActive();
-    this.paintParry();
-    this.paintAdrenaline();
-    this.paintActionBadges();
-    this.coinsHud.setText(String(this.coins));
-    this.keysHud.setText(String(this.keys));
-    this.bombsHud.setText(String(this.bombs));
-    this.potionsHud?.setText(String(this.potions));
-    this.layoutCounters();
-    this.touch?.setCount('bomb', this.bombs);
-    this.touch?.setCount('potion', this.potions);
-    this.paintBall(time);
-    this.paintMega();
-    this.paintPowerSel();
-    this.paintPowerMeter();
-    this.slots.forEach((m, i) => this.paintSlot(i, m, !m || time >= this.slotReady[i]));
-    this.paintDash();
   }
 
   // --- Menos ruido en plena pelea ---
@@ -11817,14 +10974,71 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     g.fillStyle(hpColor(r), 1).fillRect(x, y, Math.max(2, w * r), 5);
   }
 
-  /** Sitio del distintivo de administrador: en la interfaz grande, sobre la puerta de arriba (solo sale en pruebas). */
-  private adminBadgeAt() {
-    return this.big ? { x: CX - 58, y: 6, w: 116, h: 28 } : ADMIN_BADGE;
+  /** Lo que hace falta para montar la interfaz (y volver a montarla si la pantalla cambia de forma). */
+  private hudKit?: {
+    hud: BigHudHost['adopt'];
+    txt: (x: number, y: number, size: number, color?: string, bold?: boolean) => Phaser.GameObjects.Text;
+    over: <T extends Phaser.GameObjects.Zone | Phaser.GameObjects.Text>(o: T) => T;
+  };
+  /** Todo lo que cuelga de la colocación de la interfaz, para quitarlo al rehacerla. */
+  private hudParts: Phaser.GameObjects.GameObject[] = [];
+
+  /**
+   * Monta la interfaz: esquinas (bigHud.ts), combo, cadena shiny, minimapa y, en móvil, el botón del modo automático. En un
+   * móvil se vuelve a montar si cambia el ancho (al girar o al esconderse las barras del navegador) o la letra.
+   */
+  private buildHud() {
+    const kit = this.hudKit;
+    if (!kit) return;
+    const { hud, txt, over } = kit;
+    const touch = touchOnlyDevice();
+    const ui = loadMobileView().uiSize / 100;
+    setBigLayout(touch ? touchLayoutBig(OFF, ui, this.scale.displaySize.width / LW) : null);
+    this.bigHud?.destroy();
+    this.comboHud?.destroy();
+    for (const o of this.hudParts) o.destroy();
+    const part = <T extends Phaser.GameObjects.GameObject>(o: T): T => (this.hudParts.push(o), o);
+    this.hudParts = [];
+    const big = (this.bigHud = this.buildBigHud(hud, over));
+    this.toasts = big;
+    // Modo admin: distintivo sobre la puerta de arriba (clic: panel). Solo existe en dev o con la cuenta admin.
+    if (adminAllowed()) {
+      const A = ADMIN_BADGE;
+      const g = part(hud(this.add.graphics()));
+      const t = part(txt(A.x + A.w / 2, A.y + A.h / 2, 13, '#ffffff', true).setOrigin(0.5));
+      this.adminBadge = { g, t, shown: '' };
+      part(over(hud(this.add.zone(A.x + A.w / 2, A.y + A.h / 2, A.w, A.h).setInteractive({ useHandCursor: true })))).on('pointerdown', () => this.openAdminPanel());
+    }
+    this.comboHud = new ComboHud(this, BIG_HUD.combo, FONT, (o) => big.adoptIn(BIG_HUD.touch ? 'topRight' : 'bottomRight', o));
+    // T84: contador de la cadena shiny (la estrella la pinta shinyChainBadge a su izquierda)
+    const chain = BIG_HUD.chain;
+    this.shinyChainHud = part(hud(this.add.text(chain.x + 22, chain.y + 4, '', { fontFamily: FONT, fontSize: '20px', color: '#ffd34d', stroke: '#000000', strokeThickness: 4 }))).setVisible(false);
+    // Minimapa: el Graphics solo guarda el dibujo; en pantalla sale la imagen, que se repinta cuando cambia el mapa (drawMap)
+    const m = BIG_HUD.map;
+    this.minimap = part(hud(this.add.graphics().setVisible(false)));
+    this.mapBakeRect = { x: m.x - 8, y: 0, w: m.w + 16, h: m.y + m.h + 8 };
+    this.mapBake = part(big.adoptIn('topRight', hud(addBakeTarget(this, this.mapBakeRect))));
+    // Modo automático (solo móvil): botón pequeño en la franja de abajo
+    this.autoBtn = undefined;
+    if (BIG_HUD.auto) {
+      const r = BIG_HUD.auto;
+      const g = part(big.adoptIn('bottomRight', this.add.graphics()));
+      const t = part(big.adoptIn('bottomRight', txt(r.x + r.w / 2 + 14, r.y + r.h / 2, 24, '#f8f8f8', true).setOrigin(0.5)));
+      this.autoBtn = { g, t, shown: '' };
+      part(big.adoptIn('bottomRight', this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive())).on('pointerdown', () => this.toggleAuto());
+      const tip = part(txt(0, 0, 24, '#ffe9a8', true).setOrigin(1, 0).setShadow(2, 2, '#000000', 0).setDepth(5).setVisible(false));
+      this.mapTip = { t: tip, until: 0 };
+      this.drawAutoBtn();
+    }
+    if (!this.current) return;
+    if (this.player?.active && !this.transitioning) this.setRoomCamera(this.current);
+    this.refreshInventory();
+    this.drawMap();
   }
 
-  /** Interfaz grande: la dibuja bigHud.ts; aquí, qué hace cada botón y con qué tecla o botón del mando. */
+  /** Qué hace cada botón de la interfaz (bigHud.ts) y con qué tecla o botón del mando. */
   private buildBigHud(hud: BigHudHost['adopt'], over: <T extends Phaser.GameObjects.Zone | Phaser.GameObjects.Text>(o: T) => T): BigHud {
-    const PAD: Record<BigAction, string> = { dash: 'dpad-down', parry: 'RT', ball: 'R3', form: 'dpad-up', bomb: 'RB', potion: 'L3', active: 'LB', pause: 'Start' };
+    const PAD: Record<BigAction, string> = { dash: 'dpad-down', parry: 'RT', ball: 'R3', form: 'dpad-up', bomb: 'RB', potion: 'L3', active: 'LB', pause: 'Start', use: 'A' };
     const big = new BigHud({
       scene: this,
       adopt: hud,
@@ -11833,18 +11047,19 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       glyph: (a, i = 0) => {
         if (currentInput() === 'gamepad') return `pad:${a === 'power' ? 'ABXY'[i] : PAD[a]}`;
         const keys = loadKeys();
-        return `key:${keyLabel(a === 'power' ? keys[`power${i + 1}` as 'power1'] : keys[a === 'form' ? 'mega' : a])}`;
+        return `key:${keyLabel(a === 'power' ? keys[`power${i + 1}` as 'power1'] : keys[a === 'form' ? 'mega' : a === 'use' ? 'accept' : a])}`;
       },
       drawGlyph: (x, y, name, h, maxW) => this.hudGlyph(x, y, name, h, maxW),
       use: (a, p) => {
         if (a === 'pause') return this.openPause();
         if (a === 'form') return p.rightButtonDown() ? this.cyclePower(1) : this.powerButton();
         const act: Record<Exclude<BigAction, 'pause' | 'form'>, () => void> = {
-          dash: () => this.doDash(), parry: () => this.doParry(), ball: () => this.throwBall(), bomb: () => this.placeBomb(), potion: () => this.drinkPotion(), active: () => this.useActive(),
+          dash: () => this.doDash(), parry: () => this.doParry(), ball: () => this.throwBall(), bomb: () => this.placeBomb(), potion: () => this.drinkPotion(), active: () => this.useActive(), use: () => (this.useTapped = true),
         };
         act[a]();
       },
-      cast: (i) => void (!this.ended && !this.transitioning && this.castSlot(i, this.time.now)),
+      // En táctil sale solo hacia el enemigo más cercano (sin soltar el joystick de apuntar)
+      cast: (i) => void (!this.ended && !this.transitioning && this.castSlot(i, this.time.now, this.touch ? this.touchCastDir() : undefined)),
       wheelForm: (d) => this.cyclePower(d),
     });
     // Al volver de la pausa se han podido cambiar las teclas en Ajustes
@@ -11913,144 +11128,25 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         const types = m.fusion?.types ?? [m.type];
         return { name: pretty(m.name), icon: moveIcon(this, m), type: types[0], color: typeColor(types[0]), color2: types[1] ? typeColor(types[1]) : undefined, left: Math.min(1, ms / this.slotRun[i].total), secs: ms / 1000 };
       }),
+      canUse: !!this.touch && this.prompt.hasText,
       fighting: foes > 0 && !this.cleared.has(this.current.id),
       at: { x: (this.player.x - cam.worldView.x) * cam.zoom + cam.x - OFF, y: (this.player.y - cam.worldView.y) * cam.zoom + cam.y },
     };
   }
 
-  /**
-   * Cámaras del HUD según el ancho del lienzo. En 16:9 (o táctil) una sola cámara como siempre; en pantalla ancha,
-   * panel izquierdo pegado al borde izquierdo, centro sobre la sala y panel derecho pegado al borde derecho.
-   */
+  /** Una sola cámara para toda la pantalla, con el diseño de 1920 centrado (como la sala). */
   private layoutHudCams() {
-    const hudCam = this.hudCam;
-    if (!hudCam) return;
-    for (const c of this.hudSideCams) c.setVisible(false);
-    // Interfaz grande: una sola cámara para toda la pantalla, con el diseño de 1920 centrado (como la sala)
-    if (this.big) {
-      hudCam.setViewport(0, 0, LW, H).setScroll(-OFF, 0);
-      return;
-    }
-    if (OFF <= 0 || this.hudSideCams.length < 5) {
-      hudCam.setViewport(0, 0, W, H).setScroll(0, 0);
-      return;
-    }
-    const s = hudSlices(LW, HUD.left.w, HUD.right.w, H);
-    hudCam.setViewport(s.center.dst.x, 0, s.center.dst.w, H).setScroll(s.center.src.x, 0);
-    // Paneles laterales escalados (data/wideLayout.ts): cada tramo, una cámara con zoom que enseña su trozo de diseño
-    const segs = this.hudSegs();
-    const slices = [...hudPanelSlices(LW, 'left', HUD.left.w, segs.left, H), ...hudPanelSlices(LW, 'right', HUD.right.w, segs.right, H)];
-    slices.forEach((sl, i) => {
-      const c = this.hudSideCams[i];
-      if (!c) return;
-      const x0 = Math.round(sl.dst.x);
-      const y0 = Math.round(sl.dst.y);
-      c.setViewport(x0, y0, Math.round(sl.dst.x + sl.dst.w) - x0, Math.round(sl.dst.y + sl.dst.h) - y0)
-        .setZoom(sl.zoom)
-        .centerOn(sl.src.x + sl.src.w / 2, sl.src.y + sl.src.h / 2)
-        .setVisible(true);
-    });
+    this.hudCam?.setViewport(0, 0, LW, H).setScroll(-OFF, 0);
   }
 
-  /**
-   * Coloca monedas, llaves, bombas y pociones según el ancho real de sus cifras (data/hudLayout.ts:
-   * counterRowLayout), para que «120» no pise la llave. Solo recalcula si cambia algún texto.
-   */
-  private layoutCounters() {
-    const row = this.counterRow;
-    const texts = [this.coinsHud, this.keysHud, this.bombsHud, this.potionsHud];
-    if (this.big || !row || texts.some((t) => !t)) return;
-    const sig = texts.map((t) => t!.text).join('|');
-    if (sig === row.sig) return;
-    row.sig = sig;
-    const LX = HUD.left.x + HUD.pad;
-    const pref = [HUD_COUNT_X.coin, HUD_COUNT_X.key, HUD_COUNT_X.bomb, HUD_COUNT_X.potion];
-    // Con el medio ancho real de cada icono (la llave a escala 2 es más ancha que la moneda): con 999999 monedas
-    // la cifra ya no queda debajo de la llave ni la última se sale del panel
-    const { x, scale } = counterRowLayout(HUD.left.w - HUD.pad * 2, texts.map((t) => t!.width), pref, undefined, row.icons.map((ic) => (ic ? ic.displayWidth / 2 : 0)));
-    texts.forEach((t, i) => {
-      row.icons[i]?.setX(LX + x[i]);
-      t!.setX(LX + x[i] + 15).setScale(scale);
-      row.zones[i]?.setX(LX + x[i] + 12);
-    });
-    for (const b of this.actionBadges) {
-      const nx = b.action === 'bomb' ? LX + x[2] + 6 : b.action === 'potion' ? LX + x[3] + 6 : b.x;
-      if (nx !== b.x) {
-        b.x = nx;
-        this.badgeShown = ''; // se vuelven a pintar en su sitio nuevo
-      }
-    }
-  }
-
-  /** x actual del icono del contador i (se mueve con counterRowLayout). */
-  private counterIconX(i: number, fallback: number): number {
-    return this.counterRow?.icons[i]?.x ?? fallback;
-  }
-
-  /** Ventana redimensionada (ui/wideScreen.ts): sala centrada con el mismo tamaño y HUD a los bordes, sin reiniciar. */
+  /** Ventana redimensionada (ui/wideScreen.ts): sala centrada con el mismo tamaño y la interfaz en su sitio, sin reiniciar. */
   relayoutWide() {
     const cam = this.cameras.main;
     const v = gameViewport();
-    if (cam.x !== v.x || cam.width !== v.w) cam.setViewport(v.x, v.y, v.w, v.h);
-    if (this.big && this.current && this.player?.active && !this.transitioning) this.setBigCamera(this.current);
+    if (cam.width !== v.w) cam.setViewport(v.x, v.y, v.w, v.h);
     this.layoutHudCams();
-    this.applyTouchView();
-  }
-
-  /** ¿HUD táctil escalado con los controles dentro del lienzo? (data/touchLayout.ts: touchCanvasWide) */
-  private touchHudWide(): boolean {
-    return TOUCH_HUD_SCALE_ENABLED && !!this.touchCam && OFF > 0 && touchCanvasWideNow();
-  }
-
-  /** Tramos de los paneles del HUD: escritorio, táctil con bandas o táctil con los botones dentro del lienzo. */
-  private hudSegs(): { left: HudSeg[]; right: HudSeg[] } {
-    if (!touchOnlyDevice()) return { left: HUD_LEFT_SEGS, right: HUD_RIGHT_SEGS };
-    return touchHudSegs(this.touchHudWide());
-  }
-
-  /** Punto de pantalla → diseño del HUD (1920 × 1080), con los paneles escalados si los hay. */
-  private hudPoint(x: number, y: number): { x: number; y: number } {
-    if (OFF <= 0) return { x, y };
-    if (this.big) return { x: x - OFF, y };
-    const segs = this.hudSegs();
-    return screenToHud(x, y, LW, HUD.left.w, HUD.right.w, segs.left, segs.right);
-  }
-
-  /**
-   * Controles táctiles con el HUD escalado: se pasan a su capa (cámara sin zoom) y se colocan en pantalla donde se ve
-   * su sitio del diseño; sin escalar, vuelven a la capa del HUD y todo queda como siempre.
-   */
-  private applyTouchView() {
-    const t = this.touch;
-    const layer = this.touchLayer;
-    const cam = this.touchCam;
-    if (!t || !layer || !cam) return;
-    const wide = this.touchHudWide();
-    cam.setViewport(0, 0, LW, H).setVisible(wide);
-    const target = wide ? layer : this.hudLayer;
-    for (const o of t.displayObjects) {
-      const go = o as Phaser.GameObjects.GameObject & { parentContainer?: Phaser.GameObjects.Container | null };
-      if (!go.active || go.parentContainer === target) continue;
-      go.parentContainer?.remove(go);
-      target.add(go);
-      if (this.hudCam) go.cameraFilter &= ~(this.hudCam.id | cam.id);
-    }
-    if (!wide) {
-      t.setView(null);
-      return;
-    }
-    const segs = this.hudSegs();
-    t.setView({
-      toScreen: (x, y) => hudToScreen(x, y, LW, HUD.left.w, HUD.right.w, segs.left, segs.right),
-      toDesign: (x, y) => screenToHud(x, y, LW, HUD.left.w, HUD.right.w, segs.left, segs.right),
-    });
-  }
-
-  /** El puntero está sobre la sala (no sobre las franjas del HUD). */
-  private inGameView(p: Phaser.Input.Pointer): boolean {
-    if (this.big) return true;
-    const x = p.x - OFF;
-    return x >= GAME_VIEW.x && x <= GAME_VIEW.x + GAME_VIEW.w && p.y >= GAME_VIEW.y && p.y <= GAME_VIEW.y + GAME_VIEW.h;
+    if (touchOnlyDevice()) this.buildHud();
+    else if (this.current && this.player?.active && !this.transitioning) this.setRoomCamera(this.current);
   }
 
   private newCharges(): Record<ChargeSource, ChargeState> {
@@ -12081,7 +11177,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
     const pointer = this.input.activePointer;
     // Solo el clic izquierdo dispara (el derecho es para moverse) y no sobre las ranuras de poder
-    if (!this.touch && pointer.leftButtonDown() && (!this.overHud || (this.big && this.mouseFire)) && this.inGameView(pointer)) {
+    if (!this.touch && pointer.leftButtonDown() && (!this.overHud || this.mouseFire)) {
       // Se recalcula con la cámara actual: worldX se queda viejo si la cámara se mueve
       const p = pointer.positionToCamera(this.cameras.main) as Phaser.Math.Vector2;
       const d = new Phaser.Math.Vector2(p.x - this.player.x, p.y - this.player.y);
@@ -12116,7 +11212,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const pointer = this.input.activePointer;
     return {
       teclado: this.chargeKey.isDown,
-      raton: !this.touch && (pointer.backButtonDown() || pointer.forwardButtonDown()) && !this.overHud && this.inGameView(pointer),
+      raton: !this.touch && (pointer.backButtonDown() || pointer.forwardButtonDown()) && !this.overHud,
       mando: !!pad && (pad.buttons[6]?.value ?? 0) > 0.5,
     };
   }
@@ -12329,8 +11425,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   // --- Modo automático (solo móvil): data/autoMode.ts y data/autoMove.ts ---
 
-  /** Botón del modo automático (franja de arriba, a la derecha de la barra del jefe: x 1400-1680 está libre). */
-  private static readonly AUTO_BTN = { x: GAME_VIEW.x + GAME_VIEW.w - 228, y: 8, w: 212, h: 44 };
 
   /** Modo en vigor (fuera de móvil, siempre apagado). */
   private autoMode(): AutoMode {
@@ -12361,7 +11455,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const m = this.autoMode();
     if (b.shown === m) return;
     b.shown = m;
-    const { x, y, w, h } = GameScene.AUTO_BTN;
+    const { x, y, w, h } = BIG_HUD.auto!;
     const on = m !== 'off';
     const g = b.g.clear();
     drawHudFrame(g, x, y, w, h, on ? 0x3fbf6a : undefined);
@@ -12485,26 +11579,19 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const b = minimapBounds(this.minimap);
     const label = hit.seen || hit.room.kind === 'boss' ? (ROOM_LABEL[hit.room.kind] ?? 'Sala') : 'Sala sin explorar';
     const here = hit.room.id === this.current?.id ? ' (aquí)' : '';
-    tip.t.setText(label + here).setPosition(W - 10, (b ? b.y + b.h : 0) + 4).setVisible(true);
+    tip.t.setText(label + here).setPosition(BIG_HUD.map.x + BIG_HUD.map.w, (b ? b.y + b.h : 0) + 4).setVisible(true);
     tip.until = this.time.now + 1600;
   }
 
-  /** Zonas donde un dedo no hace nacer un joystick: ranuras de poder, pausa y la barra del consejo. */
+  /** Zonas donde un dedo no hace nacer un joystick: todo lo que se toca de la interfaz y la tarjeta del consejo. */
   private touchBlocked(): PadRect[] {
-    const out: PadRect[] = [
-      { x: HUD.right.x, y: this.slotY(0) - 8, w: HUD.right.w, h: H - this.slotY(0) + 8 },
-      { x: 0, y: 0, w: HUD.pad + HL.pause.x + HL.pause.w + 12, h: HL.pause.y + HL.pause.h + 12 },
-    ];
-    // Modo automático y minimapa: se tocan sin que salga el joystick de apuntar
-    if (this.autoBtn) {
-      const r = GameScene.AUTO_BTN;
-      out.push({ x: r.x - 6, y: 0, w: r.w + 12, h: r.y + r.h + 6 });
-    }
-    const mb = this.minimap && minimapBounds(this.minimap);
-    if (mb) out.push({ x: mb.x - 4, y: mb.y - 4, w: mb.w + 8, h: mb.h + 8 });
-    const box = this.tipObjects[0] as Phaser.GameObjects.Graphics | undefined;
-    if (box?.active) out.push({ x: GAME_VIEW.x, y: (box.getData('top') as number | undefined) ?? H - 60, w: GAME_VIEW.w, h: H });
-    return out;
+    const b = BIG_HUD;
+    const out: PadRect[] = [b.pause, b.map, b.active, b.counters[2], b.counters[3], ...b.actions, ...b.powers];
+    if (b.use && this.prompt.hasText) out.push(b.use);
+    if (b.auto) out.push(b.auto);
+    if (this.tipObjects.length > 0) out.push(b.notice);
+    // Un poco más que el dibujo: un dedo que roza el borde de un botón no debe mover al Pokémon
+    return out.map((r) => ({ x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16 }));
   }
 
   private castSlot(i: number, time: number, aimDir?: Phaser.Math.Vector2) {
@@ -13247,13 +12334,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.hudLayer.add(o);
       if (this.hudCam) o.cameraFilter &= ~this.hudCam.id;
     }
-    if (this.big) {
-      // Interfaz grande: la misma barra, algo mayor y debajo de la franja de arriba
-      const b = BIG_BOSS.bar;
-      const k = b.w / 880;
-      const box = this.toHud(this.add.container(b.x - (CX - 440) * k, b.y - 4 * k, objects)).setScale(k);
-      objects.push(box);
-    }
+    // Algo mayor que su dibujo y debajo de la franja de arriba
+    const b = BIG_BOSS.bar;
+    const k = b.w / 880;
+    objects.push(this.toHud(this.add.container(b.x - (CX - 440) * k, b.y - 4 * k, objects)).setScale(k));
     this.bossBar = { boss, bar, objects, group, shield: { g: shG, x: hud.barX, w: hud.barW } };
   }
 
@@ -13358,16 +12442,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     // Vuela a su contador (o a la barra de PS si es una baya)
     {
-      const LX = HUD.left.x + HUD.pad;
-      const LW = HUD.left.w - HUD.pad * 2;
-      const bt = this.bigHud?.target(drop.kind === 'berry' ? 'hp' : drop.kind);
-      const target: [number, number, Phaser.GameObjects.Text | undefined] = bt ? [bt.x, bt.y, bt.text] :
-        drop.kind === 'coin' ? [this.counterIconX(0, LX + HUD_COUNT_X.coin), HL.counterIconY, this.coinsHud] : drop.kind === 'key' ? [this.counterIconX(1, LX + HUD_COUNT_X.key), HL.counterIconY, this.keysHud]
-          : drop.kind === 'bomb' ? [this.counterIconX(2, LX + HUD_COUNT_X.bomb), HL.counterIconY, this.bombsHud]
-          : drop.kind === 'potion' ? [this.counterIconX(3, LX + HUD_COUNT_X.potion), HL.counterIconY, this.potionsHud] : [LX + LW / 2, HL.hpBar.y + 6, this.hpText];
+      const to = this.bigHud?.target(drop.kind === 'berry' ? 'hp' : drop.kind);
       // Adorno: con efectos bajos (o si ya hay muchas partículas) no sale
       if (this.fxBudget.take(this.time.now)) lootFlash(this, sprite.x, sprite.y, (sprite.tintTopLeft || 0xffe066) as number);
-      this.flyToHud(sprite.texture.key, sprite.frame.name, sprite.x, sprite.y, target[0], target[1], target[2]);
+      if (to) this.flyToHud(sprite.texture.key, sprite.frame.name, sprite.x, sprite.y, to.x, to.y, to.text);
     }
     this.floorItems = this.floorItems.filter((f) => f !== sprite.getData('entry'));
     this.tweens.killTweensOf(sprite);
@@ -13706,24 +12784,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** Nombre del ataque del jefe: en una franja fija bajo su barra, no sobre su cabeza. */
   private bossLabel(text: string, color: number) {
-    const at = this.big ? BIG_BOSS.callout : { x: CX - 440, y: HUD.top.h + 24 };
+    const at = BIG_BOSS.callout;
     bossCallout(this, at.x, at.y, text, color, (o) => this.toHud(o));
   }
 
   /** Mete un objeto en la capa del HUD (y en su cámara). */
-  /** Recuerda el tamaño de diseño (y tope) de un texto del HUD hecho con hudFont, para «Tamaño de la interfaz». */
-  private tagHudFont(o: Phaser.GameObjects.GameObject) {
-    const tag = (t: Phaser.GameObjects.GameObject) => {
-      if (!(t instanceof Phaser.GameObjects.Text) || t.getData('hudSize') !== undefined) return;
-      const src = hudFontOrigin(parseFloat(String(t.style.fontSize)) || 0);
-      if (src) t.setData('hudSize', src.size).setData('hudMax', src.max);
-    };
-    tag(o);
-    if (o instanceof Phaser.GameObjects.Container) o.each(tag);
-  }
-
   private toHud<T extends Phaser.GameObjects.GameObject>(o: T): T {
-    this.tagHudFont(o);
     this.hudLayer.add(o);
     const id = this.hudCam?.id ?? 0;
     o.cameraFilter &= ~id;
@@ -13938,67 +13004,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.saveNow();
   }
 
-  /** Alto de cada ranura de poder en el HUD (abajo a la derecha). */
-  private slotY(i: number): number {
-    return H - HUD.pad - (SLOT_COUNT - i) * 74;
-  }
-
-  /** Ranura de poder: cuadro con una franja del color del tipo; apagada mientras recarga. */
-  private paintSlot(i: number, m: MovePower | null, ready: boolean) {
-    const device = currentInput();
-    const key = (m ? `${m.id}:${m.name}:${ready}:${m.fusion ? 'f' : ''}` : 'vacía') + ':' + device;
-    if (this.slotShown[i] === key) return;
-    this.slotShown[i] = key;
-    const g = this.slotBoxes[i].clear();
-    const x = HUD.right.x + HUD.pad;
-    const w = HUD.right.w - HUD.pad * 2;
-    const y = this.slotY(i);
-    // Fusionado: marco dorado con las dos mitades de sus colores
-    if (m?.fusion) drawFusedSlotFrame(g, x, y, w, 64, typeColor(m.fusion.types[0]), typeColor(m.fusion.types[1]), ready);
-    else if (m) drawSlotFrame(g, x, y, w, 64, typeColor(m.type), ready);
-    else drawHudFrame(g, x, y, w, 64);
-    if (m?.fusion) {
-      pixRound(g.fillStyle(0x1d2848, 1), x + w - 98, y - 9, 92, 22, 11);
-      pixRound(g.fillStyle(0xf8d030, 1), x + w - 96, y - 7, 88, 18, 9);
-    } else if (m) {
-      // Ficha con el nombre del tipo sobre el borde de arriba
-      pixRound(g.fillStyle(0x1d2848, 1), x + w - 98, y - 9, 92, 22, 11);
-      pixRound(g.fillStyle(typeColor(m.type), 1), x + w - 96, y - 7, 88, 18, 9);
-    }
-    this.slotTypes[i].setText(m?.fusion ? 'FUSIÓN' : m ? typeNameEs(m.type).toUpperCase() : '');
-    // Botón para lanzarlo: A B X Y con sus colores en el mando, la tecla configurada con teclado o ratón
-    const badge = this.slotBadges[i];
-    const bx = x + 22;
-    let textX = x + 42;
-    const by = y + 34;
-    // Glifo pixel art: A B X Y del mando o la tecla configurada (nada en táctil)
-    badge.setVisible(false);
-    this.slotGlyphs[i]?.destroy();
-    this.slotGlyphs[i] = undefined;
-    // Icono del poder: a la izquierda en táctil (no hay tecla que enseñar) y a la derecha con teclado o mando
-    this.slotIcons[i]?.destroy();
-    this.slotIcons[i] = undefined;
-    const touchy = device === 'touch' || !!this.touch;
-    if (m) this.slotIcons[i] = this.toHud(this.add.image(touchy ? x + 25 : x + w - 23, y + 36, moveIcon(this, m)).setDisplaySize(36, 36).setAlpha(ready ? 1 : 0.45));
-    if (touchy) textX = m ? x + 48 : x + 14;
-    else {
-      const name = device === 'gamepad' ? `pad:${'ABXY'[i]}` : `key:${keyLabel(loadKeys()[`power${i + 1}` as 'power1'])}`;
-      const gl = this.hudGlyph(bx, by, name, 28, 80).setAlpha(m && !ready ? 0.5 : 1);
-      this.slotGlyphs[i] = gl;
-      textX = Math.max(textX, bx + (gl.width * gl.scaleX) / 2 + 8);
-    }
-    const text = this.hud[i].setX(textX);
-    if (!m) text.setText('—').setAlpha(0.6);
-    else {
-      text.setAlpha(ready ? 1 : 0.4);
-      setFitLine(text, pretty(m.name), x + w - (touchy ? 8 : 44) - textX, 9);
-    }
-    g.setAlpha(m ? 1 : 0.6);
-    // La ficha del tipo no se sale de su hueco (en móvil la letra es más grande)
-    const chip = this.slotTypes[i].setScale(1);
-    if (chip.width > 84) chip.setScale(84 / chip.width);
-  }
-
   /** Glifo de tecla o botón en el HUD, centrado en (x, y) y encogido si pasa de `maxW`. */
   private hudGlyph(x: number, y: number, name: string, h: number, maxW = Infinity): Phaser.GameObjects.Container {
     const c = drawKeyGlyph(this, 0, 0, name, h);
@@ -14029,7 +13034,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.banner.setText(text);
     this.bannerBox.clear();
     if (!text) return;
-    const w = Math.min(GAME_VIEW.w - 80, this.banner.width + 100);
+    const w = Math.min(W - 400, this.banner.width + 100);
     const h = this.banner.height + 60;
     drawBox(this.bannerBox, CX - w / 2, CY - h / 2, w, h, { radius: 20 });
   }

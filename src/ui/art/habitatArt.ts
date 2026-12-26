@@ -2,7 +2,7 @@
 // tamaño del hueco. Lo vistoso va a los lados: el centro lo tapa el Pokémon. Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
 import { Board, clamp, type Painted } from './board.ts';
-import { boulder, crown, FOREST, FOREST_COLD, FOREST_WARM, pine, shards } from './outsideArt.ts';
+import { boulder, crown, FOREST, FOREST_COLD, FOREST_WARM, shards } from './outsideArt.ts';
 import { orb, ridge, sky, starfield, wave } from './scenery.ts';
 import { mixColor } from './tint.ts';
 import { cloud } from './vistaArt.ts';
@@ -49,7 +49,6 @@ function motes(b: Board, s: Spot, n: number, cs: Ramp, seed: number, big = 0.3) 
 function post(b: Board, x: number, y0: number, y1: number, w: number, t: Ramp) {
   for (let y = Math.round(y0); y < y1; y++) for (let i = -1; i <= w; i++) b.set(x + i, y, i < 0 || i === w ? K : t[clamp(Math.floor(3 - (i / w) * 3.4 + (b.speck(x + i, y >> 1, 3) > 0.9 ? -1 : 0)), 0, t.length - 1)]);
 }
-const day: Ramp = [0x3f8ae0, 0x62a6f0, 0x8cc4f8, 0xb8e0fa, 0xe0f4f4];
 
 const HABITATS: Record<string, Draw> = {
   // Pradera de día

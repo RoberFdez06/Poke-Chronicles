@@ -1,9 +1,10 @@
 // Defensa de torres en táctil (rama `tdmovil`): disposición, casilla más cercana, zoom, lupa, gestos y menús.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { touchLogicalWidth } from '../src/data/touchLayout.ts';
 import {
   MapGesture, TD_TOUCH_CSS, canvasToDesign, clampCenter, cssPerUnit, designToCanvas, designView, fitZoom, infoSide, inside, layoutButtons, loupeRect, maxZoom,
-  nearestCell, overlaps, ringRadius, sheetSlots, snapRadius, tdTouchLayout, tdTouchWidth, tdWidthStillNeeded, zoomAbout, type GestureOut, type Rect,
+  nearestCell, overlaps, ringRadius, sheetSlots, snapRadius, tdTouchLayout, zoomAbout, type GestureOut, type Rect,
 } from '../src/data/towerDefense/touchTd.ts';
 import { fitGrid, gridCell, levelsLayout, mapsLayout, menuFrame, teamLayout } from '../src/data/towerDefense/touchMenu.ts';
 
@@ -26,25 +27,10 @@ const BOXES: [string, number, number][] = [
 ];
 
 const setup = (w: number, h: number) => {
-  const lw = tdTouchWidth(w, h);
+  const lw = touchLogicalWidth(w, h);
   const k = cssPerUnit(w, h, lw);
   return { lw, k, view: designView(lw) };
 };
-
-test('tdTouchWidth: llena la caja hasta 3:1, par y nunca menos de 1920', () => {
-  assert.equal(tdTouchWidth(667, 375), 1920);
-  assert.equal(tdTouchWidth(1133, 744), 1920);
-  const w = tdTouchWidth(667, 258);
-  assert.equal(w % 2, 0);
-  assert.ok(w > 2700 && w <= 2792, String(w));
-  assert.equal(tdTouchWidth(840, 240), 3240);
-  assert.equal(tdTouchWidth(0, 0), 1920);
-  for (const [, bw, bh] of BOXES) {
-    const lw = tdTouchWidth(bw, bh);
-    // El lienzo nunca se sale de la caja (Scale.FIT): su ancho en CSS ≤ caja
-    assert.ok((lw * Math.min(bw / lw, bh / 1080)) <= bw + 0.01);
-  }
-});
 
 test('diseño ↔ lienzo: ida y vuelta', () => {
   for (const lw of [1920, 2400, 3240]) {
@@ -277,12 +263,3 @@ for (const [name, bw, bh] of BOXES) {
     assert.ok(t.warn.h * k >= 40, `${name}: aviso de ${(t.warn.h * k).toFixed(0)} px CSS`);
   });
 }
-
-test('cambio de escena: el lienzo ancho se suelta solo cuando no queda ninguna pantalla de torres', () => {
-  // PENDING 0, INIT 1, … RUNNING 5, PAUSED 6, SLEEPING 7, SHUTDOWN 8
-  assert.equal(tdWidthStillNeeded([8, 0]), false);
-  assert.equal(tdWidthStillNeeded([8, 1]), true);
-  assert.equal(tdWidthStillNeeded([5, 8]), true);
-  assert.equal(tdWidthStillNeeded([6]), true);
-  assert.equal(tdWidthStillNeeded([]), false);
-});

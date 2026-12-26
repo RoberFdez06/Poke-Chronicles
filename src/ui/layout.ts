@@ -4,7 +4,7 @@
 // compuestas en un espacio de diseño de 960×640 (DW × DH) que la cámara escala sin suavizar (×1,6875) y centra:
 // los cuadros y gráficos son vectoriales, el pixel art va con NEAREST y los textos se generan a doble resolución
 // (ver main.ts), así que nada se ve borroso. Lo que sobra a los lados en 16:9 son las "bandas", que se rellenan con
-// el fondo (COVER_*). La partida usa otra cámara (ver GAME_VIEW) y su HUD va en coordenadas reales de pantalla.
+// el fondo (COVER_*). La partida usa otra cámara, a pantalla completa, y su HUD va encima en el diseño de 1920 (data/hudBig.ts).
 import type Phaser from 'phaser';
 
 /** Pantalla real. */
@@ -62,38 +62,7 @@ export function fitDesign(scene: Phaser.Scene) {
   cam.centerOn(DCX, DCY);
 }
 
-/**
- * Partida, interfaz clásica (y móvil): la sala (una celda de 960×640 del mundo) se ve entera en el centro, escalada ×1,5,
- * y alrededor quedan franjas para el HUD: 240 px a cada lado y 60 px arriba y abajo (N8: el HUD ya no tapa la sala ni
- * sus puertas).
- */
-export const GAME_ZOOM = 1.5;
-const CLASSIC_VIEW = {
-  x: (W - DW * GAME_ZOOM) / 2,
-  y: (H - DH * GAME_ZOOM) / 2,
-  w: DW * GAME_ZOOM,
-  h: DH * GAME_ZOOM,
-};
-/**
- * Zona de juego en pantalla (coordenadas del diseño). Con la interfaz grande (data/hudBig.ts) es la pantalla entera y el
- * HUD va encima de las paredes. Es un enlace vivo: la pone GameScene al empezar cada piso.
- */
-export let GAME_VIEW = CLASSIC_VIEW;
-export let BIG_VIEW = false;
-export function setBigView(on: boolean) {
-  BIG_VIEW = on;
-  GAME_VIEW = on ? { x: 0, y: 0, w: W, h: H } : CLASSIC_VIEW;
-}
-/** Lo que ocupan las bandas de cine y los carteles a todo lo ancho (coordenadas del HUD): la vista de la sala entera. */
-export const cineView = (): { x: number; y: number; w: number; h: number } => (BIG_VIEW ? { x: -OFF, y: 0, w: LW, h: H } : GAME_VIEW);
-/** Visor de la cámara de la sala en el lienzo real (con la interfaz grande, también los lados de más en pantalla ancha). */
-export const gameViewport = (): { x: number; y: number; w: number; h: number } =>
-  BIG_VIEW ? { x: 0, y: 0, w: LW, h: H } : { x: GAME_VIEW.x + OFF, y: GAME_VIEW.y, w: GAME_VIEW.w, h: GAME_VIEW.h };
-/** Franjas del HUD clásico (coordenadas reales). */
-export const HUD = {
-  left: { x: 0, w: CLASSIC_VIEW.x },
-  right: { x: CLASSIC_VIEW.x + CLASSIC_VIEW.w, w: W - CLASSIC_VIEW.x - CLASSIC_VIEW.w },
-  top: { y: 0, h: CLASSIC_VIEW.y },
-  bottom: { y: CLASSIC_VIEW.y + CLASSIC_VIEW.h, h: H - CLASSIC_VIEW.y - CLASSIC_VIEW.h },
-  pad: 16,
-};
+/** Lo que ocupan las bandas de cine y los carteles a todo lo ancho, en las coordenadas del HUD: la pantalla entera. */
+export const cineView = (): { x: number; y: number; w: number; h: number } => ({ x: -OFF, y: 0, w: LW, h: H });
+/** Visor de la cámara de la sala: todo el lienzo (los zooms, en data/hudBig.ts). */
+export const gameViewport = (): { x: number; y: number; w: number; h: number } => ({ x: 0, y: 0, w: LW, h: H });

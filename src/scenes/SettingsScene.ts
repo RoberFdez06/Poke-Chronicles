@@ -5,7 +5,7 @@ import { addHelpBar } from '../ui/helpBar';
 import { fitDesign, COVER_H, COVER_W, DCX, DCY } from '../ui/layout';
 import { openControls } from './ControlsScene';
 import { loadFx, resetProgress, saveFx } from '../data/save';
-import { HUD_STYLE_LABEL, TEXTS_LABEL, nextTexts } from '../data/fxSettings';
+import { TEXTS_LABEL, nextTexts } from '../data/fxSettings';
 import { stepVolume } from '../data/sounds';
 import { getAudioSettings, setAudioSettings, sfx } from '../ui/audio';
 import { addPanel, MenuList, NavInput } from '../ui/nav';
@@ -34,13 +34,13 @@ export interface SettingsData {
 }
 
 type AssistRow = 'aDamage' | 'aSpeed' | 'aAim' | 'aShake';
-type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'hud' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
-const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'hud', 'effects', 'texts', 'guide', 'assist', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
+type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
+const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'effects', 'texts', 'guide', 'assist', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
 /** Página de ayudas. En el móvil el apuntado automático ya está en «Modo automático». */
 const ROWS_ASSIST: Row[] = ['aDamage', 'aSpeed', 'aAim', 'aShake', 'back'];
 const ROW_ASSIST = { w: 560, h: 52, gap: 14, top: 170 };
 /** Solo en el móvil: van detrás de las flechas guía. La interfaz grande, en cambio, es solo del ordenador. */
-const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 7).filter((r) => r !== 'hud'), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(7)];
+const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 6), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(6)];
 /** En dos columnas: en una sola ya no cabían con un tamaño cómodo (y en el móvil no se podían tocar bien). */
 const ROW = { w: 430, h: 44, gap: 7, top: 132, cols: 2 };
 const ROW_MOBILE = { w: 430, h: 50, gap: 4, top: 128, cols: 2 };
@@ -51,13 +51,12 @@ const HINT: Partial<Record<Row, string>> = {
   aSpeed: 'Todo va más despacio, tú y los enemigos, para tener más tiempo de reaccionar.',
   aAim: 'Si no apuntas con nada, tu Pokémon dispara al enemigo más cercano.',
   aShake: 'Sacudidas de la cámara y destellos de pantalla.',
-  hud: 'Grande: la sala llena la pantalla. Clásica: sala pequeña con columnas a los lados.',
   effects: 'Bajos: menos partículas, destellos y sacudidas. Va más suave en ordenadores flojos.',
   texts: 'Cuántos números y rótulos salen durante la pelea.',
   guide: 'Flechas en el borde que señalan al jefe y a la trampilla.',
   fps: 'Fotogramas por segundo, en una esquina de la partida.',
   roomZoom: 'Cuánto se acerca la cámara a la sala.',
-  uiSize: 'Tamaño de los botones y los datos de la partida.',
+  uiSize: 'Tamaño de la letra de los datos de la partida.',
   autoMode: 'Tu Pokémon dispara (y se mueve) solo.',
   reset: 'Borra Pokémon, tickets, monedas y récords. Pide confirmación dos veces.',
 };
@@ -190,8 +189,6 @@ export class SettingsScene extends Phaser.Scene {
         return `Apuntado automático   ◀ ${assist().aim ? 'Sí' : 'No'} ▶`;
       case 'aShake':
         return `Sacudidas y destellos   ◀ ${assist().shake === 0 ? 'Ninguno' : assist().shake < 1 ? 'Suaves' : 'Normales'} ▶`;
-      case 'hud':
-        return `Interfaz de partida   ◀ ${HUD_STYLE_LABEL[loadFx().hud]} ▶`;
       case 'effects':
         return `Efectos visuales: ${loadFx().low ? 'Bajos' : 'Altos'}`;
       case 'fps':
@@ -239,7 +236,7 @@ export class SettingsScene extends Phaser.Scene {
     });
     const row = this.list[this.selected];
     // Con la partida en pausa, estos cambios se ven al cargar el siguiente piso
-    const later = this.args.overlay && (row === 'hud' || row === 'effects' || row === 'fps');
+    const later = this.args.overlay && (row === 'effects' || row === 'fps');
     this.hint.setText(`${HINT[row] ?? ''}${later ? ' Se aplica en el siguiente piso.' : ''}`);
   }
 
@@ -249,10 +246,9 @@ export class SettingsScene extends Phaser.Scene {
   }
 
   /** Efectos visuales altos/bajos y contador de FPS (T41): se aplican al empezar el siguiente piso o partida. */
-  private toggleFx(row: 'hud' | 'effects' | 'fps' | 'texts' | 'guide', d = 1) {
+  private toggleFx(row: 'effects' | 'fps' | 'texts' | 'guide', d = 1) {
     const fx = loadFx();
     if (row === 'texts') fx.texts = nextTexts(fx.texts, d);
-    else if (row === 'hud') fx.hud = fx.hud === 'big' ? 'classic' : 'big';
     else if (row === 'effects') fx.low = !fx.low;
     else if (row === 'guide') fx.guideArrows = !fx.guideArrows;
     else fx.showFps = !fx.showFps;
@@ -310,7 +306,7 @@ export class SettingsScene extends Phaser.Scene {
     else if (row === 'autoMode') this.stepAuto(1);
     else if (this.isAssist(row)) this.stepAssist(row, 1);
     else if (row === 'assist') this.scene.restart({ ...this.args, assist: true });
-    else if (row === 'hud' || row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
+    else if (row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
     else if (row === 'fullscreen') {
       // El navegador solo lo permite tras un gesto (Enter, A o clic lo son)
       // Si el jugador la quita a mano se guarda y no se vuelve a forzar en móvil; si la pone, vuelve a ser automática
@@ -443,7 +439,7 @@ export class SettingsScene extends Phaser.Scene {
     if (s.dy) this.select(this.selected + Math.sign(s.dy));
     const row = this.list[this.selected];
     if (s.dx && (row === 'music' || row === 'sfx')) this.adjust(row, Math.sign(s.dx));
-    if (s.dx && (row === 'hud' || row === 'effects' || row === 'fps' || row === 'guide')) this.toggleFx(row);
+    if (s.dx && (row === 'effects' || row === 'fps' || row === 'guide')) this.toggleFx(row);
     if (s.dx && row === 'texts') this.toggleFx(row, Math.sign(s.dx));
     if (s.dx && (row === 'roomZoom' || row === 'uiSize')) this.stepView(row, Math.sign(s.dx));
     if (s.dx && row === 'autoMode') this.stepAuto(Math.sign(s.dx));

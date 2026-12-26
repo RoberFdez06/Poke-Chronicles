@@ -1,13 +1,10 @@
-// Ayudas para las pantallas de la Defensa de torres en táctil (rama `tdmovil`): lienzo a todo el ancho mientras
-// están abiertas, soltar los dedos al cerrarse y encoger textos para que quepan en su botón.
+// Ayudas para las pantallas de la Defensa de torres en táctil: medir la pantalla, soltar los dedos al cerrarse y encoger
+// textos para que quepan en su botón.
 import Phaser from 'phaser';
 import { touchOnlyDevice } from '../data/controls';
-import { cssPerUnit, designView, tdWidthStillNeeded, type Rect } from '../data/towerDefense/touchTd';
+import { cssPerUnit, designView, type Rect } from '../data/towerDefense/touchTd';
 import { LW } from './layout';
 import { releaseAllTouches } from './touchSanity';
-import { setTouchFullWidth } from './wideScreen';
-
-const TD_KEYS = ['TowerDefense', 'TowerDefenseMenu'];
 
 /** Caja de la página donde va el juego (px CSS), como la mide wideScreen. */
 export function tdTouchBox(): { w: number; h: number } {
@@ -23,22 +20,13 @@ export function tdTouchView(): { k: number; view: Rect } {
 }
 
 /**
- * En táctil: pide el lienzo a todo el ancho mientras la escena esté abierta y, al cerrarse, suelta en Phaser todos
- * los dedos (ninguno se queda «pulsado» en la pantalla siguiente) y devuelve el ancho normal si no sigue otra
- * pantalla de la Defensa de torres. Devuelve si se usa la disposición táctil.
+ * ¿Se usa la disposición táctil? Si es que sí, al cerrarse la escena se sueltan en Phaser todos los dedos (ninguno se queda
+ * «pulsado» en la pantalla siguiente).
  */
-export function useTdTouchWidth(scene: Phaser.Scene): boolean {
+export function useTdTouch(scene: Phaser.Scene): boolean {
   if (!touchOnlyDevice()) return false;
-  setTouchFullWidth(true);
-  const game = scene.game;
-  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-    releaseAllTouches(game);
-    window.setTimeout(() => {
-      // Abierta, en pausa o arrancando (del menú a la partida y vuelta)
-      const still = tdWidthStillNeeded(TD_KEYS.map((k) => game.scene.getScene(k)?.sys.settings.status ?? Phaser.Scenes.PENDING), Phaser.Scenes.INIT, Phaser.Scenes.SLEEPING);
-      if (!still) setTouchFullWidth(false);
-    }, 60);
-  });
+  const { game } = scene;
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => releaseAllTouches(game));
   return true;
 }
 

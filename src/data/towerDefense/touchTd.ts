@@ -33,17 +33,6 @@ export const rectContains = (r: Rect, x: number, y: number): boolean => x >= r.x
 export const overlaps = (a: Rect, b: Rect): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 export const inside = (a: Rect, b: Rect, eps = 1e-6): boolean => a.x >= b.x - eps && a.y >= b.y - eps && a.x + a.w <= b.x + b.w + eps && a.y + a.h <= b.y + b.h + eps;
 
-/**
- * Ancho lógico del lienzo para las pantallas de la Defensa de torres en táctil: llena el ancho de la caja (sin
- * bandas) hasta 3:1; nunca menos de 1920 (con la caja más estrecha que 16:9 el lienzo se ajusta al ancho). Par.
- */
-export function tdTouchWidth(cssW: number, cssH: number, maxAspect = TD_MAX_ASPECT, baseW = 1920): number {
-  if (!(cssW > 0 && cssH > 0)) return baseW;
-  let w = Math.min(Math.round(CANVAS_H * maxAspect), Math.floor((CANVAS_H * cssW) / cssH));
-  w -= w % 2;
-  return Math.max(baseW, w);
-}
-
 /** px CSS por unidad de diseño con un lienzo de `lw`×1080 ajustado (Scale.FIT) a la caja. */
 export function cssPerUnit(cssW: number, cssH: number, lw: number): number {
   if (!(cssW > 0 && cssH > 0 && lw > 0)) return 0;
@@ -440,10 +429,3 @@ export class MapGesture {
     return out;
   }
 }
-
-/**
- * Al cerrarse una pantalla de la Defensa de torres: ¿sigue haciendo falta el lienzo a todo el ancho? Sí si alguna
- * de ellas está arrancando, abierta, en pausa o dormida (estados de escena de Phaser INIT..SLEEPING = 1..7); con
- * todas cerradas (SHUTDOWN 8) o sin arrancar (PENDING 0) se vuelve al ancho de siempre.
- */
-export const tdWidthStillNeeded = (statuses: readonly number[], init = 1, sleeping = 7): boolean => statuses.some((s) => s >= init && s <= sleeping);

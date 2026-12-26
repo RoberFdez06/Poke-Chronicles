@@ -10,12 +10,7 @@ export interface FxSettings {
   texts: TextsLevel;
   /** Flechas guía en el borde de la vista hacia el jefe y la trampilla (por defecto, sí). */
   guideArrows: boolean;
-  /** Interfaz de la partida en ordenador: grande (la sala ocupa la pantalla) o la clásica (HUD en columnas). */
-  hud: HudStyle;
 }
-
-export type HudStyle = 'big' | 'classic';
-export const HUD_STYLE_LABEL: Record<HudStyle, string> = { big: 'Grande', classic: 'Clásica' };
 
 export type TextsLevel = 'full' | 'reduced' | 'minimal';
 export const TEXTS_LEVELS: readonly TextsLevel[] = ['full', 'reduced', 'minimal'];
@@ -23,7 +18,7 @@ export const TEXTS_LABEL: Record<TextsLevel, string> = { full: 'Completos', redu
 /** Siguiente nivel (para el botón de Ajustes). */
 export const nextTexts = (t: TextsLevel, d = 1): TextsLevel => TEXTS_LEVELS[(TEXTS_LEVELS.indexOf(t) + d + 3) % 3];
 
-export const DEFAULT_FX: Readonly<FxSettings> = { low: false, showFps: false, texts: 'reduced', guideArrows: true, hud: 'big' };
+export const DEFAULT_FX: Readonly<FxSettings> = { low: false, showFps: false, texts: 'reduced', guideArrows: true };
 
 export function parseFx(raw: string | null): FxSettings {
   const out: FxSettings = { ...DEFAULT_FX };
@@ -34,7 +29,6 @@ export function parseFx(raw: string | null): FxSettings {
       if (typeof d.low === 'boolean') out.low = d.low;
       if (typeof d.showFps === 'boolean') out.showFps = d.showFps;
       if (typeof d.guideArrows === 'boolean') out.guideArrows = d.guideArrows;
-      if (d.hud === 'big' || d.hud === 'classic') out.hud = d.hud;
       if (typeof d.texts === 'string' && (TEXTS_LEVELS as readonly string[]).includes(d.texts)) out.texts = d.texts;
     }
   } catch {

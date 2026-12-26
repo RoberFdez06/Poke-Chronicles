@@ -9,7 +9,7 @@ import { playTdMenuMusic, releaseMusic } from '../ui/audio';
 import { fitDesign } from '../ui/layout';
 import { gridCell, levelsLayout, mapsLayout, menuFrame, menuUnits, teamLayout, type GridFit, type TeamTouchLayout } from '../data/towerDefense/touchMenu';
 import type { Rect } from '../data/towerDefense/touchTd';
-import { fitTextIn, tdTouchView, useTdTouchWidth } from '../ui/tdTouchScene';
+import { fitTextIn, tdTouchView, useTdTouch } from '../ui/tdTouchScene';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons, UI, type PadButton } from '../ui/nav';
@@ -159,7 +159,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
     this.mapGrid = null;
     this.levelCols = 0;
     this.grid = GRID;
-    if (useTdTouchWidth(this)) {
+    if (useTdTouch(this)) {
       fitDesign(this);
       this.tv = tdTouchView();
     }

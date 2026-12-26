@@ -18,7 +18,7 @@ import { fitDesign, LW } from '../ui/layout';
 import { touchOnlyDevice } from '../data/controls';
 import { DESIGN_ZOOM, designView, cssPerUnit, infoSide, nearestCell, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type TdTouchLayout } from '../data/towerDefense/touchTd';
 import { TdTouchMap } from '../ui/tdTouchMap';
-import { fitTextIn, tdTouchBox, useTdTouchWidth } from '../ui/tdTouchScene';
+import { fitTextIn, tdTouchBox, useTdTouch } from '../ui/tdTouchScene';
 import { NavInput, PadButtons, UI, MenuList } from '../ui/nav';
 import { mobileUi } from '../ui/uiScale';
 import { COLORS, drawBox, fadeIn, goTo, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
@@ -307,7 +307,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     // Táctil: lienzo a todo el ancho (hasta 3:1) y disposición propia (al cerrarse suelta los dedos)
     this.touch = touchOnlyDevice();
     if (this.touch) {
-      useTdTouchWidth(this);
+      useTdTouch(this);
       fitDesign(this);
     }
     this.cameras.main.setBackgroundColor(0x0c1024);

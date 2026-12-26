@@ -1,13 +1,14 @@
-// Contador del combo (arriba a la izquierda de la sala, nunca en el centro): número grande que late al subir, nombre
-// del nivel (Racha, Frenesí, Imparable, Leyenda), barra pixel segmentada con el tiempo que queda (se rellena con cada
-// golpe), cuatro marcas de nivel y la bonificación en letra pequeña. Al subir de nivel, destello y chispas pixel.
+// Contador del combo (placa en su esquina, nunca en el centro): número grande que late al subir, nombre del nivel (Racha,
+// Frenesí, Imparable, Leyenda), barra pixel segmentada con el tiempo que queda (se rellena con cada golpe), cuatro marcas de
+// nivel y la bonificación en letra pequeña si la placa es lo bastante alta. Al subir de nivel, destello y chispas pixel.
 import Phaser from 'phaser';
 import { COMBO_LEVELS, comboAlive, comboBonusText, comboLevel, comboTimeLeft, type ComboLevel, type ComboState } from '../../data/combo';
+import type { HudRect } from '../../data/hudLayout';
 import { lowFx } from '../theme';
+import { metalPanel, STEEL_EDGE } from './skillArt';
 
 /** A partir de cuántos golpes se enseña el contador. */
 const SHOW_FROM = 2;
-const BAR_W = 150;
 const SEG = 10;
 const INK = 0x1d2848;
 
@@ -18,33 +19,35 @@ export class ComboHud {
   private g: Phaser.GameObjects.Graphics;
   private shown = 0;
   private drawnKey = '';
-  /** Alturas del nombre, la barra y la bonificación debajo del número (con letra grande, más separadas). */
-  private dy: { label: number; bar: number; bonus: number };
+  /** Dónde va el número. */
+  private x: number;
+  private y: number;
 
   constructor(
     private scene: Phaser.Scene,
-    private x: number,
-    private y: number,
+    private r: HudRect,
     font: string,
     /** Mete un objeto en la capa de la interfaz (así sale en pantalla y no en el mundo). */
     private adopt: <T extends Phaser.GameObjects.GameObject>(o: T) => T = (o) => o,
-    /** Letra grande (interfaz grande de la partida). */
-    private big = false,
   ) {
-    this.dy = big ? { label: 44, bar: 66, bonus: 80 } : { label: 30, bar: 46, bonus: 70 };
-    const style = { fontFamily: font, fontStyle: 'bold' as const, color: '#ffffff' };
-    this.g = adopt(scene.add.graphics().setDepth(11));
-    this.num = adopt(scene.add.text(x, y, '', { ...style, fontSize: big ? '56px' : '44px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 7));
-    this.label = adopt(scene.add.text(x, y + this.dy.label, '', { ...style, fontSize: big ? '25px' : '18px' }).setOrigin(0, 0.5).setDepth(11).setStroke('#1d2848', 5));
-    this.bonus = adopt(scene.add.text(x, y + this.dy.bonus, '', { ...style, fontSize: big ? '19px' : '12px', color: '#e8ecf6' }).setOrigin(0, big ? 0 : 0.5).setDepth(11).setStroke('#1d2848', 4));
+    this.x = r.x + 18;
+    this.y = r.y + 34;
+    const text = (y: number, size: number, stroke: number) =>
+      adopt(scene.add.text(this.x, y, '', { fontFamily: font, fontStyle: 'bold', color: '#ffffff', fontSize: `${size}px` }).setOrigin(0, 0.5).setStroke('#0b1120', stroke));
+    this.g = adopt(scene.add.graphics());
+    this.num = text(this.y, 46, 7);
+    this.label = text(r.y + 64, 21, 5);
+    this.bonus = text(r.y + 96, 17, 4).setOrigin(0, 0).setColor('#e8ecf6').setLineSpacing(-3);
     this.setVisible(false);
   }
 
   private setVisible(v: boolean) {
-    this.num.setVisible(v);
-    this.label.setVisible(v);
-    this.bonus.setVisible(v);
-    this.g.setVisible(v);
+    for (const o of [this.num, this.label, this.g]) o.setVisible(v);
+    this.bonus.setVisible(v && this.r.h >= 130);
+  }
+
+  destroy() {
+    for (const o of [this.num, this.label, this.bonus, this.g]) o.destroy();
   }
 
   /** Dibuja el estado. Al subir el número, "late" (sube de tamaño y vuelve). */
@@ -62,48 +65,47 @@ export class ComboHud {
     const color = lvl?.color ?? 0xffffff;
     this.num.setText(`x${s.count}`).setColor(hex);
     this.label.setText(lvl ? lvl.name : 'Combo').setColor(hex);
-    // En la interfaz grande va en una columna estrecha: una ventaja por línea
-    const bonus = lvl ? comboBonusText(lvl) : `Racha a x${COMBO_LEVELS[0].at}`;
-    this.bonus.setText(this.big ? bonus.replace(/ · /g, '\n') : bonus);
+    // Columna estrecha: una ventaja por línea
+    this.bonus.setText((lvl ? comboBonusText(lvl) : `Racha a x${COMBO_LEVELS[0].at}`).replace(/ · /g, '\n'));
     if (s.count !== this.shown) {
       this.shown = s.count;
       this.scene.tweens.killTweensOf(this.num);
-      this.num.setScale(1.4);
+      this.num.setScale(1.3);
       this.scene.tweens.add({ targets: this.num, scale: 1, duration: 150, ease: 'Back.easeOut' });
     }
     // Barra segmentada (se redibuja solo cuando cambia un segmento) y marcas de nivel
     const left = comboTimeLeft(s);
     const lit = Math.ceil(left * SEG * 4) / 4;
     const idx = lvl ? COMBO_LEVELS.indexOf(lvl) : -1;
-    const key = `${lit}:${idx}:${left < 0.3 && Math.floor(this.scene.time.now / 120) % 2}`;
-    if (key === this.drawnKey) return;
-    this.drawnKey = key;
-    const g = this.g.clear();
-    const bx = this.x;
-    const by = this.y + this.dy.bar;
-    const sw = BAR_W / SEG;
-    g.fillStyle(INK, 0.9).fillRect(bx - 3, by - 3, BAR_W + 6, 12);
     // Casi agotado: parpadea en blanco para avisar
     const warn = left < 0.3 && Math.floor(this.scene.time.now / 120) % 2 === 0;
+    const key = `${lit}:${idx}:${warn}`;
+    if (key === this.drawnKey) return;
+    this.drawnKey = key;
+    const { r } = this;
+    const g = this.g.clear();
+    metalPanel(g, r.x + 3, r.y + 3, r.w - 6, r.h - 6, lvl ? lvl.color : STEEL_EDGE);
+    const [bx, by, bw] = [this.x, r.y + 79, r.w - 36];
+    const sw = bw / SEG;
+    g.fillStyle(0x0b1120, 1).fillRect(bx - 2, by - 2, bw + 4, 11);
     for (let i = 0; i < SEG; i++) {
       const fill = Math.max(0, Math.min(1, lit - i));
-      g.fillStyle(0x3a4560, 1).fillRect(bx + i * sw + 1, by, sw - 2, 6);
-      if (fill > 0) g.fillStyle(warn ? 0xffffff : color, 1).fillRect(bx + i * sw + 1, by, (sw - 2) * fill, 6);
+      g.fillStyle(0x3a4560, 1).fillRect(bx + i * sw + 1, by, sw - 2, 7);
+      if (fill > 0) g.fillStyle(warn ? 0xffffff : color, 1).fillRect(bx + i * sw + 1, by, (sw - 2) * fill, 7);
     }
     // Cuatro marcas de nivel (rombos pixel) a la derecha del número
     for (let k = 0; k < COMBO_LEVELS.length; k++) {
-      const cx = bx + BAR_W + 16;
-      const cy = this.y - 18 + k * 14;
-      const on = k <= idx;
-      g.fillStyle(INK, 1).fillRect(cx - 6, cy - 2, 12, 4).fillRect(cx - 2, cy - 6, 4, 12).fillRect(cx - 4, cy - 4, 8, 8);
-      g.fillStyle(on ? COMBO_LEVELS[k].color : 0x3a4560, 1).fillRect(cx - 4, cy - 1, 8, 2).fillRect(cx - 1, cy - 4, 2, 8).fillRect(cx - 2, cy - 2, 4, 4);
+      const cx = r.x + r.w - 24;
+      const cy = r.y + 57 - k * 13;
+      g.fillStyle(0x0b1120, 1).fillRect(cx - 6, cy - 2, 12, 4).fillRect(cx - 2, cy - 6, 4, 12).fillRect(cx - 4, cy - 4, 8, 8);
+      g.fillStyle(k <= idx ? COMBO_LEVELS[k].color : 0x3a4560, 1).fillRect(cx - 4, cy - 1, 8, 2).fillRect(cx - 1, cy - 4, 2, 8).fillRect(cx - 2, cy - 2, 4, 4);
     }
   }
 
   /** Subida de nivel: destello del contador, chispas pixel y el nombre que crece (en la esquina, no en el centro). */
   levelUp(l: ComboLevel) {
     const sc = this.scene;
-    const t = this.adopt(sc.add.text(this.x, this.y + this.dy.label, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
+    const t = this.adopt(sc.add.text(this.x, this.label.y, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
       .setOrigin(0, 0.5).setDepth(12).setStroke('#1d2848', 6));
     sc.tweens.add({ targets: t, x: this.x + 40, alpha: 0, scale: 1.4, duration: 900, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
     if (lowFx()) return;

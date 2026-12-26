@@ -201,7 +201,7 @@ const EMBLEMS: Record<Emblem, Polar> = {
     return t < 0.2 ? [0xffffff, 0.8] : t < 0.62 ? [0x0c1016, 0.5 * (1.1 - t)] : undefined;
   },
   // Ondas de la mente, con un ojo en medio
-  psique: (r, a, x, y, k) => {
+  psique: (r, _a, x, y, k) => {
     if (r > 0.97) return undefined;
     const [u, v] = [x / 128, y / 80];
     const lid = 0.2 - u * u * 1.25;

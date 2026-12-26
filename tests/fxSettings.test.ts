@@ -10,13 +10,14 @@ function fakeStorage(): StorageLike & { data: Map<string, string> } {
 }
 
 test('ajustes de efectos: por defecto altos y sin FPS; aguanta datos rotos', () => {
-  assert.deepEqual(parseFx(null), { low: false, showFps: false, texts: 'reduced', guideArrows: true, hud: 'big' });
+  assert.deepEqual(parseFx(null), { low: false, showFps: false, texts: 'reduced', guideArrows: true });
   assert.deepEqual(parseFx('{malo'), DEFAULT_FX);
-  assert.deepEqual(parseFx(JSON.stringify({ low: true, showFps: 'sí' })), { low: true, showFps: false, texts: 'reduced', guideArrows: true, hud: 'big' });
+  assert.deepEqual(parseFx(JSON.stringify({ low: true, showFps: 'sí' })), { low: true, showFps: false, texts: 'reduced', guideArrows: true });
   const st = fakeStorage();
-  saveFx({ low: true, showFps: true, texts: 'minimal', guideArrows: false, hud: 'classic' }, st);
-  assert.deepEqual(loadFx(st), { low: true, showFps: true, texts: 'minimal', guideArrows: false, hud: 'classic' });
-  assert.equal(parseFx(JSON.stringify({ hud: 'otra' })).hud, 'big');
+  saveFx({ low: true, showFps: true, texts: 'minimal', guideArrows: false }, st);
+  assert.deepEqual(loadFx(st), { low: true, showFps: true, texts: 'minimal', guideArrows: false });
+  // Un ajuste que ya no existe (la interfaz clásica) no molesta
+  assert.deepEqual(parseFx(JSON.stringify({ hud: 'classic' })), parseFx(null));
   // Es un ajuste del aparato, como el volumen: no se borra con el progreso
   assert.ok(!PROGRESS_KEYS.includes(FX_KEY));
 });

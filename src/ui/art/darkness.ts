@@ -1,6 +1,7 @@
 // Sala a oscuras: todo negro menos un claro alrededor del jugador, que se apaga hacia fuera en escalones tramados.
 import Phaser from 'phaser';
-import { GAME_ZOOM, H, LW } from '../layout';
+import { BIG_ZOOM } from '../../data/hudBig';
+import { H, LW } from '../layout';
 import { Board } from './board';
 
 /** Lado de cada píxel del dibujo, en unidades del mundo. */
@@ -14,7 +15,7 @@ const STEPS = 6;
  */
 export function addDarkness(scene: Phaser.Scene, radius: number, max: number, alphaAt: (d: number) => number): Phaser.GameObjects.Image {
   // El doble de lo que se ve, con algo de margen por si el zoom de la sala es menor
-  const [w, h] = [LW, H].map((v) => 2 * Math.ceil((v * 1.25) / GAME_ZOOM / PX));
+  const [w, h] = [LW, H].map((v) => 2 * Math.ceil((v * 1.25) / BIG_ZOOM.boss / PX));
   const n = Math.ceil(radius / PX);
   const key = `oscuridad-${w}-${alphaAt(radius * 0.75).toFixed(2)}`;
   if (!scene.textures.exists(key)) {

@@ -20,7 +20,7 @@ import { TOAST_STYLE, type ToastOptions } from '../ui/toast';
  * lo que cambia. Los avisos salen de uno en uno y, en plena pelea, solo los que hacen falta.
  */
 
-export type BigAction = 'dash' | 'parry' | 'ball' | 'form' | 'bomb' | 'potion' | 'active' | 'pause';
+export type BigAction = 'dash' | 'parry' | 'ball' | 'form' | 'bomb' | 'potion' | 'active' | 'pause' | 'use';
 
 export interface BigPower {
   name: string;
@@ -71,6 +71,8 @@ export interface BigHudState {
   form: BigForm | null;
   active: { id: string; name: string; charge: number; max: number } | null;
   powers: (BigPower | null)[];
+  /** Con dedos: hay algo al lado que se puede usar. */
+  canUse: boolean;
   /** Hay enemigos delante: los objetos pasivos se apagan y los avisos sin prisa esperan. */
   fighting: boolean;
   /** Dónde está el jugador en pantalla (coordenadas del diseño), para apagar la esquina que tenga encima. */
@@ -109,6 +111,9 @@ function plate(g: Phaser.GameObjects.Graphics, r: HudRect, edge = EDGE, on = fal
 }
 
 type Txt = Phaser.GameObjects.Text;
+/** Lado de la casilla de los iconos de los botones con dedos (13 × 13), según lo grande que sea el botón. */
+const cellOf = (r: HudRect): number => (r.w >= 108 ? 5 : r.w >= 92 ? 4 : 3);
+
 interface Tile { g: Phaser.GameObjects.Graphics; label: Txt; secs?: Txt; icon?: Phaser.GameObjects.Image; over?: Phaser.GameObjects.Graphics; shown: string }
 
 export class BigHud {
@@ -142,6 +147,9 @@ export class BigHud {
   private powers: Tile[] = [];
   private items: Phaser.GameObjects.Container;
   private itemsTitle: Txt;
+  /** Con dedos: el botón de usar, y el brillo de lo que se acaba de tocar. */
+  private useG?: Phaser.GameObjects.Graphics;
+  private countG: Phaser.GameObjects.Graphics;
   private glyphs: Phaser.GameObjects.GameObject[] = [];
   private glyphSig = '';
   // Avisos
@@ -176,17 +184,25 @@ export class BigHud {
     this.adrText = this.text(TL, B.adrenaline.x + B.adrenaline.w / 2, B.adrenaline.y + B.adrenaline.h / 2, BIG_MIN_FONT, '#ffffff', 0.5).setStroke('#0b1120', 5);
     this.meterG = this.add(TL, s.add.graphics());
     this.meterText = this.text(TL, B.meter.x + B.meter.w / 2, B.meter.y + B.meter.h / 2, BIG_MIN_FONT, '#ffffff', 0.5).setStroke('#0b1120', 5).setText('Poder');
-    const countG = this.add(TL, s.add.graphics());
+    this.countG = this.add(B.touch ? BL : TL, s.add.graphics());
+    const chips = this.add(TL, s.add.graphics());
     (['coin', 'key', 'bomb', 'potion'] as IconName[]).forEach((id, i) => {
       const r = B.counters[i];
       const keyed = i >= 2;
-      plate(countG, r);
+      const zone = keyed && B.touch ? BL : TL;
+      if (!(keyed && B.touch)) plate(chips, r);
       const y = r.y + (keyed ? 25 : r.h / 2);
-      const icon = this.add(TL, s.add.image(r.x + 24, y, iconKey(id)));
+      const icon = this.add(zone, s.add.image(r.x + (B.touch ? 30 : 24), y, iconKey(id)));
       icon.setScale(Math.min(2.2, 34 / Math.max(icon.width, icon.height)));
-      this.counts.push({ icon, text: this.text(TL, r.x + 44, y, 26, '#ffffff', 0) });
-      if (i === 2) this.button(TL, r, 'bomb');
-      if (i === 3) this.button(TL, r, 'potion');
+      const text = this.text(zone, r.x + (B.touch ? 54 : 44), y, 26, '#ffffff', 0);
+      // Con dedos, bomba y poción son botones: el dibujo en medio (lo pinta paintCounts) y la cuenta en la esquina
+      if (keyed && B.touch) {
+        icon.setVisible(false).setPosition(r.x + r.w / 2, r.y + r.h / 2);
+        text.setOrigin(1, 1).setPosition(r.x + r.w - 12, r.y + r.h - 6).setStroke('#0b1120', 7);
+      }
+      this.counts.push({ icon, text });
+      if (i === 2) this.button(zone, r, 'bomb');
+      if (i === 3) this.button(zone, r, 'potion');
     });
     this.status = this.text(TL, B.status.x + 2, B.status.y, BIG_MIN_FONT, '#ffe9a8', 0).setOrigin(0, 0).setStroke('#0b1120', 5).setWordWrapWidth(B.status.w, true);
 
@@ -200,28 +216,40 @@ export class BigHud {
     this.items = this.add(BL, s.add.container(0, 0));
     this.activeG = this.add(BL, s.add.graphics());
     this.activeIcon = this.add(BL, s.add.image(B.active.x + 60, B.active.y + 62, iconKey('pokeball')).setScale(4).setVisible(false));
-    this.activeText = this.text(BL, B.active.x + B.active.w / 2, B.active.y + 122, BIG_MIN_FONT, '#ffffff', 0.5);
+    this.activeText = this.text(BL, B.active.x + B.active.w / 2, B.active.y + 122, BIG_MIN_FONT, '#ffffff', 0.5).setVisible(!B.touch);
     this.button(BL, B.active, 'active');
+    if (B.use) {
+      this.useG = this.add(BL, s.add.graphics()).setVisible(false);
+      this.tile(this.useG, B.use, 0x3fbf6a, 0);
+      this.pixIcon(this.useG, 'use', B.use);
+      this.button(BL, B.use, 'use');
+    }
     const names = ['Esquiva', 'Parry', 'Captura', ''];
     (['dash', 'parry', 'ball', 'form'] as BigAction[]).forEach((a, i) => {
       const r = B.actions[i];
-      const g = this.add(BL, s.add.graphics());
-      this.actions.push({ g, label: fitTextLine(this.text(BL, r.x + 56, r.y + r.h - 20, BIG_MIN_FONT, '#ffffff', 0).setText(names[i]), r.w - 66, 16), shown: '' });
-      const z = this.button(BL, r, a);
+      const zone = B.touch && i < 2 ? BR : BL;
+      const g = this.add(zone, s.add.graphics());
+      this.actions.push({ g, label: fitTextLine(this.text(zone, r.x + 56, r.y + r.h - 20, BIG_MIN_FONT, '#ffffff', 0).setText(names[i]), r.w - 66, 16).setVisible(!B.touch), shown: '' });
+      const z = this.button(zone, r, a);
       if (a === 'form') z.on('wheel', (_p: unknown, _dx: number, dy: number) => dy !== 0 && host.wheelForm(dy > 0 ? 1 : -1));
     });
-    this.formImg = this.add(BL, s.add.image(B.actions[3].x + 30, B.actions[3].y + 35, iconKey('pokeball')).setScale(1.7).setVisible(false));
+    const f = this.at(B.actions[3]);
+    this.formImg = this.add(BL, s.add.image(f.x, f.y, iconKey('pokeball')).setScale(1.7 * f.k).setVisible(false));
 
     // --- Abajo a la derecha ---
     B.powers.forEach((r, i) => {
       const g = this.add(BR, s.add.graphics());
       const icon = this.add(BR, s.add.image(r.x + r.h / 2 + 2, r.y + r.h / 2, iconKey('disc')).setVisible(false));
       const over = this.add(BR, s.add.graphics());
-      const label = this.text(BR, r.x + r.h + 4, r.y + r.h / 2, 21, '#ffffff', 0).setLineSpacing(-4);
+      const label = this.text(BR, r.x + r.h + 4, r.y + r.h / 2, 21, '#ffffff', 0).setLineSpacing(-4).setVisible(!B.touch);
       const secs = this.text(BR, r.x + r.h / 2, r.y + r.h / 2, 26, '#ffffff', 0.5).setStroke('#0b1120', 7);
       this.powers.push({ g, label, secs, icon, over, shown: '' });
       const z = host.over(this.add(BR, s.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive({ useHandCursor: true })));
-      z.on('pointerdown', (p: Phaser.Input.Pointer) => !p.rightButtonDown() && host.cast(i));
+      z.on('pointerdown', (p: Phaser.Input.Pointer) => {
+        if (p.rightButtonDown()) return;
+        this.press(BR, r);
+        host.cast(i);
+      });
     });
   }
 
@@ -230,12 +258,38 @@ export class BigHud {
   }
 
   private text(zone: Phaser.GameObjects.Container, x: number, y: number, size: number, color: string, ox: number): Txt {
-    return this.add(zone, this.scene.add.text(x, y, '', { fontFamily: FONT, fontSize: `${size}px`, fontStyle: 'bold', color }).setOrigin(ox, 0.5));
+    return this.add(zone, this.scene.add.text(x, y, '', { fontFamily: FONT, fontSize: `${Math.round(size * B.font)}px`, fontStyle: 'bold', color }).setOrigin(ox, 0.5));
+  }
+
+  /** Centro del dibujo de un botón y cuánto crece: a la izquierda de su nombre, o en medio y más grande con dedos. */
+  private at(r: HudRect): { x: number; y: number; k: number } {
+    return B.touch ? { x: r.x + r.w / 2, y: r.y + r.h / 2, k: r.w / 66 } : { x: r.x + 30, y: r.y + 35, k: 1 };
+  }
+
+  /** Icono de los botones táctiles, en medio de su cuadro. */
+  private pixIcon(g: Phaser.GameObjects.Graphics, id: keyof typeof TOUCH_ICONS, r: HudRect) {
+    const icon = TOUCH_ICONS[id];
+    const c = cellOf(r);
+    drawPixelGrid(g, icon as Parameters<typeof drawPixelGrid>[1], Math.round(r.x + (r.w - icon.rows[0].length * c) / 2), Math.round(r.y + (r.h - icon.rows.length * c) / 2), c);
+  }
+
+  /** Con dedos, el botón que se toca se enciende un momento (el dedo tapa casi todo lo demás). */
+  private press(zone: Phaser.GameObjects.Container, r: HudRect) {
+    if (!B.touch) return;
+    const g = this.add(zone, this.scene.add.graphics());
+    g.fillStyle(0xffffff, 0.45).fillRect(r.x + 6, r.y + 6, r.w - 12, r.h - 12);
+    g.lineStyle(6, GOLD, 1).strokeRect(r.x + 3, r.y + 3, r.w - 6, r.h - 6);
+    this.scene.tweens.add({ targets: g, alpha: 0, duration: 190, onComplete: () => g.destroy() });
   }
 
   private button(zone: Phaser.GameObjects.Container, r: HudRect, a: BigAction): Phaser.GameObjects.Zone {
     const z = this.host.over(this.add(zone, this.scene.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive({ useHandCursor: true })));
-    z.on('pointerdown', (p: Phaser.Input.Pointer) => (a === 'form' || !p.rightButtonDown()) && this.host.use(a, p));
+    z.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (a !== 'form' && p.rightButtonDown()) return;
+      if (a === 'use' && !this.useG?.visible) return;
+      this.press(zone, r);
+      this.host.use(a, p);
+    });
     return z;
   }
 
@@ -259,8 +313,10 @@ export class BigHud {
     this.paintHp(st, now);
     this.paintBars(st);
     [st.coins, st.keys, st.bombs, st.potions].forEach((n, i) => {
-      if (this.changed(`n${i}`, String(n))) setFitLine(this.counts[i].text, String(n), 34, 14);
+      if (this.changed(`n${i}`, String(n))) setFitLine(this.counts[i].text, String(n), B.touch ? B.counters[i].w - 66 : 34, 14);
     });
+    if (B.touch) this.paintCounts(st);
+    this.useG?.setVisible(st.canUse);
     if (this.changed('status', st.status.join('|'))) this.status.setText(st.status.join('\n'));
     if (this.changed('foes', String(st.foes))) {
       const on = st.foes > 0;
@@ -273,6 +329,20 @@ export class BigHud {
     this.paintActive(st);
     st.powers.forEach((p, i) => this.paintPower(i, p));
     this.stepNotices(now);
+  }
+
+  /** Bomba y poción con dedos: botones que se apagan si no queda ninguna. */
+  private paintCounts(st: BigHudState) {
+    if (!this.changed('counts', `${st.bombs > 0}:${st.potions > 0}`)) return;
+    this.countG.clear();
+    ([['bomb', st.bombs, 0xe05a4a], ['potion', st.potions, 0xa85ae0]] as const).forEach(([id, n, color], k) => {
+      const r = B.counters[2 + k];
+      const g = this.countG;
+      plate(g, r, n > 0 ? color : DIM);
+      this.pixIcon(g, id, r);
+      if (n <= 0) g.fillStyle(0x0b1120, 0.6).fillRect(r.x + 9, r.y + 9, r.w - 18, r.h - 18);
+      this.counts[2 + k].text.setAlpha(n > 0 ? 1 : 0.5);
+    });
   }
 
   /** Última foto al acabar la partida (después ya no se actualiza): la vida a cero, sin su rastro a medias. */
@@ -382,7 +452,7 @@ export class BigHud {
   }
 
   private paintActions(st: BigHudState) {
-    const icon = (g: Phaser.GameObjects.Graphics, id: 'dash' | 'parry', r: HudRect) => drawPixelGrid(g, TOUCH_ICONS[id] as Parameters<typeof drawPixelGrid>[1], r.x + 12, r.y + 15, 2.7);
+    const icon = (g: Phaser.GameObjects.Graphics, id: 'dash' | 'parry', r: HudRect) => (B.touch ? this.pixIcon(g, id, r) : drawPixelGrid(g, TOUCH_ICONS[id] as Parameters<typeof drawPixelGrid>[1], r.x + 12, r.y + 15, 2.7));
     const [dash, parry, ball, form] = this.actions;
     const q = (v: number) => Math.ceil(v * 24);
     if (this.changed('dash', String(q(st.dash)))) {
@@ -402,7 +472,8 @@ export class BigHud {
       const r = B.actions[2];
       const ok = st.ball === 'ok';
       this.tile(ball.g, r, 0xe05a4a, ok ? 0 : 1);
-      drawBallIcon(ball.g, r.x + 30, r.y + 35, ok ? 1 : 0.4, st.ball === 'done', 18);
+      const c = this.at(r);
+      drawBallIcon(ball.g, c.x, c.y, ok ? 1 : 0.4, st.ball === 'done', 18 * c.k);
       ball.label.setAlpha(ok ? 1 : 0.5);
     }
     const f = st.form;
@@ -410,13 +481,14 @@ export class BigHud {
     if (this.changed('form', f ? `${f.icon}:${f.mega}:${f.label}:${f.state}:${Math.round(f.fill * 20)}:${anim}` : 'no')) {
       const r = B.actions[3];
       form.g.clear();
-      form.label.setVisible(!!f);
+      form.label.setVisible(!!f && !B.touch);
       this.formImg.setVisible(false);
       if (!f) return;
       this.tile(form.g, r, f.state === 'ready' || f.state === 'on' ? f.color : EDGE, 0);
-      if (f.mega) drawMegaStoneHud(form.g, r.x + 30, r.y + 35, f.state, f.fill, this.scene.game.loop.time);
+      const c = this.at(r);
+      if (f.mega) drawMegaStoneHud(form.g, c.x, c.y, f.state, f.fill, this.scene.game.loop.time);
       else {
-        drawPowerSelHud(form.g, r.x + 30, r.y + 35, f.state, f.fill, this.scene.game.loop.time, f.color);
+        drawPowerSelHud(form.g, c.x, c.y, f.state, f.fill, this.scene.game.loop.time, f.color);
         this.formImg.setTexture(this.scene.textures.exists(f.icon) ? f.icon : iconKey('pokeball')).setVisible(true).setAlpha(f.state === 'used' ? 0.45 : 1);
       }
       setFitLine(form.label, f.label, r.w - 64, 14).setAlpha(f.state === 'idle' || f.state === 'used' ? 0.55 : 1);
@@ -432,6 +504,7 @@ export class BigHud {
     const g = this.activeG.clear();
     plate(g, r, ready ? GOLD : EDGE, ready && !!beat);
     this.activeIcon.setVisible(!!a);
+    if (B.touch) return this.paintActiveTouch(g, a, ready);
     if (!a) {
       this.activeText.setPosition(r.x + r.w / 2, r.y + r.h / 2).setText('Sin objeto\nactivo').setAlign('center').setAlpha(0.6);
       return;
@@ -451,6 +524,25 @@ export class BigHud {
     }
   }
 
+  /** Objeto activo con dedos: su dibujo en medio y las cargas debajo; sin objeto, la estrella apagada. */
+  private paintActiveTouch(g: Phaser.GameObjects.Graphics, a: BigHudState['active'], ready: boolean) {
+    const r = B.active;
+    if (!a) {
+      this.pixIcon(g, 'active', r);
+      g.fillStyle(0x0b1120, 0.7).fillRect(r.x + 9, r.y + 9, r.w - 18, r.h - 18);
+      return;
+    }
+    const [cx, cy, k] = [r.x + r.w / 2, r.y + r.h / 2 - 8, r.w / 120];
+    socket(g, cx, cy, 38 * k, ready ? GOLD : EDGE);
+    this.activeIcon.setTexture(this.scene.textures.exists(itemIconKey(a.id)) ? itemIconKey(a.id) : iconKey('pokeball')).setAlpha(ready ? 1 : 0.5).setPosition(cx, cy);
+    this.activeIcon.setScale(Math.min(4, (56 * k) / Math.max(1, this.activeIcon.width, this.activeIcon.height)));
+    const sw = (r.w - 26) / a.max;
+    for (let i = 0; i < a.max; i++) {
+      g.fillStyle(INK, 1).fillRect(r.x + 13 + i * sw, r.y + r.h - 26, sw - 3, 13);
+      g.fillStyle(i < a.charge ? 0x3fc35a : 0x26305a, 1).fillRect(r.x + 16 + i * sw, r.y + r.h - 23, sw - 9, 7);
+    }
+  }
+
   private paintPower(i: number, p: BigPower | null) {
     const t = this.powers[i];
     const r = B.powers[i];
@@ -458,6 +550,8 @@ export class BigHud {
     if (!this.changed(`p${i}`, p ? `${p.name}:${p.type}:${p.color}:${p.color2 ?? ''}:${Math.ceil(p.left * 30)}:${secs}` : 'no')) return;
     if (!p) {
       plate(t.g.clear(), r, DIM);
+      // Con dedos, el hueco es solo su número
+      if (B.touch) t.g.fillStyle(0x0b1120, 0.45).fillRect(r.x + 9, r.y + 9, r.w - 18, r.h - 18);
       t.icon?.setVisible(false);
       t.over?.clear();
       t.secs?.setText('');
@@ -467,8 +561,8 @@ export class BigHud {
     const ready = p.left <= 0;
     // Placa de metal del color del tipo (dorada si es un poder fusionado); de acero mientras recarga
     metalPanel(t.g.clear(), r.x + 4, r.y + 4, r.w - 8, r.h - 8, !ready ? EDGE : p.color2 !== undefined ? GOLD : p.color);
-    const size = r.h - 16;
-    const cx = r.x + 9 + size / 2;
+    const size = r.h - (B.touch ? 24 : 16);
+    const cx = B.touch ? r.x + r.w / 2 : r.x + 9 + size / 2;
     const cy = r.y + r.h / 2;
     t.icon?.setVisible(true).setTexture(p.icon).setPosition(cx, cy).setDisplaySize(size, size).setAlpha(ready ? 1 : 0.75);
     // Recarga: persiana que se va recogiendo encima del icono
@@ -500,7 +594,9 @@ export class BigHud {
     this.glyphSig = sig;
     this.glyphs.forEach((o) => o.destroy());
     this.glyphs = [];
-    if (device === 'touch') return;
+    // Con dedos no hay teclas; con un mando enchufado a la tableta, su botón en la esquina de cada cuadro
+    if (device === 'touch' || (B.touch && device !== 'gamepad')) return;
+    if (B.touch) return this.touchGlyphs(st);
     const spec: [BigZone, number, number, number, number, string | null][] = [
       ['topLeft', B.counters[2].x + 48, B.counters[2].y + 53, 22, 60, h.glyph('bomb')],
       ['topLeft', B.counters[3].x + 48, B.counters[3].y + 53, 22, 60, h.glyph('potion')],
@@ -516,6 +612,24 @@ export class BigHud {
       const gl = h.drawGlyph(x, y, name, size, maxW);
       this.glyphs.push(h.adopt(gl, this.zones[zone]));
     }
+  }
+
+  private touchGlyphs(st: BigHudState) {
+    const h = this.host;
+    const spec: [BigZone, HudRect, string | null][] = [
+      ['bottomLeft', B.counters[2], h.glyph('bomb')], ['bottomLeft', B.counters[3], h.glyph('potion')], ['bottomLeft', B.active, st.active ? h.glyph('active') : null],
+      ['bottomRight', B.actions[0], h.glyph('dash')], ['bottomRight', B.actions[1], h.glyph('parry')], ['bottomLeft', B.actions[2], h.glyph('ball')], ['bottomLeft', B.actions[3], st.form ? h.glyph('form') : null],
+      ...B.powers.map((r, i): [BigZone, HudRect, string] => ['bottomRight', r, h.glyph('power', i)]),
+    ];
+    for (const [zone, r, name] of spec) if (name) this.glyphs.push(h.adopt(h.drawGlyph(r.x + 24, r.y + 20, name, 26, 44), this.zones[zone]));
+  }
+
+  /** Quita todo (al cambiar de sitio: girar el móvil, barras del navegador). */
+  destroy() {
+    this.clear();
+    this.tip?.destroy();
+    this.scene.tweens.killTweensOf(Object.values(this.zones));
+    for (const z of Object.values(this.zones)) z.destroy();
   }
 
   /** Se han podido cambiar las teclas (Ajustes, desde la pausa): se redibujan. */
@@ -604,14 +718,14 @@ export class BigHud {
     const r = B.notice;
     const tx = r.x + (icon ? 66 : 24);
     const tw = r.x + w - tx;
-    const head = fitTextLine(s.add.text(tx, r.y + 8, title, { fontFamily: FONT, fontSize: '25px', fontStyle: 'bold', color }), tw, 18);
-    const top = title ? 38 : 12;
-    const text = s.add.text(tx, r.y + (body ? top : 0), body, { fontFamily: FONT, fontSize: '20px', color: HEX.text, lineSpacing: -2 });
+    const head = fitTextLine(s.add.text(tx, r.y + 8, title, { fontFamily: FONT, fontSize: `${Math.round(25 * B.font)}px`, fontStyle: 'bold', color }), tw, 18);
+    const top = title ? Math.round(30 * B.font + 8) : 12;
+    const text = s.add.text(tx, r.y + (body ? top : 0), body, { fontFamily: FONT, fontSize: `${Math.round(20 * B.font)}px`, color: HEX.text, lineSpacing: -2 });
     let h = r.h;
     if (body) {
       // Una línea si cabe con letra de 17 o más; si no, las que hagan falta (hasta 4)
       if (!body.includes('\n')) while (text.width > tw && parseInt(String(text.style.fontSize), 10) > 17) text.setFontSize(parseInt(String(text.style.fontSize), 10) - 1);
-      if (body.includes('\n') || text.width > tw) fitTextBox(text.setFontSize(19), tw, 92, 16);
+      if (body.includes('\n') || text.width > tw) fitTextBox(text.setFontSize(Math.round(19 * B.font)), tw, 92 * B.font, 16);
       h = Math.max(r.h, top + text.height + 12);
       if (!title) text.setY(r.y + (h - text.height) / 2);
     } else head.setY(r.y + (r.h - head.height) / 2);
