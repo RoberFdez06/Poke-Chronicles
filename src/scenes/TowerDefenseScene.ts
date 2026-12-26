@@ -25,7 +25,7 @@ import { metalPanel, STEEL_EDGE } from '../ui/art/skillArt';
 import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
 import { tdDeskLayout, type TdDeskLayout } from '../data/towerDefense/deskTd';
 import { fitTextLine } from '../ui/fitText';
-import { COLORS, drawBox, fadeIn, goTo, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
+import { COLORS, drawBox, fadeIn, goTo, HEX, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
 import { habitatPixels } from '../ui/art/habitatArt';
 import { boardTexture } from '../ui/art/pixTexture';
 import { mixColor } from '../ui/art/tint';
@@ -80,7 +80,8 @@ import { tdMonKey, type TowerDefenseData } from './TowerDefenseMenuScene';
 import { openConfirm } from './ConfirmScene';
 import { onFocusLost } from '../ui/focusPause';
 import { openControls } from './ControlsScene';
-import { shouldTeachTd, TD_LESSONS, type TdLessonId, type TdLessonSpot } from '../data/towerDefense/lessons';
+import { markPracticed } from '../data/bossTutorial';
+import { newTdCourse, shouldTeachTd, TD_COURSE, TD_LESSON_IDS, TD_LESSONS, tdCourseEvent, tdCourseHeard, tdCourseStep, type TdCourse, type TdGoalEvent, type TdLessonId, type TdLessonPage, type TdLessonSpot } from '../data/towerDefense/lessons';
 import { disableTips, markTipSeen } from '../data/tutorial';
 import { loadTutorial, saveTutorial } from '../data/save';
 import { openTalk } from './TutorTalkScene';
@@ -246,6 +247,10 @@ export class TowerDefenseScene extends Phaser.Scene {
   private uiObjs: Phaser.GameObjects.GameObject[] = [];
   private touchBtns: { confirm: Btn; cancel: Btn } | null = null;
   private touchHint: Phaser.GameObjects.Text | null = null;
+  /** Tutorial del modo: por dónde va, su cartel y si ya ha explicado la ficha de una torre. */
+  private course: TdCourse | null = null;
+  private courseUi: Phaser.GameObjects.Container | null = null;
+  private courseSeen = false;
   private hudIcons: Phaser.GameObjects.Image[] = [];
   private themeIcon: Phaser.GameObjects.Image | null = null;
   private allCells: { x: number; y: number }[] = [];
@@ -268,7 +273,10 @@ export class TowerDefenseScene extends Phaser.Scene {
     // Sin equipo (no debería pasar desde el menú): el equipo de prueba
     const trialTeam = TRIAL_TEAM.map((t) => ({ id: t.id, name: t.name, types: [...t.types], rarity: t.rarity, bst: 300 }));
     const hasTeam = !!data?.team?.length;
-    this.args = { mapIdx: data?.mapIdx ?? 0, level: data?.level ?? 1, team: hasTeam ? data.team : trialTeam, trial: hasTeam ? data.trial : true };
+    this.args = { mapIdx: data?.mapIdx ?? 0, level: data?.level ?? 1, team: hasTeam ? data.team : trialTeam, trial: hasTeam ? data.trial : true, tutorial: data?.tutorial };
+    this.course = data?.tutorial ? newTdCourse() : null;
+    this.courseUi = null;
+    this.courseSeen = false;
     this.map = TD_MAPS[this.args.mapIdx] ?? TD_MAPS[0];
     this.ready = false;
     this.paused = false;
@@ -343,7 +351,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     onFocusLost(this, () => this.scene.isActive() && this.openPause());
     const kb = this.input.keyboard!;
     const add = (k: string) => kb.addKey(k, false);
-    const names = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'Z', 'X', 'C', 'V', 'N', 'F', 'Q', 'E', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'W', 'A', 'S', 'D'];
+    const names = ['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'Z', 'X', 'C', 'V', 'N', 'F', 'Q', 'E', 'UP', 'DOWN', 'LEFT', 'RIGHT', 'W', 'A', 'S', 'D', 'T'];
     this.keys = Object.fromEntries(names.map((n) => [n, add(n)]));
     this.input.mouse?.disableContextMenu();
     this.loadingText = this.add.text(480, 320, 'Preparando el mapa…', { fontFamily: UI.FONT, fontSize: '24px', color: '#ffffff' }).setOrigin(0.5);
@@ -451,6 +459,14 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   /** Pide una lección: sale en cuanto no haya nada a medias, y solo la primera vez. */
   private teach(id: TdLessonId) {
+    if (this.course) {
+      // En el tutorial Nora lleva su orden; suelta solo queda la ficha de la torre, la primera vez que se abre
+      if (id !== 'td_upgrade' || this.courseSeen || tdCourseStep(this.course)?.id !== 'upgrade') return;
+      this.courseSeen = true;
+      this.lessons.push(id);
+      this.lessonAt = this.time.now + 350;
+      return;
+    }
     if (this.lessons.includes(id) || !shouldTeachTd(loadTutorial(), id)) return;
     saveTutorial(markTipSeen(loadTutorial(), id));
     this.lessons.push(id);
@@ -461,19 +477,94 @@ export class TowerDefenseScene extends Phaser.Scene {
     const id = this.lessons[0];
     if (!id || this.time.now < this.lessonAt || !this.canAct() || this.perkUi || this.aiming || this.moving !== null) return;
     this.lessons.shift();
+    this.say(TD_LESSONS[id], () => undefined);
+  }
+
+  /** Nora habla con el juego parado. */
+  private say(list: readonly TdLessonPage[], done: () => void) {
     const spots = this.lessonSpots();
     const touch = this.touch || currentInput() === 'touch';
     // Sin lo que señala una página (en móvil no hay cuadro de la oleada; la ficha se ha podido cerrar), se salta
-    const pages = TD_LESSONS[id].flatMap((p) => {
+    const pages = list.flatMap((p) => {
       const at = p.spot && spots[p.spot];
       return p.spot && !at ? [] : [{ text: touch ? p.touch ?? p.text : p.text, spot: at ? designToCanvas(at, LW) : undefined }];
     });
-    if (!pages.length) return;
-    openTalk(this, pages, () => (this.lessonAt = this.time.now + 400), () => {
+    if (!pages.length) return done();
+    openTalk(this, pages, () => {
+      this.lessonAt = this.time.now + 400;
+      done();
+    }, () => {
+      if (this.course) return this.courseEnd(false);
       // «Salir»: no más lecciones
       saveTutorial(disableTips(loadTutorial()));
       this.lessons = [];
     });
+  }
+
+  // --- Tutorial del modo (TD_COURSE) ---
+
+  private courseTick() {
+    const c = this.course;
+    if (!c || this.ended) return;
+    // La base no cae en el tutorial
+    if (this.td.hp < this.td.maxHp * 0.4) this.td.hp = this.td.maxHp;
+    if (Phaser.Input.Keyboard.JustDown(this.keys.T)) this.courseEvent('continue');
+    const step = tdCourseStep(c);
+    if (!step || c.heard || this.lessons.length || this.time.now < this.lessonAt || !this.canAct() || this.perkUi || this.aiming || this.moving !== null) return;
+    this.say(step.talk, () => {
+      if (step.gift) this.td.money += step.gift;
+      if (tdCourseHeard(c)) return this.courseEnd(true);
+      this.drawCourse();
+    });
+  }
+
+  private courseEvent(ev: TdGoalEvent) {
+    const c = this.course;
+    const r = c ? tdCourseEvent(c, ev) : 'no';
+    if (r === 'no') return;
+    sfx(ev === 'continue' ? 'select' : r === 'step' ? 'levelup' : 'coin');
+    this.lessonAt = this.time.now + (ev === 'wave' ? 2600 : 800);
+    this.drawCourse();
+  }
+
+  /** Cartel del objetivo: arriba del mapa (con dedos, abajo, donde va la ayuda). */
+  private drawCourse() {
+    this.courseUi?.destroy();
+    this.courseUi = null;
+    const c = this.course;
+    const goal = c?.heard ? tdCourseStep(c)?.goal : undefined;
+    if (!c || !goal) return;
+    const L = this.tl;
+    const m = L ? L.map : this.dl!.map;
+    const h = L ? L.font * 2.1 : 28;
+    const box: Rect = L ? { x: m.x + 6, y: m.y + m.h - h - 6, w: m.w - 12, h } : { x: this.dl!.boss.x, y: this.dl!.boss.y, w: m.w - 8, h };
+    const font = L ? L.font : 13;
+    const mid = box.y + box.h / 2;
+    const g = drawBox(this.add.graphics(), box.x, box.y, box.w, box.h, { border: 0xe8b04c });
+    const label = (x: number, text: string, color: string, ox: number) => this.add.text(x, mid, text, { fontFamily: UI.FONT, fontSize: `${font}px`, fontStyle: 'bold', color }).setOrigin(ox, 0.5);
+    const n = label(box.x + 12, `${c.step + 1} de ${TD_COURSE.length - 1}`, HEX.gold, 0);
+    const skip = label(box.x + box.w - 10, L ? 'Saltar paso' : 'Saltar paso (T)', HEX.textSoft, 1).setInteractive({ useHandCursor: true });
+    if (skip.input) (skip.input.hitArea as Phaser.Geom.Rectangle).setTo(-12, -10, skip.width + 24, skip.height + 20);
+    skip.on('pointerdown', () => this.courseEvent('continue'));
+    const text = label(n.x + n.width + 14, `${goal.text}${goal.n ? `  ${c.count}/${goal.n}` : ''}`, HEX.text, 0);
+    fitTextLine(text, skip.x - skip.width - 16 - text.x, 9);
+    this.courseUi = this.add.container(0, 0, [g, n, text, skip]).setDepth(74);
+  }
+
+  /** Fin del tutorial: se apunta como hecho (y sus lecciones como vistas) y vuelve a la pantalla de modos. */
+  private courseEnd(won: boolean) {
+    if (this.ended) return;
+    this.ended = true;
+    this.courseUi?.destroy();
+    this.courseUi = null;
+    saveTutorial(TD_LESSON_IDS.reduce(markTipSeen, markPracticed(loadTutorial(), 'towerdef')));
+    if (won) {
+      sfx('clear');
+      const m = this.mapArea();
+      confetti(this, m.x, m.x + m.w, 90, 101);
+      this.toast('¡Tutorial completado!', 'reward');
+    }
+    this.time.delayedCall(won ? 2200 : 300, () => goTo(this, 'Mode', { select: 'towerdef' }));
   }
 
   /** Dónde está en la pantalla cada cosa de la que habla Nora (diseño). */
@@ -751,7 +842,7 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   /** Línea de ayuda táctil (abajo del mapa). */
   private touchHintText(): string {
-    if (this.perkUi || this.ended) return '';
+    if (this.perkUi || this.ended || this.courseUi) return '';
     const cost = (n: number) => `${n} $`;
     if (this.aiming) return this.pending ? `Toca el anillo o «Confirmar»: lanzar ${ABILITY_INFO[this.aiming].name}` : `Toca el mapa donde lanzar ${ABILITY_INFO[this.aiming].name}`;
     const mv = this.moving !== null ? this.td.towers.find((q) => q.id === this.moving) : undefined;
@@ -1012,6 +1103,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       const tw = this.td.place(this.placing, x, y)!;
       sfx('buy');
       this.teach('td_wave');
+      this.courseEvent('place');
       const cx = sx(x) + CELL / 2;
       const cy = sy(y) + CELL / 2;
       pixRing(this, cx, cy + 10, 30, RARITY_COLORS[tw.mon.rarity], 360, 5);
@@ -1056,6 +1148,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const r = this.td.upgrade(t.id, branch);
     if (r === 'ok') {
       sfx('levelup');
+      this.courseEvent('upgrade');
       const cx = sx(t.x) + CELL / 2;
       const cy = sy(t.y) + CELL / 2;
       pixRing(this, cx, cy + 10, 34, 0xffd34d, 420, 5);
@@ -1252,11 +1345,15 @@ export class TowerDefenseScene extends Phaser.Scene {
       this,
       480,
       L ? boxY + L.fontBig * 3 + rowH / 2 : 262,
-      ['Continuar', 'Controles', 'Reiniciar nivel', 'Salir a los niveles'],
+      ['Continuar', 'Controles', this.course ? 'Saltar este paso' : 'Reiniciar nivel', this.course ? 'Salir del tutorial' : 'Salir a los niveles'],
       (i) => {
         if (i === 0) return this.closePause();
         if (i === 1) return openControls(this);
         const go = () => (i === 2 ? this.restart() : this.toMaps());
+        if (this.course) {
+          this.closePause();
+          return i === 2 ? this.courseEvent('continue') : this.courseEnd(false);
+        }
         // Se pierde la partida en curso: se pregunta antes
         const asked = openConfirm(this, i === 2 ? '¿Reiniciar el nivel? Perderás esta partida.' : '¿Salir a los niveles? Perderás esta partida.', (yes) => {
           if (yes) go();
@@ -1280,11 +1377,13 @@ export class TowerDefenseScene extends Phaser.Scene {
   }
 
   private toMaps() {
+    if (this.course) return this.courseEnd(false);
     goTo(this, 'TowerDefenseMenu', { mapIdx: this.args.mapIdx, stage: 'levels' });
   }
 
   private finish() {
     if (this.ended) return;
+    if (this.course) return this.courseEnd(true);
     this.ended = true;
     this.placing = null;
     this.selected = null;
@@ -1395,6 +1494,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.readInput(delta);
     this.tmap?.update(delta);
     this.lessonTick();
+    this.courseTick();
     if (!this.paused && !this.ended && !this.overlay) {
       this.td.step((Math.min(delta, 100) / 1000) * SPEEDS[this.speedIdx]);
       for (const e of this.td.drainEvents()) this.onEvent(e);
@@ -1559,9 +1659,11 @@ export class TowerDefenseScene extends Phaser.Scene {
         if (e.adapt) this.toast(`Los Adaptables resisten ${typeNameEs(e.adapt)} en esta oleada`, 'danger');
         for (const c of this.openEntries()) pixRing(this, sx(c.x) + CELL / 2, sy(c.y) + CELL / 2, 36, 0xb08aff, 500, 5);
         if (e.wave >= 2) this.teach('td_skills');
+        this.courseEvent('wave');
         break;
       case 'waveEnd':
         sfx('clear');
+        this.courseEvent('waveEnd');
         playTdChief(false, this.musicTheme);
         this.toast(`Oleada superada: +${e.bonus} $${e.perfect ? ' (sin fugas)' : ''}${e.farm ? ` · granjas +${e.farm} $` : ''}${e.interest ? ` · hucha +${e.interest} $` : ''}`, 'reward');
         break;
@@ -1639,6 +1741,7 @@ export class TowerDefenseScene extends Phaser.Scene {
         break;
       }
       case 'ability':
+        this.courseEvent('skill');
         this.abilityFx(e.id, e.x, e.y, e.hits);
         break;
       case 'farm': {

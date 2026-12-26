@@ -60,6 +60,8 @@ export interface TowerDefenseData {
   team: TdPick[];
   /** El equipo de prueba (no viene de la colección). */
   trial?: boolean;
+  /** Partida de prácticas con Nora (towerDefense/lessons.ts): sin premios, y al acabar vuelve a la pantalla de modos. */
+  tutorial?: boolean;
 }
 
 const TEAM_KEY = 'pokeisaac.towerdef.team';

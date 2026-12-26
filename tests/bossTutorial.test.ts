@@ -2,24 +2,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  advance, bossHpFloor, currentStep, enterSandbox, enterStage, goalCount, hasTutorial, inSandbox, isLesson, knowsBasics, leaveSandbox, LOOT_ROCKS,
+  advance, bossHpFloor, currentStep, enterSandbox, enterStage, goalCount, hasTutorial, inSandbox, isLesson, knowsBasics, leaveSandbox, LOOT_ROCKS, SPIKE_MARKS, SPIKES,
   markPracticed, newTutorial, nextWave, pageText, pendingTalk, practiced, PRACTICE_FOES, refillHp, shortCooldown, shouldOfferTutorial, skipAll,
-  stageInfo, stageOf, stageOfRoom, storageCopy, talkDone, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, tutButtons, tutorialFloor,
-  tutorialModeFor, tutorialPlan, tutorialStats, tutorialSteps, type TutProgress,
+  stageInfo, stageOf, stageOfRoom, storageCopy, talkDone, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, tutButtons, tutorialExits, tutorialFloor,
+  TUT_STAGES, tutorialModeFor, tutorialPlan, tutorialStats, tutorialSteps, type TutProgress,
 } from '../src/data/bossTutorial.ts';
 import { DIR_DELTA, DIRS, OPPOSITE, repairBossArena, BOSS_ARENA_MIN } from '../src/level/floorGen.ts';
 import { COLS, layoutFor, ROWS } from '../src/level/roomLayouts.ts';
+import { STREAK_TICKETS } from '../src/data/daily.ts';
+import { MODES, TOWER_FLOORS, WAVE_ITEM_EVERY } from '../src/data/modes.ts';
 import { activeById } from '../src/data/synergies.ts';
 import { activeStorage, MemoryStorage, setActiveStorage } from '../src/data/storage.ts';
 import { emptyTutorial, parseTutorial } from '../src/data/tutorial.ts';
 
-test('modos con tutorial: todos los de GameScene; el diario y el código usan el de Normal; la Defensa no', () => {
-  assert.deepEqual([...TUTORIAL_MODES], ['normal', 'waves', 'endless', 'bossrush', 'tower']);
-  assert.equal(tutorialModeFor('daily'), 'normal');
-  assert.equal(tutorialModeFor('code'), 'normal');
-  assert.equal(tutorialModeFor('tower'), 'tower');
-  assert.equal(tutorialModeFor('towerdef'), null);
+test('todos los modos tienen tutorial: los de la partida, el diario, el código y la Defensa', () => {
+  assert.deepEqual([...TUTORIAL_MODES], ['normal', 'waves', 'endless', 'bossrush', 'tower', 'daily', 'code']);
+  for (const m of [...MODES, 'daily', 'code'] as const) assert.equal(tutorialModeFor(m), m);
+  // La Defensa lo juega en su escena (towerDefense/lessons.ts) y no enseña a luchar
   assert.equal(hasTutorial('towerdef'), false);
+  assert.equal(knowsBasics(markPracticed(emptyTutorial(), 'towerdef')), false);
+  assert.equal(shouldOfferTutorial(markPracticed(emptyTutorial(), 'towerdef'), 'towerdef'), false);
 });
 
 const LESSONS = TUTORIAL_MODES.flatMap((m) => [false, true].map((short) => ({ m, short, tag: `${m}${short ? ' corta' : ''}` })));
@@ -29,23 +31,66 @@ const goTo = (p: TutProgress, id: string) => {
   assert.equal(currentStep(p)?.id, id);
 };
 
-test('el curso enseña a jugar entero antes del jefe, y la lección corta solo lo que cambia', () => {
+test('la primera vez se aprende a jugar y luego lo del modo; la lección corta va directa al modo', () => {
   const ids = (m: (typeof TUTORIAL_MODES)[number], short = false) => tutorialSteps(m, short).map((s) => s.id);
+  const basics = ['move', 'shoot', 'door1', 'power', 'active', 'dash', 'door2', 'parry', 'door3', 'key', 'chest', 'item', 'bomb', 'potion', 'door4'];
   for (const m of TUTORIAL_MODES) {
-    for (const id of ['move', 'shoot', 'power', 'active', 'dash', 'parry', 'key', 'chest', 'item', 'bomb', 'potion', 'fight', 'map', 'mode', 'form', 'win']) assert.ok(ids(m).includes(id), `${m}: ${id}`);
-    assert.equal(new Set(ids(m)).size, ids(m).length);
+    assert.deepEqual(ids(m).slice(0, basics.length), basics, m);
+    assert.equal(new Set(ids(m)).size, ids(m).length, m);
+    assert.equal(tutorialSteps(m), tutorialSteps(m), 'siempre la misma lista');
     const all = tutorialSteps(m).flatMap((s) => (s.talk ?? []).map((t) => t.text)).join(' ');
-    for (const word of ['poderes', 'parry', 'esquiva', 'llave', 'bomba', 'poción', 'mapa', 'Poké Ball', 'escudo azul', 'fusionar']) assert.ok(all.includes(word), `${m}: habla de ${word}`);
+    for (const word of ['poderes', 'parry', 'esquiva', 'llave', 'bomba', 'poción']) assert.ok(all.includes(word), `${m}: habla de ${word}`);
+    if (m !== 'normal') assert.ok(ids(m, true).every((id) => !basics.includes(id)), `${m}: la corta no repite lo básico`);
   }
   // Normal no tiene lección corta: es donde se aprende todo
   assert.deepEqual(ids('normal', true), ids('normal'));
-  assert.deepEqual(ids('waves', true), ['mode', 'door1', 'fight', 'bye']);
-  assert.deepEqual(ids('endless', true), ['mode', 'door1', 'fight', 'bye']);
-  assert.deepEqual(ids('bossrush', true), ['mode', 'door1', 'form', 'win']);
-  assert.deepEqual(ids('tower', true), ['mode', 'door1', 'form', 'win']);
-  // Lo que se cuenta del modo cambia de uno a otro
-  const text = (m: (typeof TUTORIAL_MODES)[number]) => tutorialSteps(m).find((s) => s.id === 'mode')!.talk!.map((t) => t.text).join(' ');
-  assert.equal(new Set(TUTORIAL_MODES.map(text)).size, TUTORIAL_MODES.length);
+  assert.deepEqual(ids('normal').slice(basics.length), ['fight', 'map', 'mode', 'door5', 'form', 'win']);
+  assert.deepEqual(ids('waves', true), ['ring', 'door6', 'rounds', 'prize', 'bye']);
+  assert.deepEqual(ids('endless', true), ['fight', 'down', 'deep', 'bye']);
+  assert.deepEqual(ids('bossrush', true), ['dodge', 'prize', 'door5', 'form', 'win']);
+  assert.deepEqual(ids('tower', true), ['hazard', 'up1', 'altar', 'up2', 'form', 'win']);
+  assert.deepEqual(ids('daily', true), ['mode', 'door6', 'fight', 'bye']);
+  assert.deepEqual(ids('code', true), ['mode', 'door6', 'fight', 'bye']);
+  // Con mapa que recorrer, también se explica el minimapa y las capturas
+  for (const m of ['normal', 'endless', 'daily', 'code'] as const) assert.ok(ids(m).includes('map'), m);
+});
+
+test('cada modo enseña lo suyo y lo que cuenta es verdad', () => {
+  const text = (m: (typeof TUTORIAL_MODES)[number]) => tutorialSteps(m, true).flatMap((s) => (s.talk ?? []).map((t) => t.text)).join(' ');
+  assert.equal(tutorialSteps('waves', true).find((s) => s.id === 'rounds')!.waves, WAVE_ITEM_EVERY);
+  assert.match(text('waves'), /Cada tres rondas cae un objeto/);
+  assert.match(text('endless'), /trampilla/);
+  assert.match(text('bossrush'), /avisa antes de pegar/);
+  assert.match(text('tower'), /cien pisos[^]*Cada cinco pisos[^]*Cada diez/);
+  assert.equal(TOWER_FLOORS, 100);
+  assert.match(text('daily'), /3, 7, 14 y 30 días/);
+  assert.deepEqual(Object.keys(STREAK_TICKETS).map(Number), [3, 7, 14, 30]);
+  assert.match(text('code'), /no cuentan para récords ni misiones/);
+});
+
+test('Infinito baja por la trampilla y la Torre sube por la columna de luz: ahí no hay puerta', () => {
+  assert.deepEqual(tutorialExits('endless', true), ['trap', 'door']);
+  assert.deepEqual(tutorialExits('tower', true), ['column', 'column', 'door']);
+  assert.ok(tutorialExits('normal', false).every((e) => e === 'door'));
+  const f = tutorialFloor(5, tutorialPlan('tower', true), tutorialExits('tower', true));
+  assert.deepEqual([f.rooms[0].doors, f.rooms[1].doors], [{}, {}]);
+  assert.equal(f.rooms[2].doors.left, undefined);
+});
+
+test('los pinchos dejan pasar: se llega a las tres marcas sin pisarlos', () => {
+  const bad = new Set(SPIKES.map(([x, y]) => `${x},${y}`));
+  const seen = new Set(['10,1']);
+  // Desde el centro de la sala, donde se aparece
+  const todo = [[COLS / 2, ROWS / 2 - 1]];
+  for (let q = todo.pop(); q; q = todo.pop()) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const [x, y] = [q[0] + dx, q[1] + dy];
+    if (x < 0 || y < 0 || x >= COLS || y >= ROWS || bad.has(`${x},${y}`) || seen.has(`${x},${y}`)) continue;
+    seen.add(`${x},${y}`);
+    todo.push([x, y]);
+  }
+  for (const [x, y] of SPIKE_MARKS) assert.ok(seen.has(`${x},${y}`), `${x},${y}`);
+  assert.ok(SPIKES.every(([x, y]) => x >= 0 && y >= 0 && x < COLS && y < ROWS));
+  assert.ok(!bad.has(`${COLS / 2},${ROWS / 2}`) && !bad.has(`${COLS / 2 - 1},${ROWS / 2}`), 'no se aparece encima');
 });
 
 test('las salas van en orden y cada una acaba con su puerta', () => {
@@ -61,8 +106,8 @@ test('las salas van en orden y cada una acaba con su puerta', () => {
     assert.ok(steps.every((s) => s.talk?.length || s.goal), tag);
     assert.ok(steps.filter((s) => s.stage !== 'boss').every((s) => s.goal?.until !== 'transform' && s.goal?.until !== 'win'), tag);
   }
-  // Solo hay enemigos en la sala de combate; las demás nacen limpias
-  for (const st of tutorialPlan('normal', false)) assert.equal(PRACTICE_FOES[st] > 0, st === 'fight', st);
+  // Solo hay enemigos en las salas de pelea; las demás nacen limpias
+  for (const st of TUT_STAGES) assert.equal((PRACTICE_FOES[st] ?? 0) > 0, ['fight', 'rounds', 'deep'].includes(st), st);
   assert.deepEqual(tutorialPlan('normal', false).filter((s) => !isLesson(s)), ['fight', 'boss']);
   assert.ok(activeById(TUTORIAL_ACTIVE), 'el objeto activo del tutorial existe');
 });
@@ -131,7 +176,8 @@ test('cada lección se puede acabar jugando y también saltando pasos', () => {
 test('piso del tutorial: las salas del plan en fila, con las puertas emparejadas, y la arena del jefe al final', () => {
   for (const { m, short, tag } of LESSONS) {
     const plan = tutorialPlan(m, short);
-    const f = tutorialFloor(1234, plan);
+    const exits = tutorialExits(m, short);
+    const f = tutorialFloor(1234, plan, exits);
     assert.equal(f.startId, 0);
     assert.deepEqual(f.rooms.map((r) => r.id), f.rooms.map((_, i) => i), tag);
     const at = new Map(f.rooms.map((r) => [`${r.gx},${r.gy}`, r.id]));
@@ -155,7 +201,7 @@ test('piso del tutorial: las salas del plan en fila, con las puertas emparejadas
       // La arena ya es una sola sala grande: el seguro de GameScene no la toca
       assert.equal(repairBossArena(f), f);
       // Se entra solo desde la sala de antes
-      assert.deepEqual(boss.flatMap((r) => Object.values(r.doors)).filter((id) => f.rooms[id!].kind !== 'boss'), [plan.length - 2], tag);
+      assert.deepEqual(boss.flatMap((r) => Object.values(r.doors)).filter((id) => f.rooms[id!].kind !== 'boss'), exits[plan.length - 2] === 'door' ? [plan.length - 2] : [], tag);
     } else assert.equal(boss.length, 0);
     // El cofre, en la sala del botín
     assert.deepEqual(f.chestRooms ?? [], plan.includes('loot') ? [plan.indexOf('loot')] : [], tag);
@@ -189,21 +235,23 @@ test('entrar en una sala lleva la guía a sus pasos; nunca retrocede', () => {
   skipAll(p);
   assert.equal(enterStage(p, 'boss'), false);
   assert.equal(stageOf(p), 'boss');
-  assert.equal(stageOf(Object.assign(newTutorial('waves', true), { done: true })), 'fight');
+  assert.equal(stageOf(Object.assign(newTutorial('waves', true), { done: true })), 'rounds');
 });
 
 test('la lección de Oleadas enseña tres rondas seguidas; las demás, una', () => {
   const p = newTutorial('waves', true);
-  assert.equal(nextWave(p, 'fight'), false); // aún está en la sala de las reglas
-  enterStage(p, 'fight');
-  assert.equal(nextWave(p, 'fight'), true);
-  assert.equal(nextWave(p, 'fight'), true);
-  assert.equal(nextWave(p, 'fight'), false);
+  assert.equal(nextWave(p, 'rounds'), false); // aún está dando vueltas
+  enterStage(p, 'rounds');
+  assert.deepEqual(goalCount(p), { n: 1, of: 3 });
+  assert.equal(nextWave(p, 'rounds'), true);
+  assert.equal(nextWave(p, 'rounds'), true);
+  assert.deepEqual(goalCount(p), { n: 3, of: 3 });
+  assert.equal(nextWave(p, 'rounds'), false);
   const q = newTutorial('normal');
   enterStage(q, 'fight');
   assert.equal(nextWave(q, 'fight'), false);
   skipAll(p);
-  assert.equal(nextWave(p, 'fight'), false);
+  assert.equal(nextWave(p, 'rounds'), false);
 });
 
 test('el jefe no cae hasta que Nora ha acabado de explicar', () => {

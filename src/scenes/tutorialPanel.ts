@@ -58,6 +58,11 @@ export class TutorialPanel {
     if (c && !lowFx()) this.scene.tweens.add({ targets: c, scale: 1.35, duration: 110, yoyo: true });
   }
 
+  /** Ha cambiado la cuenta por otro lado (otra ronda): se vuelve a pintar. */
+  refresh() {
+    this.draw();
+  }
+
   /** Se ha cerrado la charla de Nora. */
   heard() {
     const prev = currentStep(this.progress)?.id ?? '';

@@ -24,7 +24,7 @@ import { sfx } from '../ui/audio';
 import { loadTdProgress, totalStars } from '../data/towerDefense/progress';
 import { currentPlan } from './runLaunch';
 import { loadTutorial, saveTutorial } from '../data/save';
-import { knowsBasics, markPracticed, practiced, shouldOfferTutorial, tutorialModeFor, TUTORIAL_STARTER, type TutorialMode } from '../data/bossTutorial';
+import { knowsBasics, markPracticed, practiced, shouldOfferTutorial, tutorialModeFor, TUTORIAL_STARTER, type LessonMode } from '../data/bossTutorial';
 import { currentInput } from '../ui/inputMode';
 
 /** Margen tras abrir la pantalla en el que se ignora confirmar (el Enter que pulsó «Jugar» no elige modo). */
@@ -256,11 +256,9 @@ export class ModeScene extends Phaser.Scene {
     this.diffRow.setAlpha(this.usesDiff() ? 1 : 0.35);
   }
 
-  /** Botón del tutorial del modo elegido: destacado si aún no lo has jugado; oculto en la Defensa de torres. */
+  /** Botón del tutorial del modo elegido: destacado si aún no lo has jugado. */
   private paintTutorial() {
     const tm = tutorialModeFor(CARDS[this.selected].id);
-    this.tutBtn.setVisible(!!tm);
-    if (!tm) return;
     const fresh = !practiced(loadTutorial(), tm);
     const touch = currentInput() === 'touch' || mobileUi();
     (this.tutBtn.getData('text') as Phaser.GameObjects.Text).setText(`Tutorial${fresh ? ' nuevo' : ''}${touch ? '' : ' (T · Y)'}`).setColor(fresh ? UI.gold : UI.text);
@@ -269,14 +267,14 @@ export class ModeScene extends Phaser.Scene {
   }
 
   private tutorialSelected() {
-    const tm = tutorialModeFor(CARDS[this.selected].id);
-    if (tm) this.startTutorial(tm);
+    this.startTutorial(tutorialModeFor(CARDS[this.selected].id));
   }
 
-  private startTutorial(mode: TutorialMode) {
+  private startTutorial(mode: LessonMode) {
     if (this.leaving || this.time.now < this.readyAt) return;
     sfx('select');
     this.leaving = true;
+    if (mode === 'towerdef') return void goTo(this, 'TowerDefense', { mapIdx: 0, level: 1, team: [], tutorial: true });
     goTo(this, 'Game', { tutorial: mode, mode: 'bossrush', starterId: TUTORIAL_STARTER, slot: 0, difficulty: 'normal' });
   }
 
@@ -284,12 +282,14 @@ export class ModeScene extends Phaser.Scene {
    * La primera vez que eliges un modo con tutorial se recomienda jugarlo. «Jugar ya» lo deja apuntado (no vuelve a
    * preguntar; el botón sigue ahí). Devuelve true si ha abierto la pregunta.
    */
-  private offerTutorial(mode: TutorialMode, play: () => void): boolean {
+  private offerTutorial(mode: LessonMode, play: () => void): boolean {
     if (!shouldOfferTutorial(loadTutorial(), mode) || !this.scene.manager.keys['ItemChoice']) return false;
     this.leaving = true;
     this.scene.launch('ItemChoice', {
       title: 'PRIMERA VEZ',
-      text: knowsBasics(loadTutorial())
+      text: mode === 'towerdef'
+        ? 'Aquí no luchas tú, luchan tus Pokémon desde donde los pongas. Nora te enseña a hacerlo en un par de minutos.'
+        : knowsBasics(loadTutorial())
         ? 'Este modo cambia algunas cosas. Nora te las cuenta en un par de minutos y las pruebas allí mismo.'
         : 'Nora te enseña a jugar paso a paso: moverte, disparar, poderes, esquiva, parry, cofres y un jefe. No puedes perder y no se guarda nada.',
       options: ['Jugar el tutorial (recomendado)', 'Jugar ya'],
@@ -338,20 +338,17 @@ export class ModeScene extends Phaser.Scene {
     if (this.leaving || this.time.now < this.readyAt) return;
     const id = CARDS[i].id;
     sfx('select');
-    if (id === 'towerdef') {
-      // Defensa de torres: su propio menú de mapas, niveles y equipo (no usa hueco, inicial ni dificultad)
-      this.leaving = true;
-      goTo(this, 'TowerDefenseMenu', {});
-      return;
-    }
-    if (id === 'daily') return this.toSlots({ kind: 'daily' });
-    if (id === 'code') return this.toSlots({ kind: 'code' });
     const go = () => {
+      if (id === 'towerdef') {
+        // Defensa de torres: su propio menú de mapas, niveles y equipo (no usa hueco, inicial ni dificultad)
+        this.leaving = true;
+        return void goTo(this, 'TowerDefenseMenu', {});
+      }
+      if (id === 'daily' || id === 'code') return this.toSlots({ kind: id });
       if (id === 'tower' && this.askTowerStart()) return;
       this.toSlots({ kind: 'mode', mode: id, difficulty: this.diff });
     };
-    const tm = tutorialModeFor(id);
-    if (tm && this.offerTutorial(tm, go)) return;
+    if (this.offerTutorial(tutorialModeFor(id), go)) return;
     go();
   }
 

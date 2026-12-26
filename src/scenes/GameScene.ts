@@ -252,7 +252,7 @@ import { CX, CY, DCX, DCY, gameViewport, H, LW, OFF, W } from '../ui/layout';
 import { BIG_BOSS, BIG_HUD, BIG_PROMPT, BIG_ZOOM, bigBounds, bigTutorial, roomCovers, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { BigHud, type BigAction, type BigForm, type BigHudHost, type BigHudState } from './bigHud';
-import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialFloor, tutorialPlan, tutorialStats, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
+import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialExits, tutorialFloor, tutorialPlan, tutorialStats, type TutExit, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
 import { TutorialProps } from './tutorialProps';
 import { openTalk } from './TutorTalkScene';
 import { TutorialPanel } from './tutorialPanel';
@@ -1409,7 +1409,7 @@ export class GameScene extends Phaser.Scene {
       this.floor = towerFloor(this.towerSpec, this.floorSeed);
       // Cofre del piso (en la última casilla, lejos de donde apareces); en la Torre se abre sin llave
       if (towerHasChest(this.floorNum, this.towerSeed)) this.floor = { ...this.floor, chestRooms: [this.floor.rooms.length - 1] };
-    } else if (this.tutMode) this.floor = tutorialFloor(this.floorSeed, this.tutPlan);
+    } else if (this.tutMode) this.floor = tutorialFloor(this.floorSeed, this.tutPlan, tutorialExits(this.tutMode, this.tutShort));
     else if (this.mode === 'waves') this.floor = arenaFloor(this.floorSeed, 'combat');
     else if (this.mode === 'bossrush' || isFinalFloor(this.mode, this.floorNum)) this.floor = arenaFloor(this.floorSeed, 'boss');
     else {
@@ -5101,6 +5101,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         shot.setVelocity(v.x * 0.72, v.y * 0.72);
       },
       event: (ev) => this.tutPanel?.event(ev),
+      sting: (why) => {
+        this.hp = Math.max(1, this.hp - Math.max(1, Math.round(this.stats.maxHp * 0.05)));
+        this.popup(this.player.x, this.player.y - 50, why === 'pinchos' ? '-5 % (pinchos)' : why, 0xff7a59);
+        sfx('hurt');
+        this.cameras.main.shake(120, 0.004);
+      },
+      leave: (exit, at) => this.tutExit(exit, at),
+      wall: this.biome.colors.wall,
     });
     this.tutPanel = new TutorialPanel(this, this.tutMode, this.tutShort, {
       touch: () => !!this.touch || currentInput() === 'touch',
@@ -5133,7 +5141,87 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (p.done) return void (this.tutPlan[this.tutPlan.length - 1] !== 'boss' && this.tutEnd(true));
     const step = currentStep(p);
     if (prev === 'parry') for (const o of [...this.foeShots.getChildren()] as Sprite[]) o.destroy();
+    // Se ha saltado un combate o una salida: la sala queda limpia y se pasa a la siguiente
+    if (!this.transitioning && this.enemies.countActive(true) > 0 && !isLesson(this.tutStage()) && step?.goal?.until !== 'clear' && step?.stage !== 'boss') this.tutClearRoom();
+    if (step && !this.transitioning && this.tutPlan.indexOf(step.stage) > this.tutPlan.indexOf(this.tutStage())) return this.tutLeap();
     if (step && !step.talk) this.tutBegin();
+  }
+
+  /** Etapa de la sala en la que estás. */
+  private tutStage(): TutStage {
+    return stageOfRoom(this.current, this.tutPlan);
+  }
+
+  /** Quita los enemigos de prácticas que queden y abre la sala. */
+  private tutClearRoom() {
+    for (const e of [...this.enemies.getChildren()] as Sprite[]) {
+      pixRing(this, e.x, e.y, 50, 0xffffff, 300, 5);
+      e.destroy();
+    }
+    this.foeShots.clear(true, true);
+    this.cleared.add(this.current.id);
+    this.setGroupDoorsLocked(this.current, false, true);
+  }
+
+  /** Has pisado la trampilla o la columna: eliges camino (Infinito), se ve la bajada o la subida y a la sala siguiente. */
+  private tutExit(exit: TutExit, at: { x: number; y: number }) {
+    if (this.transitioning || this.ended) return;
+    if (exit === 'trap' && this.scene.manager.keys['Route'] && !this.scene.isActive('Route')) {
+      this.player.setVelocity(0, 0);
+      this.scene.launch('Route', {
+        floor: 2,
+        options: routeOptions(2, this.floorSeed, 'endless'),
+        onChoice: () => {
+          this.scene.stop('Route');
+          this.scene.resume();
+          this.input.keyboard?.resetKeys();
+          this.tutLeap('trap', at);
+        },
+      } satisfies RouteSceneData);
+      this.scene.pause();
+      return;
+    }
+    this.tutLeap(exit, at);
+  }
+
+  /** Lleva a la sala siguiente del tutorial: por la puerta como siempre o, sin puerta, con un fundido. */
+  private tutLeap(exit: TutExit = 'door', at = { x: this.player.x, y: this.player.y }) {
+    const next = this.floor.rooms[this.tutPlan.indexOf(this.tutStage()) + 1];
+    if (!next || this.transitioning) return;
+    if (this.current.doors.right === next.id) return this.transition('right');
+    this.transitioning = true;
+    this.player.setVelocity(0, 0);
+    this.shots.clear(true, true);
+    this.foeShots.clear(true, true);
+    const scale = this.player.scale;
+    const go = () => {
+      const cam = this.cameras.main;
+      cam.fadeOut(260, 0, 0, 0);
+      this.time.delayedCall(300, () => {
+        if (this.ended) return;
+        this.tweens.killTweensOf(this.player);
+        this.player.setScale(scale).setAlpha(1).setAngle(0);
+        const n = this.interior(next);
+        const [x, y] = [next.kind === 'boss' ? n.x0 + 110 : n.cx - 160, n.cy];
+        (this.player.body as Body).reset(x, y);
+        this.showRooms([next.id]);
+        cam.stopFollow();
+        cam.removeBounds();
+        const to = this.bigCamera(next, x, y);
+        cam.setZoom(to.zoom).centerOn(to.cx, to.cy);
+        this.transitioning = false;
+        this.enterRoom(next);
+        fadeCameraIn(cam, 300);
+        if (exit === 'column') towerArrive(this, x, y, { low: lowFx() });
+        else pixRing(this, x, y + 14, 90, 0xe8e0d0, 420, 2.6, 0.5);
+      });
+    };
+    if (exit === 'column') towerAscend(this, at.x, at.y, 2, { lift: this.player, low: lowFx(), onDone: go });
+    else {
+      // Cae por la trampilla: gira y se hace pequeño
+      if (!lowFx()) this.tweens.add({ targets: this.player, x: at.x, y: at.y, scale: scale * 0.2, angle: 200, duration: 380, ease: 'Quad.easeIn' });
+      this.time.delayedCall(lowFx() ? 0 : 380, go);
+    }
   }
 
   /** Empieza el objetivo del paso (con la charla ya oída): aparece lo que hace falta para cumplirlo. */
@@ -5155,13 +5243,33 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (!sel && opts.length) this.powerSel = opts[0];
     }
     if (step.id === 'chest') this.keys = Math.max(1, this.keys);
-    if (step.id === 'item') {
-      const at = this.freeSpot(i.cx + 120, i.cy - 60);
+    if (step.id === 'item' || step.id === 'prize') {
+      const at = this.freeSpot(i.cx + (step.id === 'item' ? 120 : 0), i.cy - 60);
       this.dropItem(room.id, at.x, at.y);
+    }
+    if (step.id === 'altar') this.tutAltar(room, i.cx, i.cy - 70);
+    if (step.exit && step.exit !== 'door') {
+      // Lejos del jugador, para que se vea salir y haya que ir hasta ella
+      const near = Math.abs(this.player.x - i.cx) < 150;
+      const at = this.freeSpot(i.cx + (near ? (this.player.x > i.cx ? -190 : 190) : 0), i.cy + 30);
+      this.tutProps.openExit(step.exit, at.x, at.y);
     }
   }
 
-  /** Dónde está en la pantalla lo que Nora señala . */
+  /** El altar de un descanso de la Torre: tres objetos y, al coger uno, los otros se van (como towerRestExtras). */
+  private tutAltar(room: Room, x: number, y: number) {
+    const step = 120;
+    const label = this.add.text(x, y - 150, 'Elige uno', { fontFamily: FONT, fontSize: '15px', color: '#e6d8ff', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(4);
+    this.towerRestObjs.push(label, buildTowerAltar(this, x, y, step, this.biome.colors.wall));
+    const pool = Phaser.Utils.Array.Shuffle([...this.passivePool()].filter((it) => !this.passives.includes(it.id) && it.id !== TERA_GEM_ID)).slice(0, 3);
+    pool.forEach((item, k) => {
+      const n0 = this.pickups.getLength();
+      this.spawnPickup(room.id, x + (k - 1) * step, y - 34, { kind: 'passive', item });
+      for (const o of (this.pickups.getChildren() as Sprite[]).slice(n0)) o.setData('towerAltar', true);
+    });
+  }
+
+  /** Dónde está en la pantalla lo que Nora señala. */
   private tutSpotRect(spot: TutSpot | undefined): HudRect | undefined {
     if (!spot) return undefined;
     const B = BIG_HUD;
@@ -5242,6 +5350,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.stats = this.calcStats();
     }
     this.tutTalkAt = this.time.now + 700;
+    this.tutProps?.arrived();
+    if (stage === 'hazard') this.tutProps?.layHazards(this.interior(room));
     this.tutPanel?.enterStage(stage);
   }
 
@@ -6370,7 +6480,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         // Una sala grande lleva más enemigos (algo menos por casilla)
         const cells = this.groupIds(room).length;
         // Tutorial: pocos enemigos normales y siempre los mismos
-        const n = this.tutMode ? PRACTICE_FOES[stageOfRoom(room, this.tutPlan)] : Math.round(Phaser.Math.Between(...this.difficulty.enemies) * (cells > 1 ? cells * 0.75 : 1));
+        const n = this.tutMode ? PRACTICE_FOES[stageOfRoom(room, this.tutPlan)] ?? 0 : Math.round(Phaser.Math.Between(...this.difficulty.enemies) * (cells > 1 ? cells * 0.75 : 1));
         this.spawnEnemies(n);
         this.applyRoomRule(room);
       }
@@ -12853,11 +12963,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Una sola vez por grupo, aunque checkClear se llame varias veces mientras la sala está vacía
       if (this.time.now < this.tutRefillUntil) return;
       this.tutRefillUntil = this.time.now + 1200;
+      this.tutPanel.refresh();
       this.notify(`¡Ronda ${this.tutPanel.progress.extra + 1}!`, { kind: 'danger', icon: 'sword' });
       this.clearHoldUntil = this.time.now + 900 + 1500;
       this.time.delayedCall(900, () => {
         if (this.ended || this.current.id !== room.id || this.cleared.has(room.id) || this.enemies.countActive(true) > 0) return;
-        this.spawnEnemies(PRACTICE_FOES.fight + (this.tutPanel?.progress.extra ?? 0));
+        this.spawnEnemies((PRACTICE_FOES[stageOfRoom(room, this.tutPlan)] ?? 0) + (this.tutPanel?.progress.extra ?? 0));
       });
       return;
     }

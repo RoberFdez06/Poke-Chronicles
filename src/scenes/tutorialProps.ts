@@ -1,12 +1,16 @@
 import Phaser from 'phaser';
-import type { TutEvent, TutHint } from '../data/bossTutorial';
+import { SPIKE_MARKS, SPIKES, type TutEvent, type TutExit, type TutHint } from '../data/bossTutorial';
+import { TILE } from '../level/roomLayouts';
 import { GlyphText } from '../ui/art/keyGlyphs';
 import { hintGlyphs } from '../ui/tutHints';
 import { boardTexture } from '../ui/art/pixTexture';
+import { hazardBlast, hazardWarn } from '../ui/art/bossPatternFx';
+import { iconKey } from '../ui/art/icons';
+import { buildHazards, buildLightColumn } from '../ui/art/towerArt';
 import { pixDebris, pixRing } from '../ui/art/pixelFx';
 import { addShadow } from '../ui/art/shadow';
 import { CANNON, cannonPixels, DUMMY, dummyPixels, MARK, markPixels, POST, postPixels, TARGET, targetPixels } from '../ui/art/tutorArt';
-import { lowFx } from '../ui/theme';
+import { FONT, HEX, lowFx } from '../ui/theme';
 import { sfx } from '../ui/audio';
 
 type Sprite = Phaser.Physics.Arcade.Sprite;
@@ -22,12 +26,20 @@ export interface PropsHost {
   /** Dispara una bola de prácticas desde el cañón. */
   fire: (from: Phaser.GameObjects.Image, dir: Phaser.Math.Vector2) => void;
   event: (ev: TutEvent) => void;
+  /** Un golpe de prácticas: quita un poco de vida y lo dice. */
+  sting: (why: string) => void;
+  /** Ha pisado la salida (trampilla o columna de luz). */
+  leave: (exit: TutExit, at: { x: number; y: number }) => void;
+  /** Color del muro de la sala, para la piedra de la columna. */
+  wall: number;
 }
 
 /** Un píxel del dibujo, en unidades del mundo (como las salas). */
 const GP = 1.25;
 /** Cada cuánto dispara el cañón (ms). */
 const CANNON_EVERY = 2600;
+/** Círculos de prácticas: radio, lo que tardan en estallar y el respiro entre tanda y tanda (ms). */
+const RING = { r: 74, warn: 1250, gap: 900 };
 
 /** Lo que hay en las salas del tutorial: marcas, dianas, muñeco, valla y cañón, y las teclas encima del jugador. */
 export class TutorialProps {
@@ -36,6 +48,9 @@ export class TutorialProps {
   private dummy?: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
   private fence?: { x: number; y0: number; y1: number; posts: Phaser.GameObjects.Image[]; g: Phaser.GameObjects.Graphics; side: number; warnAt: number };
   private cannon?: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image; at: number; balls: boolean };
+  private spikes?: { g: Phaser.GameObjects.Graphics; tiles: { x: number; y: number }[]; at: number };
+  private rings?: { room: Rect; next: number; live: { x: number; y: number; at: number }[]; n: number };
+  private exit?: { kind: TutExit; x: number; y: number; armed: boolean; objs: Phaser.GameObjects.GameObject[] };
   private hint?: GlyphText;
   private hintFor: TutHint | null = null;
   private drawn = '';
@@ -54,8 +69,14 @@ export class TutorialProps {
 
   /** Monta lo que pide el paso `id` en la sala `r` (lo de los pasos anteriores que ya no hace falta se quita solo). */
   setup(id: string, r: Rect) {
-    if (id === 'move') {
-      this.marks = [[r.x0 + 150, r.y0 + 120], [r.x1 - 150, r.y0 + 150], [r.cx + 20, r.y1 - 80]].map(([x, y], i) => {
+    const tile = ([x, y]: readonly [number, number]) => [r.x0 + (x + 0.5) * TILE, r.y0 + (y + 0.5) * TILE];
+    const marks: Record<string, number[][]> = {
+      move: [[r.x0 + 150, r.y0 + 120], [r.x1 - 150, r.y0 + 150], [r.cx + 20, r.y1 - 80]],
+      ring: [[r.x0 + 110, r.y0 + 100], [r.x1 - 110, r.y0 + 100], [r.x1 - 110, r.y1 - 90], [r.x0 + 110, r.y1 - 90]],
+      hazard: SPIKE_MARKS.map(tile),
+    };
+    if (marks[id]) {
+      this.marks = marks[id].map(([x, y], i) => {
         const img = this.put(x, y, 'tut-marca-0-0', () => markPixels(false, 0), 0.5).setDepth(0.4);
         this.pop(img, i * 90);
         return { img, on: false };
@@ -77,12 +98,39 @@ export class TutorialProps {
       this.buildFence(r);
     }
     if (id === 'dash' && !this.fence) this.buildFence(r);
+    if (id === 'hazard') this.layHazards(r);
+    if (id === 'dodge') this.rings = { room: r, next: this.host.scene.time.now + 700, live: [], n: 0 };
     if (id === 'parry') {
       const [x, y] = [r.x1 - 90, r.cy + 22];
       const img = this.put(x, y, 'tut-canon-0', () => cannonPixels(0));
       this.pop(img);
       this.cannon = { img, shadow: addShadow(this.host.scene, x, y - 2, 64).setDepth(1.9), at: this.host.scene.time.now + 1500, balls: true };
     }
+  }
+
+  /** Los pinchos de la sala de trampas (se ven desde que se entra). */
+  layHazards(r: Rect) {
+    if (this.spikes) return;
+    const tiles = SPIKES.map(([x, y]) => ({ x: r.x0 + (x + 0.5) * TILE, y: r.y0 + (y + 0.5) * TILE }));
+    this.spikes = { g: buildHazards(this.host.scene, 'spikes', tiles, TILE), tiles, at: 0 };
+  }
+
+  /** Salida que no es una puerta: la trampilla de los pisos o la columna de luz de la Torre. */
+  openExit(kind: TutExit, x: number, y: number) {
+    if (kind === 'door' || this.exit) return;
+    const s = this.host.scene;
+    const label = (text: string, up: number) => s.add.text(x, y - up, text, { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: HEX.prize, stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(3);
+    const objs: Phaser.GameObjects.GameObject[] = kind === 'trap'
+      ? [s.add.image(x, y, iconKey('trapdoor')).setScale(5).setDepth(1), label('Trampilla', 52)]
+      : [buildLightColumn(s, x, y + 25, this.host.wall, 110), label('Subir', 100)];
+    pixRing(s, x, y + 10, 90, 0xffe9a0, 420, 3, 0.5);
+    sfx('levelup');
+    this.exit = { kind, x, y, armed: false, objs };
+  }
+
+  private closeExit() {
+    this.exit?.objs.forEach((o) => o.destroy());
+    this.exit = undefined;
   }
 
   private buildFence(r: Rect) {
@@ -134,7 +182,8 @@ export class TutorialProps {
 
   /** Se acabó el paso `id`: se retira lo suyo. */
   finish(id: string) {
-    if (id === 'move') for (const m of this.marks.splice(0)) this.fadeOut(m.img);
+    if (id === 'move' || id === 'ring' || id === 'hazard') for (const m of this.marks.splice(0)) this.fadeOut(m.img);
+    if (id === 'dodge') this.rings = undefined;
     if (id === 'shoot') for (const t of this.targets.splice(0)) (this.fadeOut(t.img), t.shadow.destroy());
     if (id === 'power' && this.dummy) {
       this.fadeOut(this.dummy.img);
@@ -186,6 +235,9 @@ export class TutorialProps {
     }
     this.updateFence(p, time);
     this.updateCannon(p, time);
+    this.updateSpikes(p, time);
+    this.updateRings(p, time);
+    this.updateExit(p);
     const h = this.hint;
     if (h) {
       const bob = lowFx() ? 0 : Math.sin(time / 200) * 3;
@@ -234,6 +286,67 @@ export class TutorialProps {
     }
   }
 
+  private updateSpikes(p: Sprite, time: number) {
+    const k = this.spikes;
+    if (!k || time < k.at || this.host.dashing()) return;
+    const foot = p.y + p.displayHeight * 0.26;
+    if (!k.tiles.some((t) => Math.abs(p.x - t.x) < TILE / 2 && Math.abs(foot - t.y) < TILE / 2)) return;
+    k.at = time + 700;
+    this.host.sting('pinchos');
+  }
+
+  /** Círculos que avisan y estallan: caen donde estás y, cada vez, alguno más cerca. */
+  private updateRings(p: Sprite, time: number) {
+    const k = this.rings;
+    if (!k) return;
+    const s = this.host.scene;
+    if (k.live.length) {
+      if (time < k.live[0].at) return;
+      const hit = k.live.some((c) => Math.hypot(p.x - c.x, p.y + 14 - c.y) < RING.r);
+      for (const c of k.live) hazardBlast(s, c.x, c.y, RING.r, 0xff7a3a, 5);
+      sfx('boom');
+      k.live = [];
+      k.next = time + RING.gap;
+      if (hit) this.host.sting('¡Sal antes!');
+      else {
+        k.n++;
+        this.host.event('dodge');
+      }
+      return;
+    }
+    if (time < k.next) return;
+    const { room: r } = k;
+    const clamp = (x: number, y: number) => [Math.max(r.x0 + 60, Math.min(r.x1 - 60, x)), Math.max(r.y0 + 60, Math.min(r.y1 - 50, y))] as const;
+    const v = (p.body as Phaser.Physics.Arcade.Body).velocity;
+    const spots = [clamp(p.x, p.y + 14)];
+    // Desde el tercero, otro hacia donde ibas; desde el cuarto, uno más al lado contrario
+    if (k.n >= 2) spots.push(clamp(p.x + (v.x >= 0 ? 170 : -170), p.y + 14 + (v.y >= 0 ? 60 : -60)));
+    if (k.n >= 3) spots.push(clamp(p.x + (v.x >= 0 ? -160 : 160), p.y + 14 + (v.y >= 0 ? -110 : 110)));
+    k.live = spots.map(([x, y]) => {
+      hazardWarn(s, x, y, RING.r, 0xff5a3a, RING.warn);
+      return { x, y, at: time + RING.warn };
+    });
+  }
+
+  private updateExit(p: Sprite) {
+    const e = this.exit;
+    if (!e) return;
+    const d = Math.hypot(p.x - e.x, p.y - e.y);
+    if (!e.armed) {
+      e.armed = d > 80;
+      return;
+    }
+    if (d > 36) return;
+    const at = { x: e.x, y: e.y };
+    this.exit = { ...e, armed: false };
+    this.host.leave(e.kind, at);
+  }
+
+  /** El jugador ya está en otra sala: la salida de la anterior sobra. */
+  arrived() {
+    this.closeExit();
+  }
+
   private updateCannon(p: Sprite, time: number) {
     const c = this.cannon;
     if (!c?.balls) return;
@@ -263,6 +376,9 @@ export class TutorialProps {
     this.dummy?.img.destroy();
     this.dummy?.shadow.destroy();
     this.openFence();
+    this.closeExit();
+    this.spikes?.g.destroy();
+    this.spikes = this.rings = undefined;
     this.cannon?.img.destroy();
     this.cannon?.shadow.destroy();
     this.hint?.destroy();

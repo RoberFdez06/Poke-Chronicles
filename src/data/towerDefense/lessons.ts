@@ -46,3 +46,65 @@ export const TD_LESSONS: Readonly<Record<TdLessonId, readonly TdLessonPage[]>> =
 
 /** ¿Toca dar esta lección? Una vez, y nunca si se han quitado los consejos. */
 export const shouldTeachTd = (s: TutorialState, id: TdLessonId): boolean => !s.off && !s.seen.includes(id);
+
+// --- Tutorial del modo (botón «Tutorial» de la pantalla de modos) ---
+// Una partida de prácticas en el primer mapa con el equipo de prueba: Nora cuenta cada cosa y hay que hacerla para seguir.
+// La base no puede caer y no da premios.
+
+export type TdGoalEvent = 'continue' | 'place' | 'wave' | 'upgrade' | 'skill' | 'waveEnd';
+export interface TdCourseStep {
+  id: string;
+  talk: readonly TdLessonPage[];
+  /** Sin objetivo, el paso acaba al cerrar la charla. */
+  goal?: { text: string; until: TdGoalEvent; n?: number };
+  /** Dinero que da Nora al empezar, para que no falte. */
+  gift?: number;
+}
+
+export const TD_COURSE: readonly TdCourseStep[] = [
+  { id: 'place', talk: TD_LESSONS.td_place, goal: { text: 'Pon dos torres al lado del camino', until: 'place', n: 2 }, gift: 100 },
+  { id: 'wave', talk: TD_LESSONS.td_wave, goal: { text: 'Llama a la primera oleada', until: 'wave' } },
+  {
+    id: 'upgrade',
+    talk: [
+      { text: 'Ya vienen. Mira cómo atacan solos. Cada enemigo que cae te da dinero.', spot: 'stats' },
+      { text: 'Te doy un poco más. Elige una de tus torres para abrir su ficha y mejórala.', touch: 'Te doy un poco más. Toca una de tus torres para abrir su ficha y mejórala.' },
+    ],
+    goal: { text: 'Abre la ficha de una torre y mejórala', until: 'upgrade' },
+    gift: 250,
+  },
+  { id: 'skill', talk: TD_LESSONS.td_skills, goal: { text: 'Usa una habilidad', until: 'skill' } },
+  { id: 'hold', talk: [{ text: 'Ya lo tienes todo. Ahora aguanta tú. Pon más torres, mejóralas y supera una oleada entera.' }], goal: { text: 'Supera una oleada', until: 'waveEnd' }, gift: 150 },
+  {
+    id: 'bye',
+    talk: [
+      ...TD_LESSONS.td_air,
+      { text: 'Hay muchos mapas, y cada uno tiene niveles con tres estrellas. Las estrellas dan premios.' },
+      { text: 'El equipo sale de tu colección. Cuantos más Pokémon tengas, más donde elegir.' },
+      { text: '¡Eso es! Ya estás listo para este modo. ¡Mucha suerte!' },
+    ],
+  },
+];
+
+export interface TdCourse { step: number; count: number; heard: boolean }
+export const newTdCourse = (): TdCourse => ({ step: 0, count: 0, heard: false });
+export const tdCourseStep = (c: TdCourse): TdCourseStep | null => TD_COURSE[c.step] ?? null;
+export const tdCourseDone = (c: TdCourse): boolean => c.step >= TD_COURSE.length;
+
+const nextTd = (c: TdCourse) => void Object.assign(c, { step: c.step + 1, count: 0, heard: false });
+/** Se ha cerrado la charla. Devuelve si con eso acaba el paso. */
+export function tdCourseHeard(c: TdCourse): boolean {
+  c.heard = true;
+  if (tdCourseStep(c)?.goal) return false;
+  nextTd(c);
+  return true;
+}
+/** Ha pasado algo en la partida: suma si es lo que se pide. «continue» salta el paso. */
+export function tdCourseEvent(c: TdCourse, ev: TdGoalEvent): 'no' | 'count' | 'step' {
+  const g = tdCourseStep(c)?.goal;
+  if (!g || !c.heard || (ev !== 'continue' && ev !== g.until)) return 'no';
+  c.count++;
+  if (ev !== 'continue' && c.count < (g.n ?? 1)) return 'count';
+  nextTd(c);
+  return 'step';
+}
