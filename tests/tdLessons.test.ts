@@ -1,7 +1,7 @@
 // Ejecutar con `npm test`. Lecciones de Nora en la Defensa de torres.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newTdCourse, shouldTeachTd, TD_COURSE, TD_LESSON_IDS, TD_LESSONS, tdCourseDone, tdCourseEvent, tdCourseHeard, tdCourseStep } from '../src/data/towerDefense/lessons.ts';
+import { newTdCourse, shouldTeachTd, TD_COURSE, TD_LESSON_IDS, TD_LESSONS, TD_PERK_PAGES, tdCourseDone, tdCourseEvent, tdCourseHeard, tdCourseStep } from '../src/data/towerDefense/lessons.ts';
 import { disableTips, emptyTutorial, markTipSeen, parseTutorial } from '../src/data/tutorial.ts';
 
 test('cada lección sale una vez, se guarda y se puede quitar', () => {
@@ -16,7 +16,7 @@ test('cada lección sale una vez, se guarda y se puede quitar', () => {
 });
 
 test('páginas cortas, sin teclas (van dibujadas en los botones), y entre todas cuentan cómo se juega', () => {
-  const all = [...TD_LESSON_IDS.flatMap((id) => TD_LESSONS[id]), ...TD_COURSE.flatMap((s) => s.talk)];
+  const all = [...TD_LESSON_IDS.flatMap((id) => TD_LESSONS[id]), ...TD_COURSE.flatMap((s) => s.talk), ...TD_PERK_PAGES];
   for (const p of all) for (const t of [p.text, p.touch ?? '']) {
     assert.ok(t.length <= 125, `${t.length}: ${t}`);
     assert.doesNotMatch(t, /Enter|Espacio|clic|cruceta|\bLT\b|\bRT\b|tecla/, t);

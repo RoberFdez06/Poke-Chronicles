@@ -87,7 +87,7 @@ const GP = 1.25;
  * Lo grande del suelo de cada bioma (caminos y alfombras de puerta a puerta, charcas, hielo…). Devuelve
  * puntos que brillan (para los destellos) y puntos de lodo (para que burbujee). `exits`: lados con una puerta a la vista.
  */
-function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () => number, exits: Exits) {
+function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () => number, exits: Exits, open: { left?: boolean; right?: boolean; up?: boolean; down?: boolean }) {
   const shiny: Pt[] = [];
   const hot: Pt[] = [];
   const f = b.colors.floor;
@@ -119,7 +119,8 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
       for (const [x, y] of spots.slice(0, 3)) put('gravel', x, y);
       break;
     case 'mar': {
-      // Arena mojada hasta la pared de abajo
+      // Arena mojada hasta la pared de abajo. En las salas grandes no: se vería el corte de una casilla a otra
+      if (open.left || open.right || open.up || open.down) break;
       const y = at(0, room.y0 + h * (0.55 + r() * 0.22))[1];
       const img = scene.add.image(room.x0, y, boardTexture(scene, 'suelo-mar-wet', () => patchPixels('wet', 1, f))).setOrigin(0).setScale(GP).setDepth(0.06);
       img.setCrop(0, 0, w / GP, (room.y1 - y) / GP);
@@ -318,7 +319,7 @@ export function decorateRoom(
   }
 
   // Lo grande de cada bioma: caminos, alfombra, charcas, hielo…
-  const { shiny, hot } = addFloorFeatures(scene, b, room, r, exits);
+  const { shiny, hot } = addFloorFeatures(scene, b, room, r, exits, open);
 
   // Detalles sueltos en grupitos (más naturales que repartidos al azar), fuera de los caminos; los que brillan (cristal,
   // concha, brasa, runa) destellan a ratos

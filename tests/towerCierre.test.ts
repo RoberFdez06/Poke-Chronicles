@@ -7,7 +7,7 @@ import { itemSlots } from '../src/data/forge.ts';
 import { isLastStage } from '../src/data/modes.ts';
 import { towerFloorKind, SUPPLY_CHOICES } from '../src/level/tower.ts';
 import {
-  boxesOverlap, isTowerFinale, TOWER_KIT_MAX, towerCheckpointKit, towerRestBoxes, towerShopOffer,
+  boxesOverlap, isTowerFinale, TOWER_KIT_MAX, towerCheckpointKit, towerHallBoxes, towerShopOffer,
 } from '../src/level/towerExtras.ts';
 
 const shop = (seed: number, owned: Iterable<string>, sold: Iterable<number> = []) =>
@@ -53,8 +53,9 @@ test('T72: empezar en un punto de control da objetos y huecos acordes al piso, c
   assert.equal(towerCheckpointKit(51, mulberry32(3), RANDOM_PASSIVES).passives.length, TOWER_KIT_MAX);
 });
 
-test('T72: el descanso no pisa el Centro, la forja, la Mega Piedra, el altar, la tienda ni la columna', () => {
-  const b = Object.entries(towerRestBoxes());
+test('T72: en el salón de descanso nada se pisa y todo cabe entre las paredes', () => {
+  const b = Object.entries(towerHallBoxes());
+  for (const [id, q] of b) assert.ok(q.x >= -880 && q.y >= -560 && q.x + q.w <= 880 && q.y + q.h <= 560, id);
   for (let i = 0; i < b.length; i++)
     for (let j = i + 1; j < b.length; j++) assert.ok(!boxesOverlap(b[i][1], b[j][1]), `${b[i][0]} pisa ${b[j][0]}`);
 });

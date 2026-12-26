@@ -12,8 +12,8 @@ export const TOAST_STYLE: Readonly<Record<ToastKind, { color: number; icon: Icon
   reward: { color: 0xffd34d, icon: 'ticket' },
   item: { color: 0x7ce08a, icon: 'bag' },
   heal: { color: 0xff94b8, icon: 'potion' },
-  warning: { color: 0xffb04a, icon: 'key' },
-  danger: { color: 0xff7468, icon: 'pokeball' },
+  warning: { color: 0xffb04a, icon: 'alert' },
+  danger: { color: 0xff7468, icon: 'alert' },
   mission: { color: 0xffd977, icon: 'ticket' },
 };
 

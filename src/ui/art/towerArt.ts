@@ -1,217 +1,116 @@
-// Arte de la Torre (supervisor): puesto de suministros, altar y tienda del descanso, peligros del suelo (pinchos, lava,
-// hielo) y la columna de luz en reposo. Mismo estilo que towerFx (píxel gordo, luz 0xfff2a8 con franjas que suben) y
-// con el color del bioma de cada piso. Con pocos efectos se dibuja quieto. Solo dibujo: la lógica sigue en GameScene.
+// Piezas de la Torre: el puesto de suministros, los pinchos del suelo y la columna de luz en reposo. Con pocos efectos se
+// quedan quietos. El salón de descanso está en towerHall.ts; la lava y el hielo son los de las arenas (obstacles.ts). Solo
+// dibujo: la lógica sigue en GameScene.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { PX, darkOf, lightOf, mixColor } from './pixelFx';
+import { barrel, crate, css, dark, INK, lite, mix, type Pix, pot } from './pix';
+import { pixTexture } from './pixTexture';
+import { Q, stageAnim } from './stage';
 
-const OUT = 0x18202c;
-const LIGHT = 0xfff2a8;
-const GOLD = 0xffd34d;
-const snap = (v: number) => Math.round(v / PX) * PX;
-type G = Phaser.GameObjects.Graphics;
-const box = (g: G, x: number, y: number, w: number, h: number, c: number, a = 1) =>
-  g.fillStyle(c, a).fillRect(snap(x), snap(y), Math.max(PX, snap(w)), Math.max(PX, snap(h)));
-const slab = (g: G, x: number, y: number, w: number, h: number, c: number) => {
-  box(g, x - PX / 2, y - PX / 2, w + PX, h + PX, OUT);
-  box(g, x, y, w, h, c);
-  box(g, x, y, w, PX, lightOf(c));
-  box(g, x, y + h - PX, w, PX, darkOf(c));
-};
-function blob(g: G, cx: number, cy: number, rx: number, ry: number, c: number, a = 1) {
-  for (let y = snap(cy - ry); y <= cy + ry; y += PX) {
-    for (let x = snap(cx - rx); x <= cx + rx; x += PX) {
-      if (((x + PX / 2 - cx) / rx) ** 2 + ((y + PX / 2 - cy) / ry) ** 2 <= 1) g.fillStyle(c, a).fillRect(x, y, PX, PX);
-    }
-  }
+/** Cambia de dibujo a saltos mientras el objeto exista. */
+function flip(scene: Phaser.Scene, im: Phaser.GameObjects.Image, keys: readonly string[], ms: number, from = 0) {
+  if (lowFx() || keys.length < 2) return;
+  let k = from;
+  const ev = scene.time.addEvent({ delay: ms, loop: true, callback: () => im.active && im.setTexture(keys[++k % keys.length]) });
+  im.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
 }
-function live(scene: Phaser.Scene, depth: number, draw: (g: G, t: number) => void, step = 90): G {
-  const g = scene.add.graphics().setDepth(depth);
-  const tick = () => {
-    g.clear();
-    draw(g, lowFx() ? 0 : scene.time.now);
-  };
-  tick();
-  if (!lowFx()) {
-    const ev = scene.time.addEvent({ delay: step, loop: true, callback: () => g.active && tick() });
-    g.once(Phaser.GameObjects.Events.DESTROY, () => ev.remove());
-  }
-  return g;
-}
-function twinkle(g: G, x: number, y: number, k: number, c = 0xffffff) {
-  const s = k < 0.5 ? k * 2 : 2 - k * 2;
-  if (s <= 0.15) return;
-  const r = Math.round(s * 2);
-  box(g, x - PX / 2, y - PX / 2 - r * PX, PX, PX * (r * 2 + 1), c, 0.9);
-  box(g, x - PX / 2 - r * PX, y - PX / 2, PX * (r * 2 + 1), PX, c, 0.9);
-}
-/** Piedra de la Torre teñida con el muro del bioma (para que cada tramo de pisos tenga su tono). */
-const stoneOf = (wall: number) => mixColor(0x7d8494, wall, 0.45);
 
-/** Puesto de suministros (centrado en x, y): caja con lona, y encima poción, llave y baya que se turnan para brillar. */
-export function buildSupplyStall(scene: Phaser.Scene, x: number, y: number, wall: number): G {
-  const wood = mixColor(0xb07a4a, wall, 0.2);
-  return live(scene, 0.8, (g, t) => {
-    blob(g, x, y + 30, 70, 12, 0x000000, 0.22);
-    slab(g, x - 60, y - 6, 120, 34, wood);
-    for (let k = 0; k < 4; k++) box(g, x - 54 + k * 30, y + 4, PX, 18, darkOf(wood));
-    slab(g, x - 64, y - 14, 128, PX * 2, 0x3f7f5a);
-    for (let k = 0; k < 8; k++) box(g, x - 64 + k * 16, y - 8, PX * 2, PX, k % 2 ? 0xd6ffd8 : 0x3f7f5a);
-    const hot = Math.floor(t / 700) % 3;
-    const bob = (k: number) => (t && k === hot ? PX : 0);
+/** Puesto de suministros (centrado en x, y): mesa con mantel, toldo pequeño y, encima, la poción, la llave y la baya. */
+export function buildSupplyStall(scene: Phaser.Scene, x: number, y: number): Phaser.GameObjects.Container {
+  const key = pixTexture(scene, 'torre-suministros', 150, 96, 75, 62, (p) => {
+    crate(p, 42, 2);
+    crate(p, 50, 14, 16, 13);
+    barrel(p, -52, 20, '#4a6a9a');
+    pot(p, -64, 28);
+    p.prop(() => {
+      for (const px of [-38, 34]) p.box(px, -44, 4, 58, '#8a5630');
+      const c = '#3f7f5a';
+      p.box(-36, 2, 72, 18, '#a8713c').r(-38, -2, 76, 6, c).r(-38, -2, 76, 1, lite(c, 0.4));
+      for (let i = 0; i < 76; i++) p.r(-38 + i, 4, 1, 3 + Math.round(Math.sin(((i % 9) / 9) * Math.PI) * 4), Math.floor(i / 9) % 2 ? '#d6ffd8' : c);
+      for (let i = 0; i < 86; i++) {
+        const s = Math.floor(i / 9) % 2 ? '#fdf3dc' : c;
+        p.r(-43 + i, -52, 1, 10, s).r(-43 + i, -52, 1, 1, lite(s, 0.4)).r(-43 + i, -42, 1, 2 + Math.round(Math.sin(((i % 9) / 9) * Math.PI) * 3), dark(s, 0.18));
+      }
+      p.box(-44, -55, 88, 4, '#a8713c');
+    }, [0, 21, 42]);
     // Poción
-    slab(g, x - 46, y - 40 - bob(0), 18, 22, 0xb06ad0);
-    box(g, x - 42, y - 48 - bob(0), 10, PX, 0xffffff);
-    box(g, x - 42, y - 34 - bob(0), PX, PX, 0xffffff);
+    p.prop(() => p.ball(-22, -9, 7, '#b06ad0').r(-24, -19, 5, 5, '#e8e0f4').box(-25, -22, 7, 3, '#8a5a2e').r(-26, -12, 2, 3, '#ffffff'));
     // Llave
-    blob(g, x - 2, y - 38 - bob(1), 8, 8, GOLD);
-    box(g, x + 4, y - 40 - bob(1), 18, PX, GOLD);
-    box(g, x + 16, y - 34 - bob(1), PX, PX, GOLD);
+    p.prop(() => p.ring(-4, -9, 5, 5, 2, '#ffd34d').r(1, -10, 12, 3, '#ffd34d').r(1, -10, 12, 1, '#fff6d8').r(8, -7, 2, 4, '#e8b84a').r(12, -7, 2, 3, '#e8b84a'));
     // Baya
-    blob(g, x + 40, y - 30 - bob(2), 11, 10, 0x4f8fe0);
-    box(g, x + 38, y - 44 - bob(2), PX, PX * 2, 0x3f7f35);
-    const sx = [x - 38, x + 6, x + 40][hot];
-    twinkle(g, sx + 10, y - 54 - (t ? PX : 0), (t / 700) % 1);
+    p.prop(() => p.ball(25, -8, 7, '#4f8fe0').oval(25, -15, 4, 2, '#3f9d4a').r(25, -18, 1, 3, '#2e7d32'));
   });
+  const im = scene.add.image(0, 0, key).setOrigin(0.5, 62 / 96).setScale(Q);
+  const c = scene.add.container(x, y, [im]).setDepth(1.6);
+  const sparks = stageAnim(scene, x, y, [{ k: 'spark', x: -32, y: -24, w: 66, h: 22, c: 0xfff0a0, n: 5 }], 2.4);
+  c.once(Phaser.GameObjects.Events.DESTROY, () => sparks.destroy());
+  return c;
 }
 
-/** Altar de los tres objetos: losa de piedra del bioma con un cuenco de luz bajo cada sitio y runas que laten. */
-export function buildTowerAltar(scene: Phaser.Scene, x: number, y: number, step: number, wall: number): G {
-  const stone = stoneOf(wall);
-  return live(scene, 0.8, (g, t) => {
-    const w = step * 2 + 60;
-    blob(g, x, y + 16, w / 2 + 6, 12, 0x000000, 0.22);
-    slab(g, x - w / 2, y - 8, w, 18, stone);
-    for (let k = 0; k < 3; k++) {
-      const px = x + (k - 1) * step;
-      const pulse = t ? 0.5 + 0.5 * Math.sin(t / 400 + k * 2) : 0.7;
-      slab(g, px - 18, y - 16, 36, 10, lightOf(stone));
-      blob(g, px, y - 24, 18, 6, 0xb39ddb, 0.35 * pulse + 0.15);
-      box(g, px - 2, y - 30 - pulse * PX * 2, PX, PX, 0xe3d4ff, pulse);
+/** Placa de pinchos de 20 × 20: suben de golpe, aguantan y bajan. `up`: 0 (escondidos) a 3 (fuera del todo). */
+function spikePlate(p: Pix, up: number) {
+  const c = '#6e7488';
+  p.r(0, 0, 20, 20, INK).box(1, 1, 18, 18, c).r(3, 3, 14, 14, dark(c, 0.22)).r(3, 3, 14, 1, dark(c, 0.5)).r(3, 3, 1, 14, dark(c, 0.4));
+  for (const [x, y] of [[2, 2], [17, 2], [2, 17], [17, 17]]) p.r(x, y, 1, 1, '#cfd6e6');
+  for (const [x, y] of [[7, 8], [13, 8], [7, 15], [13, 15]]) {
+    p.oval(x, y, 2, 1, INK);
+    if (!up) {
+      p.r(x, y - 1, 1, 1, '#aab4c8');
+      continue;
     }
-    const lit = Math.floor(t / 300) % 6;
-    for (let k = 0; k < 6; k++) box(g, x - w / 2 + 14 + k * ((w - 34) / 5), y, PX, PX, k === lit && t ? 0xffffff : 0x9a7ad8);
-  });
+    const h = [0, 3, 6, 8][up];
+    for (let k = 0; k < h; k++) {
+      const half = k < h * 0.45 ? 1 : 0;
+      p.r(x - half - 1, y - k, half * 2 + 3, 1, INK).r(x - half, y - k, half * 2 + 1, 1, '#c3cbdc').r(x - half, y - k, 1, 1, '#f4f8ff');
+      if (half) p.r(x + 1, y - k, 1, 1, '#7e88a0');
+    }
+    p.r(x, y - h, 1, 1, '#ffffff');
+  }
 }
-
-/** Mostrador de la tienda del descanso: tablero de madera con toldo de rayas que se mece y farolillos. */
-export function buildTowerStall(scene: Phaser.Scene, x: number, y: number, w: number): G {
-  return live(scene, 0.8, (g, t) => {
-    blob(g, x, y + 14, w / 2 + 6, 10, 0x000000, 0.22);
-    slab(g, x - w / 2, y - 8, w, 18, 0x8f6a46);
-    for (let k = 0; k < Math.floor(w / 24); k++) box(g, x - w / 2 + 6 + k * 24, y - 2, 12, PX, 0x6b4423);
-    // Toldo a la altura del rótulo (arriba de los artículos)
-    const ay = y - 108;
-    for (let c = 0; c < Math.floor(w / PX); c++) {
-      const sw = t ? Math.round(Math.sin(t / 300 + c * 0.3) * 0.6) * 2 : 0;
-      const col = Math.floor(c / 4) % 2 ? 0xfff3d6 : 0xe53935;
-      box(g, x - w / 2 + c * PX, ay, PX, PX * 3 + (c % 4 === 1 || c % 4 === 2 ? PX : 0) + sw, col);
-    }
-    box(g, x - w / 2, ay - PX, w, PX, OUT);
-    box(g, x - w / 2, ay + PX * 3, PX, 100, 0x6b4423);
-    box(g, x + w / 2 - PX, ay + PX * 3, PX, 100, 0x6b4423);
-    for (const s of [-1, 1]) {
-      const on = t ? Math.floor(t / 180 + (s > 0 ? 2 : 0)) % 5 !== 0 : true;
-      const lx = x + s * (w / 2 - PX * 2);
-      slab(g, lx - PX, ay + 30, PX * 2, PX * 3, on ? GOLD : 0xb8860b);
-      if (on && t) box(g, lx - PX * 2, ay + 26, PX * 4, PX * 5, GOLD, 0.18);
-    }
-  });
-}
+const SPIKE_ORDER = [3, 3, 3, 3, 3, 3, 2, 1, 0, 0, 1, 3];
 
 export interface HazardTile { x: number; y: number }
-
-/**
- * Peligros del suelo de un piso (todas sus casillas en un solo Graphics): pinchos de metal que asoman y brillan, lava
- * con burbujas que revientan, o hielo con reflejo que barre. `size` es el lado de la casilla.
- */
-export function buildHazards(scene: Phaser.Scene, kind: string, tiles: readonly HazardTile[], size: number): G {
-  const half = size / 2 - 2;
-  return live(scene, 0.5, (g, t) => {
-    tiles.forEach((p, n) => {
-      const x0 = p.x - half;
-      const y0 = p.y - half;
-      const s = half * 2;
-      if (kind === 'lava') {
-        box(g, x0, y0, s, s, 0x7a1f0a);
-        box(g, x0 + PX, y0 + PX, s - PX * 2, s - PX * 2, 0xff5a1f);
-        for (let k = 0; k < 3; k++) {
-          const wave = Math.round(Math.sin(t / 400 + k + n) * 1.5) * PX;
-          box(g, x0 + PX * 2 + wave + k * 12, y0 + 10 + k * 14, 14, PX, 0xffb02e);
-        }
-        const ph = ((t / 1300) + n * 0.37) % 1;
-        if (t && ph < 0.6) {
-          const r = ph < 0.45 ? PX : PX * 2;
-          const bx = x0 + s / 2 + ((n * 17) % 20) - 10;
-          const by = y0 + s / 2 + ((n * 11) % 16) - 8;
-          box(g, bx - r / 2, by - r / 2, r, r, ph < 0.45 ? GOLD : 0xfff2a8);
-        } else if (t && ph < 0.75) box(g, x0 + s / 2, y0 + s / 2 - (ph - 0.6) * 120, PX, PX, 0xffb02e, 0.8);
-      } else if (kind === 'ice') {
-        box(g, x0, y0, s, s, 0x7fb8e0);
-        box(g, x0 + PX, y0 + PX, s - PX * 2, s - PX * 2, 0xbfe8ff);
-        box(g, x0 + PX * 2, y0 + s - PX * 3, s / 2, PX, 0xe8f7ff);
-        box(g, x0 + s - PX * 4, y0 + PX * 2, PX, s / 3, 0x9fd3f0);
-        // Reflejo diagonal que barre la casilla
-        const k = ((t / 1800) + n * 0.13) % 1;
-        const d = -s + k * s * 3;
-        for (let j = 0; j < s; j += PX) {
-          const xx = d + j;
-          if (xx >= 0 && xx < s - PX && t) box(g, x0 + xx, y0 + s - PX - j, PX, PX, 0xffffff, 0.7);
-        }
-      } else {
-        // Pinchos: placa de metal y cuatro púas que asoman y se esconden
-        box(g, x0, y0, s, s, 0x4a4f5c);
-        box(g, x0 + PX, y0 + PX, s - PX * 2, s - PX * 2, 0x6e7380);
-        const up = t ? (Math.sin(t / 500 + n * 0.8) > -0.3 ? 1 : 0) : 1;
-        for (let a = 0; a < 2; a++) {
-          for (let b = 0; b < 2; b++) {
-            const sx = x0 + s * (0.3 + a * 0.4);
-            const sy = y0 + s * (0.4 + b * 0.4);
-            box(g, sx - PX, sy, PX * 2, PX, OUT);
-            if (!up) continue;
-            box(g, sx - PX, sy - PX, PX * 2, PX, 0xc8ccd6);
-            box(g, sx - PX / 2, sy - PX * 2, PX, PX, 0xeef0f5);
-            if (Math.floor(t / 150 + n + a + b) % 9 === 0) box(g, sx - PX / 2, sy - PX * 3, PX, PX, 0xffffff);
-          }
-        }
-      }
-    });
-  }, 110);
+/** Pinchos en las casillas con centro en `tiles` (de 40 × 40): una placa por casilla, a destiempo. */
+export function buildSpikes(scene: Phaser.Scene, tiles: readonly HazardTile[]): Phaser.GameObjects.Container {
+  const keys = SPIKE_ORDER.map((up) => pixTexture(scene, `torre-pinchos-${up}`, 20, 24, 0, 4, (p) => spikePlate(p, up)));
+  const list = tiles.map((t, n) => {
+    const im = scene.add.image(t.x, t.y, keys[0]).setOrigin(0.5, 14 / 24).setScale(Q);
+    flip(scene, im, keys, 150, (n * 5) % keys.length);
+    return im;
+  });
+  return scene.add.container(0, 0, list).setDepth(0.5);
 }
 
+const BEAM_FRAMES = 6;
 /**
- * Columna de luz en reposo (como la de subir en towerFx, pero tranquila): base de piedra con runas, haz de franjas que
- * suben con bordes claros y motas que flotan. `cx, cy` es el centro de la base; el haz llega a `height` por encima.
+ * Columna de luz para subir de piso (en reposo; la subida está en towerFx): disco de piedra con runas y un haz de franjas
+ * que suben, con motas. `cx, cy` es el centro de la base; el haz llega a `height` por encima.
  */
-export function buildLightColumn(scene: Phaser.Scene, cx: number, cy: number, wall: number, height = 130): G {
-  const stone = stoneOf(wall);
-  const half = PX * 3;
-  return live(scene, 1, (g, t) => {
-    // Base
-    blob(g, cx, cy + 4, 46, 14, darkOf(stone));
-    blob(g, cx, cy, 40, 11, stone);
-    blob(g, cx, cy - 2, 28, 7, lightOf(stone));
-    const lit = Math.floor(t / 200) % 8;
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2;
-      box(g, cx + Math.cos(a) * 34 - PX / 2, cy + Math.sin(a) * 9 - PX / 2, PX, PX, k === lit && t ? 0xffffff : GOLD, 0.9);
+export function buildLightColumn(scene: Phaser.Scene, cx: number, cy: number, wall: number, height = 130): Phaser.GameObjects.Container {
+  const stone = mix('#8a90a8', css(wall), 0.35);
+  const base = pixTexture(scene, `torre-disco-${wall.toString(16)}`, 64, 34, 32, 16, (p) => {
+    p.oval(1, 5, 29, 11, '#1a1230', 0.3).oval(0, 3, 29, 11, INK).oval(0, 2, 28, 10, dark(stone, 0.4)).oval(0, 0, 29, 11, INK).oval(0, 0, 28, 10, stone).oval(-1, -1, 26, 8, lite(stone, 0.2)).oval(0, 0, 21, 7, dark(stone, 0.15));
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      p.r(Math.cos(a) * 24 - 1, Math.sin(a) * 8, 2, 1, i % 3 ? '#e8b84a' : '#fff6d8');
     }
-    // Haz
-    const breathe = t ? 0.75 + 0.25 * Math.sin(t / 500) : 0.8;
-    for (let yy = cy - PX; yy > cy - height; yy -= PX) {
-      const fade = 1 - (cy - yy) / height;
-      const row = Math.floor((yy - t * 0.12) / PX);
-      for (let xx = -half; xx < half; xx += PX) {
-        const edge = Math.abs(xx + PX / 2) > half - PX;
-        const c = edge ? LIGHT : t && (row + Math.floor(xx / PX)) % 4 === 0 ? 0xffffff : lightOf(LIGHT);
-        box(g, cx + xx, yy, PX, PX, c, (edge ? 0.45 : 0.65) * fade * breathe + 0.05);
-      }
+    p.oval(0, 0, 15, 5, '#e8b84a').oval(0, 0, 13, 4, '#fff2a8').oval(0, 0, 8, 2, '#ffffff');
+  });
+  const h = Math.round(height / Q);
+  const beams = Array.from({ length: BEAM_FRAMES }, (_, f) => pixTexture(scene, `torre-haz-${h}-${f}`, 32, h, 16, h - 2, (p) => {
+    for (let y = 0; y < h - 2; y++) {
+      const fade = (1 - y / h) ** 0.8;
+      const wob = Math.round(Math.sin(y * 0.22 - (f / BEAM_FRAMES) * Math.PI * 2) * 1.4);
+      p.r(-11 + wob, -y, 22 - wob * 2, 1, '#ffd34d', 0.2 * fade).r(-8, -y, 16, 1, '#fff2a8', 0.45 * fade).r(-4, -y, 8, 1, '#ffffff', 0.7 * fade);
+      // Franjas que suben
+      if ((y + BEAM_FRAMES * 2 - f * 2) % (BEAM_FRAMES * 2) < 2) p.r(-8, -y, 16, 1, '#ffffff', 0.55 * fade);
+      p.r(-9 + wob, -y, 1, 1, '#fff6d8', 0.8 * fade).r(8 - wob, -y, 1, 1, '#fff6d8', 0.8 * fade);
     }
-    if (!t) return;
-    for (let k = 0; k < 5; k++) {
-      const p = ((t / 1600) + k / 5) % 1;
-      const sx = cx + Math.sin(k * 2.1 + p * 4) * 30;
-      box(g, sx, cy - 8 - p * height, PX, PX, k % 2 ? 0xffffff : LIGHT, 1 - p);
-    }
-  }, 70);
+  }));
+  const beam = scene.add.image(0, 0, beams[0]).setOrigin(0.5, (h - 2) / h).setScale(Q);
+  flip(scene, beam, beams, 90);
+  const c = scene.add.container(cx, cy, [scene.add.image(0, 0, base).setOrigin(0.5, 16 / 34).setScale(Q), beam]).setDepth(1);
+  const motes = stageAnim(scene, cx, cy, [{ k: 'spark', x: -18, y: -h, w: 36, h: h, c: 0xffe48a, n: 6 }], 2.4);
+  c.once(Phaser.GameObjects.Events.DESTROY, () => motes.destroy());
+  return c;
 }

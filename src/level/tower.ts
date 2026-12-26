@@ -274,11 +274,9 @@ export function towerPlayable(spec: TowerFloorSpec): boolean {
   });
 }
 
-/** Casilla de la sala de descanso donde va cada cosa (en 2x2 se reparte; en una sola casilla, todo en la 0). */
-export function towerRestCell(spec: Pick<TowerFloorSpec, 'cells'>, what: 'altar' | 'shop' | 'mega'): number {
-  if (spec.cells.length < 4) return 0;
-  return what === 'altar' ? 2 : what === 'shop' ? 1 : 3;
-}
+/** Casilla del salón de descanso (2 × 2) donde va cada cosa; el altar está en medio, a caballo de las dos de arriba. */
+export type TowerCorner = 'altar' | 'shop' | 'forge' | 'mega';
+export const towerRestCell = (what: TowerCorner): number => ({ altar: 0, shop: 1, forge: 2, mega: 3 })[what];
 
 /**
  * Monedas y cofres de la Torre (las monedas solo sirven en la tienda del descanso). Cada piso de combate limpio da

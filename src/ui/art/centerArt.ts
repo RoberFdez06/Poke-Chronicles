@@ -72,12 +72,13 @@ export interface CenterArt {
 /** Sitio de cada hueco de la máquina respecto al centro del mostrador. */
 const BAYS = [-70, -34, 2];
 
-export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom, x: number, y: number, door: boolean): CenterArt {
+/** `room` null: solo el mostrador (en el salón de la Torre el suelo y los muebles son los suyos, towerHall.ts). */
+export function buildCenterArt(scene: Phaser.Scene, room: CenterRoom | null, x: number, y: number, door: boolean): CenterArt {
   const objs: Phaser.GameObjects.GameObject[] = [];
   const keep = <T extends Phaser.GameObjects.GameObject>(o: T): T => (objs.push(o), o);
   const low = lowFx();
 
-  keep(buildInterior(scene, 'center', room.x0, room.y0, door));
+  if (room) keep(buildInterior(scene, 'center', room.x0, room.y0, door));
 
   // Mostrador (de madera, con tapa blanca y ribete rosa) y la sanadora detrás
   const base = keep(scene.add.graphics().setDepth(1));

@@ -214,7 +214,6 @@ import { buildClue, buildNpc } from '../ui/art/worldArt';
 import { buildShopArt, type ShopArt } from '../ui/art/shopArt';
 import { buildPiece, buildStage, type StageId } from '../ui/art/stage';
 import { Plaque, type PlaqueOptions } from '../ui/art/plaque';
-import { buildForgeArt } from '../ui/art/eventArt';
 import { ballEscape, ballShake, ballSuccess, ballThrow, dayNightLayer, megaAura, megaEvolveFx } from '../ui/art/powerFx';
 import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAura, evolveBurst, evolveGlow, phaseShock, clawMarks, dustBurst, cheerPlayer, damageNumber, starBurst, faintBoss, faintEnemy, faintPlayer, hitSpark, muzzle, wallPop } from '../ui/art/combatFx';
 import { bakeIcons, iconKey } from '../ui/art/icons';
@@ -229,14 +228,15 @@ import { evolveMagikarp, GYARADOS, MAGIKARP, MAGIKARP_PRICE, MEW_CHANCE, OAK_LIN
 import { drawShapedWalls } from '../ui/art/roomShape';
 import {
   SUPPLY_CHOICES, TOWER_HAZARD_LABEL, TOWER_MINIBOSS_DMG_MUL, TOWER_MINIBOSS_HP_MUL, towerFloor, towerClearCoins, towerFloorSpec, towerGrid, towerHasChest, towerLevel, towerRestCell,
-  upcomingRule, type TowerFloorSpec,
+  upcomingRule, type TowerCorner, type TowerFloorSpec,
 } from '../level/tower';
 import { towerArrive, towerAscend } from '../ui/art/towerFx';
 import { buildLegendLair, legendReveal } from '../ui/art/lairArt';
 import { buildMegaShrine, type MegaShrineView, buildStoryArt, coinsStolenFx, fishLeap, legendAura, thiefGear } from '../ui/art/storyArt';
-import { buildHazards, buildLightColumn, buildSupplyStall, buildTowerAltar, buildTowerStall } from '../ui/art/towerArt';
+import { buildLightColumn, buildSpikes, buildSupplyStall } from '../ui/art/towerArt';
+import { buildAltarDais, buildTowerHall } from '../ui/art/towerHall';
 import {
-  iceVelocity, isTowerFinale, TOWER_ALTAR_COUNT, TOWER_REST_LAYOUT, TOWER_SHOP_SOLD, towerAltarItems, towerCheckpointKit, towerMinibossItem, towerShopOffer,
+  iceVelocity, isTowerFinale, TOWER_ALTAR_COUNT, TOWER_HALL, TOWER_SHOP_SOLD, TOWER_SUPPLY, towerAltarItems, towerCheckpointKit, towerMinibossItem, towerShopOffer,
 } from '../level/towerExtras';
 import { ADAPT_WARN_MS, adaptEveryMs, adaptText, arceusAttacks, arceusCanSummon, arceusDamage, arceusHelperIds, arceusHp, ARCEUS_ID, ARCEUS_SUPREME, adaptType, isArceus, pickArceusCompanions, recordAttack, type AttackHistory } from '../data/arceus';
 import { FINALE_BONUS, GIANT_HP_MUL, GIANT_RAGE_AT, GIANT_SIZE, isFinalFloor, isFinaleGate, pickFinale, TRIO_HP_MUL, type Finale } from '../data/finale';
@@ -257,6 +257,7 @@ import { TutorialProps } from './tutorialProps';
 import { openTalk } from './TutorTalkScene';
 import { TutorialPanel } from './tutorialPanel';
 import {
+  COLS, ROWS,
   flowField,
   isWalkable,
   layoutFor,
@@ -298,7 +299,7 @@ import { comboBonus, comboHit, comboHurt, comboLevelIndex, newCombo, tickCombo, 
 import { DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashing, newDash, startDash, type DashState } from '../data/dash';
 import { dashBurst, dashPuff, dashSparks, dashTrail, parryBurst, parryShield, threatMark } from '../ui/art/parryFx';
 import { ComboHud } from '../ui/art/comboHud';
-import { drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, pixRound, strokePixelOval } from '../ui/theme';
+import { drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, pixRound, strokePixelOval , twoLines } from '../ui/theme';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
 import {
   applyStatus,
@@ -4808,7 +4809,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // El tamaño del dibujo cambia (poder de 64 px, objeto de 16): el cuerpo que se pisa mide siempre lo mismo
     s.setScale(look.size / Math.max(s.width, s.height)).setDepth(2).setData('item', item).setData('entry', entry).setData('baseX', x).setData('baseY', y);
     (s.body as Body).setSize(48 / s.scaleX, 48 / s.scaleY, true);
-    const label = new Plaque(this, x, y - (rar && rar !== 'common' ? 58 : 48), rar && rar !== 'common' ? `${name}\n${MOVE_RARITY_LABEL[rar]}` : name, { tone: 'dark', size: 15, depth: 3 });
+    // Los nombres largos, en dos líneas: en un altar van tres seguidos
+    const text = `${twoLines(name, 15)}${rar && rar !== 'common' ? `\n${MOVE_RARITY_LABEL[rar]}` : ''}`;
+    const label = new Plaque(this, x, y - 38 - text.split('\n').length * 10, text, { tone: 'dark', size: 15, depth: 3 });
     if (rar && rar !== 'common') label.setColor(`#${mixColor(glow, 0xffffff, 0.35).toString(16).padStart(6, '0')}`);
     s.setData('label', label);
     s.once(Phaser.GameObjects.Events.DESTROY, () => stand.forEach((o) => (this.tweens?.killTweensOf(o), o.destroy())));
@@ -5258,13 +5261,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** El altar de un descanso de la Torre: tres objetos y, al coger uno, los otros se van (como towerRestExtras). */
   private tutAltar(room: Room, x: number, y: number) {
-    const step = 120;
-    const label = this.add.text(x, y - 150, 'Elige uno', { fontFamily: FONT, fontSize: '15px', color: '#e6d8ff', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(4);
-    this.towerRestObjs.push(label, buildTowerAltar(this, x, y, step, this.biome.colors.wall));
+    const { step } = TOWER_HALL.altar;
+    this.towerRestObjs.push(new Plaque(this, x, y + 104, 'Elige uno', { tone: 'dark' }), buildAltarDais(this, x, y, step));
     const pool = Phaser.Utils.Array.Shuffle([...this.passivePool()].filter((it) => !this.passives.includes(it.id) && it.id !== TERA_GEM_ID)).slice(0, 3);
     pool.forEach((item, k) => {
       const n0 = this.pickups.getLength();
-      this.spawnPickup(room.id, x + (k - 1) * step, y - 34, { kind: 'passive', item });
+      this.spawnPickup(room.id, x + (k - 1) * step, y, { kind: 'passive', item });
       for (const o of (this.pickups.getChildren() as Sprite[]).slice(n0)) o.setData('towerAltar', true);
     });
   }
@@ -5695,13 +5697,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** Forja: yunque con dos puntos de uso (reciclar y fusionar). Un solo uso por forja. */
   private placeForge(room: Room, x: number, y: number) {
-    if (this.towerSpec) this.eventObjs.push(buildForgeArt(this, x, y));
-    else this.addStage(room.id, 'forge', x, y);
+    this.addStage(room.id, 'forge', x, y);
     const label = (lx: number, ly: number, text: string, o?: PlaqueOptions) => void this.eventObjs.push(new Plaque(this, lx, ly, text, o));
-    if (this.towerSpec) label(x, y - 84, 'Forja');
-    else label(x - 148, y - 148, 'Forja', { size: 18 });
-    // En la Torre está pegada a la pared: los tres puntos van más juntos
-    const step = this.towerSpec ? 112 : 150;
+    label(x - 148, y - 148, 'Forja', { size: 18 });
+    const step = 150;
     const actions: [number, string, () => void][] = [
       [x - step, 'Reciclar', () => this.forgeRecycle(room)],
       [x, 'Mejorar', () => this.forgeUpgrade(room)],
@@ -9948,7 +9947,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           const altarRoom = this.towerRestRoom('altar');
           ids.forEach((id, k) => {
             const it = passiveById(id);
-            const at = this.towerAltarSpot(altarRoom, k);
+            const at = this.towerAltarSpot(k);
             if (it) this.spawnPickup(altarRoom.id, at.x, at.y, { kind: 'passive', item: it });
           });
           this.notify(`Sala de descanso\nCúrate en el Centro, elige un objeto del altar\ny mira la tienda con descuento`, { kind: 'reward', icon: 'heart' });
@@ -9956,19 +9955,24 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       }
       this.saveNow();
     }
-    const L = TOWER_REST_LAYOUT;
-    if (spec.kind === 'rest') this.towerRestExtras(this.towerRestRoom('altar'));
+    if (spec.kind === 'rest') {
+      buildTowerHall(this, this.groupRect(room));
+      this.towerRestExtras(this.towerRestRoom('altar'));
+    }
     if (spec.kind === 'supply') this.towerSupply(room);
     // T73: el descanso siempre tiene forja (de un uso; al continuar sigue si no se había usado)
-    if (spec.kind === 'rest' && !this.eventsDone.has(room.id)) this.placeForge(room, i.cx + L.forge.x, i.cy + L.forge.y);
+    const fr = this.towerRestRoom('forge');
+    if (spec.kind === 'rest' && !this.eventsDone.has(fr.id)) {
+      const at = this.towerHallAt('forge');
+      this.placeForge(fr, at.x, at.y);
+    }
     // Mega Piedra en la Torre: en descansos y suministros (una vez por sala; en los demás pisos no, para no romper su estructura)
     const mr = this.towerRestRoom('mega');
     // (guardados viejos: la Mega Piedra del descanso se apuntaba siempre en la casilla 0)
     if ((spec.kind === 'rest' || spec.kind === 'supply') && !this.eventsDone.has(megaStoneDoneKey(mr.id)) && !this.eventsDone.has(megaStoneDoneKey(room.id))) {
-      const mi = this.interior(mr);
       this.eventsDone.add(megaGuardianBeatenKey(mr.id)); // en la Torre no hay guardián: la piedra espera en el altar
-      if (mr === room) this.placeMegaAltar(room, i.cx + L.mega.x, i.cy + L.mega.y);
-      else this.placeMegaAltar(mr, mi.cx, mi.cy);
+      const at = spec.kind === 'rest' ? this.towerHallAt('mega') : { x: i.cx + TOWER_SUPPLY.mega.x, y: i.cy + TOWER_SUPPLY.mega.y };
+      this.placeMegaAltar(mr, at.x, at.y);
     }
     if (this.cleared.has(0) && !isLastStage(this.mode, this.floorNum)) this.spawnTrapdoor();
     if (spec.rule && !this.cleared.has(0)) this.notify(ruleNotice(spec.rule), { kind: 'danger', icon: 'star' });
@@ -9986,8 +9990,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       sp.destroy();
     }
     this.eventsDone.add(TOWER_ALTAR_DONE);
-    // El rótulo y la base del altar se van (son los dos primeros de towerRestObjs)
-    this.towerRestObjs.splice(0, 2).forEach((o) => o.destroy());
+    // El rótulo del altar se va (el primero de towerRestObjs)
+    this.towerRestObjs.splice(0, 1).forEach((o) => o.destroy());
     // La tienda no vende lo que ya llevas: si vendía el que has cogido, cambia ese artículo
     this.towerShopDraw(this.towerRestRoom('shop'));
     this.saveNow();
@@ -10000,13 +10004,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   private towerSupply(room: Room) {
     if (this.eventsDone.has(TOWER_SUPPLY_DONE)) return;
     const i = this.interior(room);
-    const x = i.cx + TOWER_REST_LAYOUT.supply.x;
-    const y = i.cy + TOWER_REST_LAYOUT.supply.y;
+    const x = i.cx + TOWER_SUPPLY.stall.x;
+    const y = i.cy + TOWER_SUPPLY.stall.y;
     const objs: Phaser.GameObjects.GameObject[] = [];
     const box = this.add.rectangle(x, y, 120, 50, 0x3f7f5a, 0).setDepth(0.8);
-    objs.push(buildSupplyStall(this, x, y, this.biome.colors.wall));
-    const t = this.add.text(x, y - 70, 'Suministros: elige uno', { fontFamily: FONT, fontSize: '15px', color: '#d6ffd8', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(4);
-    objs.push(box, t);
+    objs.push(buildSupplyStall(this, x, y), box, new Plaque(this, x, y + 66, 'Suministros: elige uno'));
     this.towerRestObjs.push(...objs);
     const names = ['Poción', 'Llave', 'Baya Aranja'];
     const open = () => {
@@ -10031,21 +10033,21 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.eventSpots.push(spot);
   }
 
-  /** Casilla del descanso donde va el altar, la tienda o la Mega Piedra (en 2x2 cada cosa en la suya, towerRestCell). */
-  private towerRestRoom(what: 'altar' | 'shop' | 'mega'): Room {
-    return this.towerSpec ? (this.floor.rooms[towerRestCell(this.towerSpec, what)] ?? this.floor.rooms[0]) : this.floor.rooms[0];
+  /** Casilla del salón de descanso donde va cada cosa (towerRestCell); en los suministros, la única que hay. */
+  private towerRestRoom(what: TowerCorner): Room {
+    return (this.towerSpec?.kind === 'rest' ? this.floor.rooms[towerRestCell(what)] : undefined) ?? this.floor.rooms[0];
   }
 
-  /** Desplazamiento del altar o la tienda: el de TOWER_REST_LAYOUT junto al Centro; centrado si tiene casilla propia. */
-  private towerRestOffset(room: Room, base: { x: number; y: number; step: number }) {
-    return room.id === 0 ? base : { x: -base.step, y: 0, step: base.step };
+  /** Sitio de una cosa del salón de descanso (TOWER_HALL), en el mundo. */
+  private towerHallAt(what: keyof typeof TOWER_HALL) {
+    const g = this.groupRect(this.floor.rooms[0]);
+    return { x: g.cx + TOWER_HALL[what].x, y: g.cy + TOWER_HALL[what].y };
   }
 
-  /** T72: sitio de cada objeto del altar del descanso (abajo a la izquierda, debajo de la forja; o en su casilla). */
-  private towerAltarSpot(room: Room, k: number) {
-    const i = this.interior(room);
-    const a = this.towerRestOffset(room, TOWER_REST_LAYOUT.altar);
-    return { x: i.cx + a.x + k * a.step, y: i.cy + a.y };
+  /** T72: sitio de cada objeto del altar del descanso. */
+  private towerAltarSpot(k: number) {
+    const a = this.towerHallAt('altar');
+    return { x: a.x + (k - 1) * TOWER_HALL.altar.step, y: a.y };
   }
 
   /**
@@ -10054,22 +10056,17 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
    * comprado se apunta en eventsDone (ver towerShopDraw). Dibujo en towerArt.
    */
   private towerRestExtras(room: Room) {
-    const i = this.interior(room);
     this.towerRestObjs.forEach((o) => o.destroy());
     this.towerRestObjs = [];
     this.towerRestSpots = [];
     if (!this.eventsDone.has(TOWER_ALTAR_DONE)) {
-      const spots = Array.from({ length: TOWER_ALTAR_COUNT }, (_, k) => this.towerAltarSpot(room, k));
+      const spots = Array.from({ length: TOWER_ALTAR_COUNT }, (_, k) => this.towerAltarSpot(k));
       for (const o of this.pickups.getChildren()) {
         const e = (o as Sprite).getData('entry') as FloorItemSave | undefined;
         if (e && e.roomId === room.id && spots.some((p) => p.x === e.x && p.y === e.y)) (o as Sprite).setData('towerAltar', true);
       }
-      const a = this.towerRestOffset(room, TOWER_REST_LAYOUT.altar);
-      const ax = i.cx + a.x + a.step;
-      const base = buildTowerAltar(this, ax, i.cy + a.y + 22, a.step, this.biome.colors.wall);
-      this.towerRestObjs.push(base);
-      const t = this.add.text(ax, i.cy + a.y - 40, 'Altar: coge uno', { fontFamily: FONT, fontSize: '14px', color: '#e3d4ff', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(4);
-      this.towerRestObjs.push(t);
+      const a = this.towerHallAt('altar');
+      this.towerRestObjs.push(new Plaque(this, a.x, a.y + 104, 'Altar: elige uno', { tone: 'dark' }));
     }
     this.towerShopKey = '';
     this.towerShopDraw(this.towerRestRoom('shop'));
@@ -10081,8 +10078,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
    */
   private towerShopDraw(room: Room) {
     if (this.towerSpec?.kind !== 'rest') return;
-    const i = this.interior(room);
-    const S = this.towerRestOffset(room, TOWER_REST_LAYOUT.shop);
+    const S = this.towerHallAt('shop');
+    const { step } = TOWER_HALL.shop;
     const sold = new Set([...this.eventsDone].filter((n) => n >= TOWER_SHOP_SOLD && n < TOWER_SHOP_SOLD + 1000).map((n) => n - TOWER_SHOP_SOLD));
     const stock = towerShopOffer(mulberry32(this.floorSeed ^ 0x1b873593), this.passivePool(), new Set(this.passives), sold);
     const key = stock.map((o) => o.k).join(',');
@@ -10093,20 +10090,17 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const drop = new Set(this.towerRestSpots.filter((sp) => (sp as { shop?: boolean }).shop));
     this.towerRestSpots = this.towerRestSpots.filter((sp) => !drop.has(sp));
     this.eventSpots = this.eventSpots.filter((sp) => !drop.has(sp));
-    const sx = i.cx + S.x + S.step;
-    const stall = buildTowerStall(this, sx, i.cy + S.y + 30, S.step * 2 + 100);
-    const title = this.add.text(sx, i.cy + S.y - 50, 'Tienda del descanso (-30 %)', { fontFamily: FONT, fontSize: '15px', color: '#ffe9a8', stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(4);
-    this.towerShopObjs.push(stall, title);
+    this.towerShopObjs.push(new Plaque(this, S.x, S.y - 118, 'Tienda del descanso · -30 %', { depth: 5.7 }));
     stock.forEach((slot, n) => {
       if (slot.goods.kind !== 'passive') return;
       const item = passiveById(slot.goods.id);
       if (!item) return;
-      const x = i.cx + S.x + n * S.step;
-      const y = i.cy + S.y;
+      const x = S.x + (n - 1) * step;
+      const y = S.y;
       const objs: Phaser.GameObjects.GameObject[] = [];
       const tex = itemIconKey(item.id);
       const img = this.add.image(x, y, this.textures.exists(tex) ? tex : iconKey('bag')).setScale(3).setDepth(3);
-      const name = this.add.text(x, y + 40, `${item.name}${slot.exclusive ? '\nExclusivo' : ''}\n${slot.price} monedas`, { fontFamily: FONT, fontSize: '13px', color: slot.exclusive ? '#ffb02e' : '#ffd34d', stroke: '#101828', strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0).setDepth(4);
+      const name = new Plaque(this, x, y + 64, `${twoLines(item.name, 12)}${slot.exclusive ? '\nExclusivo' : ''}\n${slot.price} monedas`, { size: 12, tone: slot.exclusive ? 'gold' : undefined });
       objs.push(img, name);
       this.towerShopObjs.push(...objs);
       const done = TOWER_SHOP_SOLD + slot.k;
@@ -10353,12 +10347,25 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** Peligros del suelo: pinchos, lava y hielo animados (towerArt). */
   private drawHazards(spec: TowerFloorSpec) {
-    const tiles = spec.hazards.map((h) => {
-      const i = this.interior(this.floor.rooms[h.cell]);
-      return { x: i.x0 + h.tx * TILE + TILE / 2, y: i.y0 + h.ty * TILE + TILE / 2 };
-    });
     this.towerHazardG?.destroy();
-    this.towerHazardG = tiles.length > 0 ? buildHazards(this, spec.hazard, tiles, TILE) : undefined;
+    this.towerHazardG = undefined;
+    if (!spec.hazards.length) return;
+    if (spec.hazard === 'spikes') {
+      this.towerHazardG = buildSpikes(this, spec.hazards.map((h) => {
+        const i = this.interior(this.floor.rooms[h.cell]);
+        return { x: i.x0 + h.tx * TILE + TILE / 2, y: i.y0 + h.ty * TILE + TILE / 2 };
+      }));
+      return;
+    }
+    // Lava y hielo: los mismos charcos que las arenas de los jefes
+    const look = hazardLook(spec.hazard === 'lava' ? 'lava' : 'hielo');
+    const pools = this.floor.rooms.flatMap((room, cell) => {
+      const mine = new Set(spec.hazards.filter((h) => h.cell === cell).map((h) => `${h.tx},${h.ty}`));
+      if (!mine.size) return [];
+      const grid: Grid = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_x, x) => (mine.has(`${x},${y}`) ? 'W' : '.')));
+      return addPools(this, look, grid, this.interior(room), TILE);
+    });
+    this.towerHazardG = this.add.container(0, 0, pools).setDepth(0.5);
   }
 
   /** T72: ¿estás pisando una casilla de hielo de la Torre? */
@@ -10428,12 +10435,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const i = { ...g, cx: free.x, cy: free.y };
     if (this.mode === 'tower') {
       // T72: columna de luz en el centro (en reposo, towerArt; al pisarla, towerFx)
-      // En el descanso (con Centro, forja, altar y tienda) va abajo en medio para no pisar nada (TOWER_REST_LAYOUT)
-      const rest = this.towerSpec?.kind === 'rest';
-      const cx = rest ? g.cx + TOWER_REST_LAYOUT.column.x : i.cx;
-      const cy = rest ? g.cy + TOWER_REST_LAYOUT.column.y : i.cy;
-      buildLightColumn(this, cx, cy + 25, this.biome.colors.wall, 110);
-      this.add.text(cx, cy - 100, 'Subir', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0.5).setDepth(3);
+      const { x: cx, y: cy } = this.towerSpec?.kind === 'rest' ? this.towerHallAt('column') : this.towerSpec?.kind === 'supply' ? { x: g.cx + TOWER_SUPPLY.column.x, y: g.cy + TOWER_SUPPLY.column.y } : { x: i.cx, y: i.cy };
+      buildLightColumn(this, cx, cy + 25, this.biome.colors.wall, this.towerSpec?.kind === 'supply' ? 110 : 180);
+      new Plaque(this, cx, cy + 72, 'Subir', { tone: 'gold' });
       this.trapdoor = { x: cx, y: cy, armed: false };
       return;
     }
@@ -12565,7 +12569,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const y = i.cy - 60;
     // Dibujo de la sala (centerArt.ts, del supervisor): mostrador, máquina de curación, sanadora, alfombra y bancos
     this.counter?.art.destroy();
-    this.counter = { x, y, art: buildCenterArt(this, i, x, y, this.backWall(room, i)) };
+    this.counter = { x, y, art: buildCenterArt(this, this.towerSpec ? null : i, x, y, this.backWall(room, i)) };
     this.paintCounter();
     // Con ratón: clic en el mostrador
     const hit = this.add.zone(x, y, 240, 90).setInteractive({ useHandCursor: true });

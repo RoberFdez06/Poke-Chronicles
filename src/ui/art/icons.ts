@@ -539,6 +539,28 @@ export const ICONS = {
       '................',
     ],
   },
+  alert: {
+    desc: "Aviso (señal con exclamación)",
+    palette: { "k": 0x18202c, "y": 0xffb02e, "Y": 0xffe07a, "d": 0xc06a14, "W": 0xffffff },
+    rows: [
+      '................',
+      '.......kk.......',
+      '......kYYk......',
+      '......kYyk......',
+      '.....kYyyyk.....',
+      '.....kYkkyk.....',
+      '....kYykkyyk....',
+      '....kYykkyyk....',
+      '...kYyykkyyyk...',
+      '...kYyykkyydk...',
+      '..kYyyyyyyyydk..',
+      '..kYyyykkyyydk..',
+      '.kYyyyykkyyyddk.',
+      '.kyddddddddddk..',
+      '..kkkkkkkkkkkk..',
+      '................',
+    ],
+  },
 } satisfies Record<string, PixelIcon>;
 
 export type IconName = keyof typeof ICONS;

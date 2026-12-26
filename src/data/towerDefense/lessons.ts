@@ -73,7 +73,7 @@ export const TD_COURSE: readonly TdCourseStep[] = [
     goal: { text: 'Abre la ficha de una torre y mejórala', until: 'upgrade' },
     gift: 250,
   },
-  { id: 'skill', talk: TD_LESSONS.td_skills, goal: { text: 'Usa una habilidad', until: 'skill' } },
+  { id: 'skill', talk: TD_LESSONS.td_skills, goal: { text: 'Usa una habilidad contra una oleada', until: 'skill' } },
   { id: 'hold', talk: [{ text: 'Ya lo tienes todo. Ahora aguanta tú. Pon más torres, mejóralas y supera una oleada entera.' }], goal: { text: 'Supera una oleada', until: 'waveEnd' }, gift: 150 },
   {
     id: 'bye',
@@ -84,6 +84,12 @@ export const TD_COURSE: readonly TdCourseStep[] = [
       { text: '¡Eso es! Ya estás listo para este modo. ¡Mucha suerte!' },
     ],
   },
+];
+
+/** La primera vez que toca elegir una mejora (al acabar algunas oleadas). */
+export const TD_PERK_PAGES: readonly TdLessonPage[] = [
+  { text: 'Al acabar algunas oleadas eliges una mejora de tres. Dura toda la partida.' },
+  { text: 'Unas son para una torre y otras para todas. Coge la que más te sirva.' },
 ];
 
 export interface TdCourse { step: number; count: number; heard: boolean }

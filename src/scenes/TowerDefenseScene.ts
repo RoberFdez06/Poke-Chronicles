@@ -81,7 +81,7 @@ import { openConfirm } from './ConfirmScene';
 import { onFocusLost } from '../ui/focusPause';
 import { openControls } from './ControlsScene';
 import { markPracticed } from '../data/bossTutorial';
-import { newTdCourse, shouldTeachTd, TD_COURSE, TD_LESSON_IDS, TD_LESSONS, tdCourseEvent, tdCourseHeard, tdCourseStep, type TdCourse, type TdGoalEvent, type TdLessonId, type TdLessonPage, type TdLessonSpot } from '../data/towerDefense/lessons';
+import { newTdCourse, shouldTeachTd, TD_COURSE, TD_LESSON_IDS, TD_PERK_PAGES, TD_LESSONS, tdCourseEvent, tdCourseHeard, tdCourseStep, type TdCourse, type TdGoalEvent, type TdLessonId, type TdLessonPage, type TdLessonSpot } from '../data/towerDefense/lessons';
 import { disableTips, markTipSeen } from '../data/tutorial';
 import { loadTutorial, saveTutorial } from '../data/save';
 import { openTalk } from './TutorTalkScene';
@@ -251,6 +251,7 @@ export class TowerDefenseScene extends Phaser.Scene {
   private course: TdCourse | null = null;
   private courseUi: Phaser.GameObjects.Container | null = null;
   private courseSeen = false;
+  private coursePerk = false;
   private hudIcons: Phaser.GameObjects.Image[] = [];
   private themeIcon: Phaser.GameObjects.Image | null = null;
   private allCells: { x: number; y: number }[] = [];
@@ -277,6 +278,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.course = data?.tutorial ? newTdCourse() : null;
     this.courseUi = null;
     this.courseSeen = false;
+    this.coursePerk = false;
     this.map = TD_MAPS[this.args.mapIdx] ?? TD_MAPS[0];
     this.ready = false;
     this.paused = false;
@@ -431,6 +433,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.ready = true;
     this.teach('td_place');
     const v = this.td.map.variant;
+    // En el tutorial habla Nora, no los avisos del nivel
+    if (this.course) return;
     this.toast(`${v.name}: ${v.desc.charAt(0).toLowerCase()}${v.desc.slice(1)}`, v.id >= 3 ? 'warning' : 'info');
     this.showThemeBanner();
   }
@@ -506,6 +510,10 @@ export class TowerDefenseScene extends Phaser.Scene {
   private courseTick() {
     const c = this.course;
     if (!c || this.ended) return;
+    if (this.perkUi && !this.coursePerk) {
+      this.coursePerk = true;
+      return this.say(TD_PERK_PAGES, () => undefined);
+    }
     // La base no cae en el tutorial
     if (this.td.hp < this.td.maxHp * 0.4) this.td.hp = this.td.maxHp;
     if (Phaser.Input.Keyboard.JustDown(this.keys.T)) this.courseEvent('continue');
@@ -1896,10 +1904,14 @@ export class TowerDefenseScene extends Phaser.Scene {
     if (this.ended || this.perkUi || this.overlay) return;
     this.cancel();
     const c = this.add.container(0, 0).setDepth(100);
+    // En medio del mapa, no de la pantalla
+    const area = this.mapArea();
+    const mx = area.x + area.w / 2;
+    const top = area.y + area.h / 2 - 110;
     const dim = this.add.rectangle(480, 320, 4000, 4000, 0x000000, 0.55).setInteractive();
     const epic = list.some((p) => p.epic);
     const title = this.add
-      .text(400, 128, epic ? '¡Jefe vencido! Elige una mejora épica' : 'Elige una mejora', { fontFamily: UI.FONT, fontSize: '24px', fontStyle: 'bold', color: epic ? '#e0c8ff' : '#ffffff' })
+      .text(mx, top - 34, epic ? '¡Jefe vencido! Elige una mejora épica' : 'Elige una mejora', { fontFamily: UI.FONT, fontSize: '24px', fontStyle: 'bold', color: epic ? '#e0c8ff' : '#ffffff' })
       .setOrigin(0.5)
       .setStroke('#18202c', 6);
     const g = this.add.graphics();
@@ -1907,8 +1919,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     const w = 220;
     const h = 260;
     const gap = 16;
-    const x0 = 400 - (list.length * w + (list.length - 1) * gap) / 2;
-    const cards = list.map((_, i) => ({ x: x0 + i * (w + gap), y: 160, w, h }));
+    const x0 = mx - (list.length * w + (list.length - 1) * gap) / 2;
+    const cards = list.map((_, i) => ({ x: x0 + i * (w + gap), y: top, w, h }));
     const keys: GlyphText[] = [];
     list.forEach((p, i) => {
       const r = cards[i];
@@ -2700,9 +2712,12 @@ export class TowerDefenseScene extends Phaser.Scene {
         const style = towerStats(tw.mon, 1, null).style;
         const a = branchInfo(style, 'a');
         const bb = branchInfo(style, 'b');
-        txt(by - 18, `Rama (${cost} $):`, 12, NAVY, true);
-        btn(`${a.name}\n${a.desc}`, () => this.doUpgrade('a'), () => this.td.money >= cost, 0xffb0a8, 46, pw, x, 6);
-        btn(`${bb.name}\n${bb.desc}`, () => this.doUpgrade('b'), () => this.td.money >= cost, 0xa8d0ff, 46, pw, x, 6);
+        by -= 24;
+        txt(by - 18, `Elige rama por ${cost} $`, 12, NAVY, true);
+        // Cada botón, tan alto como su explicación
+        const tall = (d: string) => 24 + Math.ceil(d.length / 25) * 12;
+        btn(`${a.name}\n${a.desc}`, () => this.doUpgrade('a'), () => this.td.money >= cost, 0xffb0a8, tall(a.desc), pw, x, 6);
+        btn(`${bb.name}\n${bb.desc}`, () => this.doUpgrade('b'), () => this.td.money >= cost, 0xa8d0ff, tall(bb.desc), pw, x, 6);
         for (const b of this.panelBtns) b.text?.setWordWrapWidth(pw - 6).setFontSize(10);
       } else {
         const evo = tw.level + 1 === MEGA_LEVEL ? '\nMegaevoluciona' : tw.level + 1 === MAX_TOWER_LEVEL ? (tw.mon.evolveId ? '\nEvoluciona' : '\nAura final') : '';

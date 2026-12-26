@@ -6,11 +6,12 @@ import { hintGlyphs } from '../ui/tutHints';
 import { boardTexture } from '../ui/art/pixTexture';
 import { hazardBlast, hazardWarn } from '../ui/art/bossPatternFx';
 import { iconKey } from '../ui/art/icons';
-import { buildHazards, buildLightColumn } from '../ui/art/towerArt';
+import { buildLightColumn, buildSpikes } from '../ui/art/towerArt';
 import { pixDebris, pixRing } from '../ui/art/pixelFx';
 import { addShadow } from '../ui/art/shadow';
 import { CANNON, cannonPixels, DUMMY, dummyPixels, MARK, markPixels, POST, postPixels, TARGET, targetPixels } from '../ui/art/tutorArt';
-import { FONT, HEX, lowFx } from '../ui/theme';
+import { Plaque } from '../ui/art/plaque';
+import { lowFx } from '../ui/theme';
 import { sfx } from '../ui/audio';
 
 type Sprite = Phaser.Physics.Arcade.Sprite;
@@ -48,7 +49,7 @@ export class TutorialProps {
   private dummy?: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
   private fence?: { x: number; y0: number; y1: number; posts: Phaser.GameObjects.Image[]; g: Phaser.GameObjects.Graphics; side: number; warnAt: number };
   private cannon?: { img: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image; at: number; balls: boolean };
-  private spikes?: { g: Phaser.GameObjects.Graphics; tiles: { x: number; y: number }[]; at: number };
+  private spikes?: { g: Phaser.GameObjects.GameObject; tiles: { x: number; y: number }[]; at: number };
   private rings?: { room: Rect; next: number; live: { x: number; y: number; at: number }[]; n: number };
   private exit?: { kind: TutExit; x: number; y: number; armed: boolean; objs: Phaser.GameObjects.GameObject[] };
   private hint?: GlyphText;
@@ -112,17 +113,16 @@ export class TutorialProps {
   layHazards(r: Rect) {
     if (this.spikes) return;
     const tiles = SPIKES.map(([x, y]) => ({ x: r.x0 + (x + 0.5) * TILE, y: r.y0 + (y + 0.5) * TILE }));
-    this.spikes = { g: buildHazards(this.host.scene, 'spikes', tiles, TILE), tiles, at: 0 };
+    this.spikes = { g: buildSpikes(this.host.scene, tiles), tiles, at: 0 };
   }
 
   /** Salida que no es una puerta: la trampilla de los pisos o la columna de luz de la Torre. */
   openExit(kind: TutExit, x: number, y: number) {
     if (kind === 'door' || this.exit) return;
     const s = this.host.scene;
-    const label = (text: string, up: number) => s.add.text(x, y - up, text, { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: HEX.prize, stroke: '#101828', strokeThickness: 4 }).setOrigin(0.5).setDepth(3);
     const objs: Phaser.GameObjects.GameObject[] = kind === 'trap'
-      ? [s.add.image(x, y, iconKey('trapdoor')).setScale(5).setDepth(1), label('Trampilla', 52)]
-      : [buildLightColumn(s, x, y + 25, this.host.wall, 110), label('Subir', 100)];
+      ? [s.add.image(x, y, iconKey('trapdoor')).setScale(5).setDepth(1), new Plaque(s, x, y + 56, 'Trampilla', { tone: 'gold' })]
+      : [buildLightColumn(s, x, y + 25, this.host.wall, 180), new Plaque(s, x, y + 72, 'Subir', { tone: 'gold' })];
     pixRing(s, x, y + 10, 90, 0xffe9a0, 420, 3, 0.5);
     sfx('levelup');
     this.exit = { kind, x, y, armed: false, objs };

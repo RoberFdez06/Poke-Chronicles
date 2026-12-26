@@ -390,5 +390,12 @@ export const RARITY_COLORS: Record<Rarity, number> = {
   legendary: 0xffc42e,
 };
 
+/** Un nombre de más de `max` letras, en dos líneas partidas por el espacio más cercano al medio. */
+export function twoLines(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const cuts = [...s].flatMap((c, i) => (c === ' ' ? [i] : [])).sort((a, b) => Math.abs(a - s.length / 2) - Math.abs(b - s.length / 2));
+  return cuts.length ? `${s.slice(0, cuts[0])}\n${s.slice(cuts[0] + 1)}` : s;
+}
+
 /** Recorta un texto largo con "…" para que quepa en un cuadro (nombres de poderes, por ejemplo). */
 export const shorten = (s: string, max: number): string => (s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s);
