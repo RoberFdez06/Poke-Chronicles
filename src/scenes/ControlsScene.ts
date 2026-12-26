@@ -224,7 +224,7 @@ export class ControlsScene extends Phaser.Scene {
         ? [many ? 'LB/RB o Cruceta: sección' : '', 'Y: Partida ⇄ Defensa de torres', 'A o B: cerrar']
         : dev === 'touch'
           ? [many ? 'Toca una pestaña: sección' : '', 'Toca el botón de arriba: Partida ⇄ Defensa de torres', 'Toca "Volver": cerrar']
-          : [many ? '←/→, Tab o clic en la pestaña: sección' : '', 'V o clic arriba: Partida ⇄ Defensa de torres', 'Esc, Enter o "Volver": cerrar'];
+          : [many ? '←/→, Tab o clic: sección' : '', 'V o clic arriba: Partida ⇄ Defensa de torres', 'Esc o Enter: cerrar'];
     this.help.setText(parts.filter(Boolean).join(' · '), dev);
     this.paintView();
     if (this.rows.length) this.layoutRows();

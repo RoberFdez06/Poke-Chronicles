@@ -30,10 +30,12 @@ Es un **fan game gratuito y sin ánimo de lucro** (nunca se cobra dinero real po
 | <img src="docs/capturas/03-modos.jpg" alt="Selección de modo de juego" width="420"> | <img src="docs/capturas/05-iniciales.jpg" alt="Iniciales de Kanto" width="420"> |
 | **Una sala del bosque** | **Combate con combo** |
 | <img src="docs/capturas/06-sala.jpg" alt="Sala con enemigos en el bosque" width="420"> | <img src="docs/capturas/07-combate.jpg" alt="Combate con combo y daño en pantalla" width="420"> |
-| **Pokédex (1059 Pokémon)** | **Gacha con tickets** |
+| **Pokédex (1079 Pokémon)** | **Gacha con tickets** |
 | <img src="docs/capturas/08-pokedex.jpg" alt="Pokédex con filtros" width="420"> | <img src="docs/capturas/09-gacha.jpg" alt="Máquina de gacha" width="420"> |
-| **Menú principal** | **Controles** |
-| <img src="docs/capturas/02-menu.jpg" alt="Menú principal" width="420"> | <img src="docs/capturas/10-controles.jpg" alt="Pantalla de controles de teclado" width="420"> |
+| **Defensa de torres** | **Menú principal** |
+| <img src="docs/capturas/04-defensa.jpg" alt="Defensa de torres en la costa: los enemigos entran por una puerta" width="420"> | <img src="docs/capturas/02-menu.jpg" alt="Menú principal: un pueblo con un edificio por sección" width="420"> |
+| **Controles** | |
+| <img src="docs/capturas/10-controles.jpg" alt="Pantalla de controles de teclado" width="420"> | |
 
 ## Cómo se juega
 

@@ -11152,7 +11152,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.adminBadge = { g, t, shown: '' };
       part(over(hud(this.add.zone(A.x + A.w / 2, A.y + A.h / 2, A.w, A.h).setInteractive({ useHandCursor: true })))).on('pointerdown', () => this.openAdminPanel());
     }
-    this.comboHud = new ComboHud(this, BIG_HUD.combo, FONT, (o) => big.adoptIn(BIG_HUD.touch ? 'topRight' : 'bottomRight', o));
+    this.comboHud = new ComboHud(this, BIG_HUD.combo, FONT, (o) => big.adoptIn(BIG_HUD.touch ? 'topRight' : 'bottomRight', o), BIG_HUD.touch ? 'down' : 'up');
     // T84: contador de la cadena shiny (la estrella la pinta shinyChainBadge a su izquierda)
     const chain = BIG_HUD.chain;
     this.shinyChainHud = part(hud(this.add.text(chain.x + 22, chain.y + 4, '', { fontFamily: FONT, fontSize: '20px', color: '#ffd34d', stroke: '#000000', strokeThickness: 4 }))).setVisible(false);

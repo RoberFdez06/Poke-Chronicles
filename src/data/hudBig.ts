@@ -216,7 +216,8 @@ export function touchLayoutBig(off: number, ui = 1, css = 0.36): BigLayout {
     map: { x: R - mapW, y: TOP.y, w: mapW, h: 200 },
     foes: { x: R - 178, y: 216, w: 178, h: 48 },
     chain: { x: R - 178, y: 270, w: 178, h: 34 },
-    combo: { x: R - 178, y: 310, w: 178, h: wide ? 140 : 92 },
+    // Sin las ventajas en letra pequeña: más alta taparía la puerta de la derecha
+    combo: { x: R - 178, y: 310, w: 178, h: 92 },
     auto: { x: BIG_W - side - 190, y: BOTTOM.y + 6, w: 176, h: 58 },
   };
 }

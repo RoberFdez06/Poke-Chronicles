@@ -3220,5 +3220,7 @@ puertas y las paredes, que el gameplay sea bonito».
   demás; en el borde de las paredes quedaba una raya de un píxel. Ahora todo se ve con el mismo píxel.
 - **Defensa en el móvil**: las filas de botones saltan las puertas de los lados para que se vean (`rowsAround` en `touchTd.ts`).
 - Un aviso que ya está en pantalla no se repite debajo: dura un poco más (`toast.ts`).
+- La placa del combo crece con las ventajas (con «Imparable» el texto se salía encima del cuarto poder).
+- Capturas nuevas en el README, con una de la Defensa de torres.
 - Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
 - Sin dependencias nuevas.

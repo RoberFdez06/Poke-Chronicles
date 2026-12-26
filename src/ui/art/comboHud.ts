@@ -22,6 +22,9 @@ export class ComboHud {
   /** Dónde va el número. */
   private x: number;
   private y: number;
+  /** La placa crece con lo que da el nivel, para que quepa entera. */
+  private top: number;
+  private h: number;
 
   constructor(
     private scene: Phaser.Scene,
@@ -29,7 +32,11 @@ export class ComboHud {
     font: string,
     /** Mete un objeto en la capa de la interfaz (así sale en pantalla y no en el mundo). */
     private adopt: <T extends Phaser.GameObjects.GameObject>(o: T) => T = (o) => o,
+    /** Hacia dónde crece: con el borde de abajo quieto (`up`) o con el de arriba. */
+    private grow: 'up' | 'down' = 'up',
   ) {
+    this.top = r.y;
+    this.h = r.h;
     this.x = r.x + 18;
     this.y = r.y + 34;
     const text = (y: number, size: number, stroke: number) =>
@@ -67,6 +74,7 @@ export class ComboHud {
     this.label.setText(lvl ? lvl.name : 'Combo').setColor(hex);
     // Columna estrecha: una ventaja por línea
     this.bonus.setText((lvl ? comboBonusText(lvl) : `Racha a x${COMBO_LEVELS[0].at}`).replace(/ · /g, '\n'));
+    this.fit();
     if (s.count !== this.shown) {
       this.shown = s.count;
       this.scene.tweens.killTweensOf(this.num);
@@ -79,13 +87,13 @@ export class ComboHud {
     const idx = lvl ? COMBO_LEVELS.indexOf(lvl) : -1;
     // Casi agotado: parpadea en blanco para avisar
     const warn = left < 0.3 && Math.floor(this.scene.time.now / 120) % 2 === 0;
-    const key = `${lit}:${idx}:${warn}`;
+    const key = `${lit}:${idx}:${warn}:${this.h}`;
     if (key === this.drawnKey) return;
     this.drawnKey = key;
     const { r } = this;
     const g = this.g.clear();
-    metalPanel(g, r.x + 3, r.y + 3, r.w - 6, r.h - 6, lvl ? lvl.color : STEEL_EDGE);
-    const [bx, by, bw] = [this.x, r.y + 79, r.w - 36];
+    metalPanel(g, r.x + 3, this.top + 3, r.w - 6, this.h - 6, lvl ? lvl.color : STEEL_EDGE);
+    const [bx, by, bw] = [this.x, this.top + 79, r.w - 36];
     const sw = bw / SEG;
     g.fillStyle(0x0b1120, 1).fillRect(bx - 2, by - 2, bw + 4, 11);
     for (let i = 0; i < SEG; i++) {
@@ -96,18 +104,31 @@ export class ComboHud {
     // Cuatro marcas de nivel (rombos pixel) a la derecha del número
     for (let k = 0; k < COMBO_LEVELS.length; k++) {
       const cx = r.x + r.w - 24;
-      const cy = r.y + 57 - k * 13;
+      const cy = this.top + 57 - k * 13;
       g.fillStyle(0x0b1120, 1).fillRect(cx - 6, cy - 2, 12, 4).fillRect(cx - 2, cy - 6, 4, 12).fillRect(cx - 4, cy - 4, 8, 8);
       g.fillStyle(k <= idx ? COMBO_LEVELS[k].color : 0x3a4560, 1).fillRect(cx - 4, cy - 1, 8, 2).fillRect(cx - 1, cy - 4, 2, 8).fillRect(cx - 2, cy - 2, 4, 4);
     }
   }
 
-  /** Subida de nivel: destello del contador, chispas pixel y el nombre que crece (en la esquina, no en el centro). */
+  /** Alto de la placa según las ventajas que enseña. */
+  private fit() {
+    if (this.r.h < 130) return;
+    const h = Math.max(this.r.h, Math.ceil(96 + this.bonus.height + 18));
+    if (h === this.h) return;
+    this.h = h;
+    this.top = this.grow === 'up' ? this.r.y + this.r.h - h : this.r.y;
+    this.y = this.top + 34;
+    this.num.setY(this.y);
+    this.label.setY(this.top + 64);
+    this.bonus.setY(this.top + 96);
+  }
+
+  /** Subida de nivel: destello del contador, chispas pixel y el nombre encima de la placa (en la esquina, no en el centro). */
   levelUp(l: ComboLevel) {
     const sc = this.scene;
-    const t = this.adopt(sc.add.text(this.x, this.label.y, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
-      .setOrigin(0, 0.5).setDepth(12).setStroke('#1d2848', 6));
-    sc.tweens.add({ targets: t, x: this.x + 40, alpha: 0, scale: 1.4, duration: 900, ease: 'Quad.easeOut', onComplete: () => t.destroy() });
+    const t = this.adopt(sc.add.text(this.r.x + this.r.w - 4, this.top - 16, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
+      .setOrigin(1, 0.5).setDepth(12).setStroke('#1d2848', 6));
+    sc.tweens.add({ targets: t, y: t.y - 26, alpha: { from: 1, to: 0 }, duration: 1100, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
     if (lowFx()) return;
     const g = this.adopt(sc.add.graphics().setDepth(12));
     const cx = this.x + 40;
