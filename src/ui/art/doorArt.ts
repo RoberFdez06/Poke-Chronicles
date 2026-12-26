@@ -1,5 +1,6 @@
 // Puertas de las salas, pintadas píxel a píxel: dos pilares y un dintel de lo que hay en cada bioma (troncos, postes de
-// mina, basalto, coral, hielo, columnas…), el umbral con su luz, las dos hojas con su media Poké Ball y la grieta de las paredes que esconden una sala. Un píxel del dibujo son 1,25 del mundo, como en las baldosas.
+// mina, basalto, coral, hielo, columnas…), el umbral con su luz y las dos hojas con su media Poké Ball. Un píxel del dibujo son 1,25 del mundo, como en las
+// baldosas. Las paredes agrietadas que esconden una sala están en crackArt.ts.
 // Sin Phaser: se prueba con node --test.
 import { Board, clamp, type Painted, veil } from './board.ts';
 import { boulder, crown, FOREST, FOREST_WARM, MARSH } from './outsideArt.ts';
@@ -11,8 +12,6 @@ export type Side = 'up' | 'down' | 'left' | 'right';
 /** Hueco de la puerta: a lo largo de la pared y a lo hondo. */
 const LONG = 96;
 const DEEP = 32;
-/** Lo que salen al suelo los cascotes de una pared rota. */
-const CRACK_OUT = 10;
 /** Aire alrededor de las hojas (los pinchos de la del jefe salen por ahí). */
 export const LEAF_PAD = 6;
 
@@ -391,59 +390,4 @@ export function archPixels(kind: DoorKind, biome: string, long: number = LONG): 
   return { w, h, px: b.px };
 }
 
-/**
- * Pared rota que esconde una sala: un boquete a ras de suelo con una luz morada al fondo, grietas que salen de él y
- * cascotes en el suelo. Transparente: debajo se ve la pared de siempre. `wall`: color de la pared.
- */
-export function crackPixels(side: Side, wall: number): Painted {
-  const across = side === 'up' || side === 'down';
-  const flip = side === 'down' || side === 'right';
-  const D = DEEP + CRACK_OUT;
-  const [w, h] = across ? [LONG, D] : [D, LONG];
-  const b = new Board(w, h);
-  const put = (u: number, v: number, c: number, lu = 1, lv = 1) => {
-    const vv = flip ? D - v - lv : v;
-    if (across) b.rect(u, vv, lu, lv, c);
-    else b.rect(vv, u, lv, lu, c);
-  };
-  const [dark, deep, lit, body] = [mixColor(wall, 0x05060e, 0.86), mixColor(wall, 0x05060e, 0.55), mixColor(wall, 0xffffff, 0.45), mixColor(wall, 0xffffff, 0.14)];
-  const c = LONG / 2;
-  // Bordes del boquete, de lo alto de la pared al suelo: [fondo, izquierda, derecha]
-  const edge = [[2, -1, 1], [7, -3, 1], [10, -2, 4], [14, -6, 3], [18, -4, 7], [22, -8, 5], [26, -6, 9], [29, -9, 7], [DEEP, -9, 9]] as const;
-  for (let k = 0; k + 1 < edge.length; k++) {
-    const [[v0, l0, r0], [v1, l1, r1]] = [edge[k], edge[k + 1]];
-    for (let v = v0; v < v1; v++) {
-      const f = (v - v0) / (v1 - v0);
-      const [l, r] = [Math.round(l0 + (l1 - l0) * f), Math.round(r0 + (r1 - r0) * f)];
-      put(c + l - 1, v, lit);
-      put(c + l, v, dark, r - l);
-      put(c + r, v, deep, 2);
-      // Luz del fondo, más fuerte cerca del suelo
-      if (r - l > 8) put(c + l + 3, v, 0x34205c, r - l - 6);
-      if (r - l > 12) put(c + l + 5, v, v % 4 === 3 ? 0x8a5ae0 : 0x5c3a9c, r - l - 10);
-    }
-  }
-  // Grietas finas, a trazos: cada una, sus vértices desde el boquete
-  for (const pts of [[[-6, 13], [-13, 9], [-19, 12], [-29, 7], [-33, 8]], [[-13, 9], [-16, 4]], [[6, 11], [13, 7], [20, 11], [27, 8]], [[20, 11], [24, 17], [31, 19]], [[-7, 21], [-15, 23], [-22, 20]], [[6, 20], [13, 24], [18, 23]]]) {
-    for (let k = 0; k + 1 < pts.length; k++) {
-      const [[u0, v0], [u1, v1]] = [pts[k], pts[k + 1]];
-      const n = Math.max(Math.abs(u1 - u0), Math.abs(v1 - v0));
-      for (let j = 0; j <= n; j++) {
-        const [u, v] = [Math.round(u0 + ((u1 - u0) * j) / n), Math.round(v0 + ((v1 - v0) * j) / n)];
-        put(c + u, v + 1, lit);
-        put(c + u, v, dark, 1, k === 0 ? 2 : 1);
-      }
-    }
-  }
-  // Cascotes en el suelo, ya fuera de la pared
-  for (const [u, v, s] of [[-15, 33, 4], [-9, 36, 3], [-3, 34, 5], [5, 36, 4], [12, 33, 4], [-20, 37, 2], [18, 37, 3], [1, 39, 2]] as const) {
-    put(c + u - 1, v, K, s + 2, s);
-    put(c + u, v - 1, K, s, s + 2);
-    put(c + u, v, body, s, s);
-    put(c + u, v, lit, s - 1, 1);
-    put(c + u + s - 1, v + s - 1, deep);
-  }
-  return { w, h, px: b.px };
-}
-
-export const DOOR_SIZE = { LONG, DEEP, SILL, CRACK_OUT } as const;
+export const DOOR_SIZE = { LONG, DEEP, SILL } as const;

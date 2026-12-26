@@ -149,7 +149,7 @@ import { addSynergiesFound, loadSynergiesFound } from '../data/save';
 import { SynergyRuntime } from './synergyRuntime';
 import { badgeTexture, discoveryBurst, retaliateWave } from '../ui/art/synergyArt';
 import { addDarkness } from '../ui/art/darkness';
-import { addCrack, addDoor, PORCH, slideLeaves } from '../ui/art/doors';
+import { addCrack, addDoor, breakCrack, PORCH, slideLeaves } from '../ui/art/doors';
 import type { DoorKind } from '../ui/art/doorArt';
 import { chainBreak, chainHit, chainOdds, chainVisible, newShinyChain, rollShiny, SHINY_ENEMY, SHINY_ODDS, type ShinyChain } from '../data/shiny';
 import { sparkle } from '../ui/sparkle';
@@ -222,6 +222,7 @@ import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
 import { bakeFloor, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
 import { addFissure, addGrass, addPillar, addPools, addRock, addStubble, addTileWarn, arenaLook, dropRock, hazardLook, leafBurst } from '../ui/art/obstacles';
 import type { OpenSides } from '../ui/art/poolArt';
+import { addTiled } from '../ui/art/pixTexture';
 import { addOutside, decorateRoom, midGaps } from '../ui/art/roomDecor';
 import { WALL_T } from '../ui/art/roomWalls';
 import { addWallStrip } from '../ui/art/wallSet';
@@ -4356,7 +4357,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const i = this.interior(room);
     // Baldosas de 32 px escaladas a las casillas de 40 de la sala, así cuadran con los obstáculos
     const ts = TILE / ART_TILE;
-    this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
+    addTiled(this, i.x0, i.y0, ROOM.w, ROOM.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
     // Paisaje alrededor, manchas, detalles y sombras del bioma (supervisor)
     const exits = Object.fromEntries(DIRS.map((d) => [d, room.doors[d] !== undefined && !this.mergedSide(room, d) && !this.isHiddenDoor(room.id, d)]));
     // Una puerta oculta deja también su hueco en la pared: lo tapa `buildSecretWall` con otro trozo igual
@@ -4446,7 +4447,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     });
     if (rightRoom) {
       const b = this.interior(rightRoom);
-      this.add.tileSprite(a.x1, a.y0, b.x0 - a.x1, a.y1 - a.y0, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(a.x1 / ts, a.y0 / ts).setDepth(0.02);
+      addTiled(this, a.x1, a.y0, b.x0 - a.x1, a.y1 - a.y0, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(a.x1 / ts, a.y0 / ts).setDepth(0.02);
       // Muro de arriba de la unión: también sobra si por encima hay otra fila de la misma sala 2x2
       const upRoom = this.mergedSide(room, 'up') ? this.floor.rooms[room.doors.up!] : undefined;
       const topOpen = !!upRoom && this.mergedSide(rightRoom, 'up') && this.mergedSide(upRoom, 'right');
@@ -4455,7 +4456,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     if (downRoom) {
       const b = this.interior(downRoom);
-      this.add.tileSprite(a.x0, a.y1, a.x1 - a.x0, b.y0 - a.y1, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(a.x0 / ts, a.y1 / ts).setDepth(0.02);
+      addTiled(this, a.x0, a.y1, a.x1 - a.x0, b.y0 - a.y1, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(a.x0 / ts, a.y1 / ts).setDepth(0.02);
       const leftRoom = this.mergedSide(room, 'left') ? this.floor.rooms[room.doors.left!] : undefined;
       const leftOpen = !!leftRoom && this.mergedSide(downRoom, 'left') && this.mergedSide(leftRoom, 'down');
       if (!leftOpen) wallTile(a.x0 - WALL, a.y1, WALL, b.y0 - a.y1);
@@ -4464,7 +4465,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Esquina central de la 2x2: suelo abierto (sin pilar ni muros; sin este trozo asomaba el fondo)
     if (jw.cornerFloor && rightRoom && downRoom) {
       const c = cornerRect(a.x1, a.y1, this.interior(rightRoom).x0, this.interior(downRoom).y0);
-      this.add.tileSprite(c.x, c.y, c.w, c.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(c.x / ts, c.y / ts).setDepth(0.02);
+      addTiled(this, c.x, c.y, c.w, c.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(c.x / ts, c.y / ts).setDepth(0.02);
     }
   }
 
@@ -4473,7 +4474,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   private drawDoor(room: Room, d: Dir) {
     const r = this.doorRect(room, d);
     const y = r.y + (d === 'up' ? PORCH : 0);
-    this.add.tileSprite(r.x, y, r.w, r.h, this.floorKey).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((r.x * ART_TILE) / TILE, (y * ART_TILE) / TILE).setDepth(0.4);
+    addTiled(this, r.x, y, r.w, r.h, this.floorKey).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((r.x * ART_TILE) / TILE, (y * ART_TILE) / TILE).setDepth(0.4);
     const to = this.floor.rooms[room.doors[d]!].kind;
     const kind: DoorKind = to === 'secret' || room.kind === 'secret' ? 'secret' : to === 'start' || to === 'combat' ? 'normal' : to;
     const { bars, leaves } = addDoor(this, r, d, kind, this.biome.id);
@@ -4496,6 +4497,10 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     return !!this.floor.hiddenDoors?.includes(k) && !this.revealedDoors.has(k);
   }
 
+  private wallLook() {
+    return { id: this.biome.id, ...this.biome.colors };
+  }
+
   /** Trozo de pared que tapa una puerta oculta, roto en la sala desde la que se puede encontrar: la pista para usar ahí una bomba. */
   private buildSecretWall(room: Room, d: Dir) {
     const r = this.doorRect(room, d);
@@ -4504,7 +4509,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // La pared de arriba sigue detrás de la portada; en las demás hay un hueco que tapar
     if (d === 'down') objs.push(...addWallStrip(this, this.biome, d, r.x, r.x + r.w, i.y1, 0.312, WALL / WALL_T));
     else if (d !== 'up') objs.push(...addWallStrip(this, this.biome, d, r.y, r.y + r.h, d === 'left' ? i.x0 : i.x1, 0.31, WALL / WALL_T));
-    if (room.kind !== 'secret') objs.push(addCrack(this, r, d, this.biome.colors.wall));
+    if (room.kind !== 'secret') objs.push(...addCrack(this, r, d, this.wallLook(), () => (this.current.id === room.id ? Phaser.Math.Distance.Between(this.player.x, this.player.y, r.x + r.w / 2, r.y + r.h / 2) : Infinity)));
     this.secretWalls.set(doorKey(room.id, d), objs);
   }
 
@@ -4533,6 +4538,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.drawDoor(rm, dir);
       const objs = this.roomObjs.get(rm.id);
       if (objs) objs.push(...this.children.list.slice(before));
+      // El muro vuela a la vista, y los cascotes se quedan en el suelo (los efectos no son de la sala)
+      if (this.groupIds(this.current).includes(rm.id)) objs?.push(breakCrack(this, this.doorRect(rm, dir), dir, this.wallLook()));
       const block = this.doorMap.get(k);
       // Si la sala está cerrada por un combate (u otro evento), la puerta nueva nace cerrada también: no se puede
       // huir a la sala secreta con enemigos vivos. Se abre con las demás al limpiar la sala.

@@ -9,7 +9,7 @@ import { lowFx } from '../theme';
 import { ARENA_TILE, arenaFloorPixels } from './arenaFloor';
 import { AIR, airPixels, type Emblem, EMBLEM_FRAMES, emblemPixels, finalPillarPixels, RELIC_KINDS, RELIC_SIZE, relicPixels } from './arenaRelic';
 import { lightOf, pixBolt, pixFlash } from './pixelFx';
-import { boardTexture, tileTexture } from './pixTexture';
+import { addTiled, boardTexture, tileTexture } from './pixTexture';
 import { PILLAR_FOOT, PILLAR_SIZE } from './obstacleParts';
 import { arenaRingPixels } from './arenaRing';
 import type { BiomeLook } from './tiles';
@@ -59,7 +59,7 @@ function addEmblem(sc: Phaser.Scene, kind: Emblem, cx: number, cy: number, depth
 /** Suelo de la arena a la que se cae, con su dibujo: tapa el del bioma y queda debajo de las sombras de la sala. */
 export function addArenaGround(sc: Phaser.Scene, r: ArenaRect, theme: FallTheme): Obj[] {
   const key = tileTexture(sc, `arena-${theme}`, ARENA_TILE, () => arenaFloorPixels(theme));
-  const floor = sc.add.tileSprite(r.x0, r.y0, r.w, r.h, key).setOrigin(0).setTileScale(GP).setTilePosition(Math.round(r.x0 / GP), Math.round(r.y0 / GP)).setDepth(0.285);
+  const floor = addTiled(sc, r.x0, r.y0, r.w, r.h, key).setOrigin(0).setTileScale(GP).setTilePosition(Math.round(r.x0 / GP), Math.round(r.y0 / GP)).setDepth(0.285);
   return [floor, ...addEmblem(sc, theme, r.x0 + r.w / 2, r.y0 + r.h / 2, 0.286, theme === 'raices' || theme === 'arcoiris' ? 0.7 : 0.82)];
 }
 

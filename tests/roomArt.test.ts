@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { BIOMES } from '../src/level/biomes.ts';
 import { FALL_HAZARD, FALL_THEMES } from '../src/level/arenaPhase.ts';
 import type { Painted } from '../src/ui/art/board.ts';
-import { archPixels, DOOR_LIGHT, type DoorKind, crackPixels, leafPixels, postPixels, type Side, sillPixels } from '../src/ui/art/doorArt.ts';
+import { CRACK_BACK, CRACK_DEEP, CRACK_LONG, crackPixels, crackStone, rubblePixels } from '../src/ui/art/crackArt.ts';
+import { archPixels, DOOR_LIGHT, type DoorKind, leafPixels, postPixels, type Side, sillPixels } from '../src/ui/art/doorArt.ts';
 import { corridor, DECALS, decalPixels, ROOM_H, ROOM_W, TRAIL_OF, trailPixels } from '../src/ui/art/groundArt.ts';
 import { type Corner, type Edge, WALL_L, WALL_OVER, WALL_T, wallCornerPixels, wallPixels, wallTipPixels } from '../src/ui/art/roomWalls.ts';
 import { flamePixels, FLAME, wallPropPixels } from '../src/ui/art/wallArt.ts';
@@ -42,7 +43,30 @@ test('puertas: umbral, pilares, dintel, hojas y pared rota de cada tipo, lado y 
   // El hueco puede ser más estrecho (las de los enemigos en la Defensa de torres)
   assert.equal(leafPixels('foe', true, 'mar', 48).w, 48);
   assert.equal(archPixels('foe', 'mar', 48).w, archPixels('foe', 'mar').w - 48);
-  for (const side of ['up', 'down', 'left', 'right'] as Side[]) sound(`grieta ${side}`, () => crackPixels(side, 0x445566), 60);
+});
+
+test('paredes agrietadas: cada bioma la suya, tapan el hueco de la puerta y la luz sale por las rajas', () => {
+  const seen1 = new Set<string>();
+  for (const b of BIOMES) {
+    const look = { id: b.id, ...b.colors };
+    for (const side of ['up', 'down', 'left', 'right'] as Side[]) {
+      const flat = side === 'up' || side === 'down';
+      const near = side === 'up' || side === 'left';
+      const p = sound(`grieta ${b.id}/${side}`, () => crackPixels(look, side, 'wall'), 2400);
+      const g = sound(`luz ${b.id}/${side}`, () => crackPixels(look, side, 'glow'), 200);
+      sound(`cascotes ${b.id}/${side}`, () => rubblePixels(look, side), 60);
+      assert.deepEqual([p.w, p.h], flat ? [CRACK_LONG, CRACK_DEEP] : [CRACK_DEEP, CRACK_LONG]);
+      assert.deepEqual([g.w, g.h], [p.w, p.h]);
+      // El muro no deja ver nada a través (de lado a lado, por dentro de sus bordes)
+      for (let u = CRACK_LONG / 2 - 34; u < CRACK_LONG / 2 + 34; u++) for (let v = 1; v < WALL_T - 1; v++) {
+        const w = near ? v + CRACK_BACK : CRACK_DEEP - 1 - CRACK_BACK - v;
+        assert.ok(seen(flat ? at(p, u, w) : at(p, w, u)), `${b.id}/${side}: hueco en ${u},${v}`);
+      }
+      if (side === 'up') seen1.add(p.px.join());
+    }
+    assert.ok(crackStone(look).length >= 6);
+  }
+  assert.equal(seen1.size, BIOMES.length);
 });
 
 test('paredes de los nueve biomas: tapan su grosor, asoman al suelo y casan a lo largo', () => {

@@ -12,7 +12,7 @@ import { AIR, airPixels } from './arenaRelic';
 import type { ArenaRect } from './bossArena';
 import { lightRayPixels, PIT_H, pitWallPixels, SLAB_DEEP, slabSheet } from './collapseArt';
 import { mixColor, pixBolt, pixCracks, pixDebris, pixGeyser, pixRing, pixSpikes } from './pixelFx';
-import { boardTexture, tileTexture } from './pixTexture';
+import { addTiled, boardTexture, tileTexture } from './pixTexture';
 import { poolPixels } from './wallArt';
 
 /** Unidades del mundo por píxel del dibujo. */
@@ -88,10 +88,10 @@ export function collapse(sc: Phaser.Scene, o: CollapseOpts): Phaser.GameObjects.
   });
 
   // --- El pozo: la arena de abajo, lejos y a oscuras, su luz y la pared de roca ---
-  const under = keep(sc.add.tileSprite(x0, y0, w, h, tileTexture(sc, `arena-${o.theme}`, ARENA_TILE, () => arenaFloorPixels(o.theme))).setOrigin(0).setTileScale(GP * 0.5).setDepth(0.7).setTint(mixColor(0x3c3c4c, glow, 0.22)));
+  const under = keep(addTiled(sc, x0, y0, w, h, tileTexture(sc, `arena-${o.theme}`, ARENA_TILE, () => arenaFloorPixels(o.theme))).setOrigin(0).setTileScale(GP * 0.5).setDepth(0.7).setTint(mixColor(0x3c3c4c, glow, 0.22)));
   const [bx, by] = [o.actors[0]?.x ?? x0 + w / 2, o.actors[0]?.y ?? y0 + h / 2];
   const halo = keep(sc.add.image(x0 + w / 2, y0 + h / 2, boardTexture(sc, 'halo-pozo', () => poolPixels(0xffffff, 280, 180, 0.42))).setDisplaySize(w * 1.1, h * 1.1).setTint(glow).setDepth(0.7001));
-  keep(sc.add.tileSprite(x0, y0, w, PIT_H * GP, boardTexture(sc, `pozo-${o.rock.toString(16)}-${glow.toString(16)}`, () => pitWallPixels(o.rock, glow))).setOrigin(0).setTileScale(GP).setDepth(0.7002));
+  keep(addTiled(sc, x0, y0, w, PIT_H * GP, boardTexture(sc, `pozo-${o.rock.toString(16)}-${glow.toString(16)}`, () => pitWallPixels(o.rock, glow))).setOrigin(0).setTileScale(GP).setDepth(0.7002));
 
   // --- Losas ---
   const lift = style.move === 'flota';

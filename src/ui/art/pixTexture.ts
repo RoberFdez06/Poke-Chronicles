@@ -44,3 +44,14 @@ export function boardTexture(scene: Phaser.Scene, key: string, draw: () => Paint
   const { w, h, px } = draw();
   return paintedTexture(scene, key, w, h, () => px, 1, 1);
 }
+
+/**
+ * Suelo o pared que se repite, con los píxeles nítidos: Phaser copia la baldosa a una textura suya y la suaviza, así que
+ * salía borrosa al lado de lo demás (y en el borde se mezclaba con el lado contrario, una raya de un píxel).
+ */
+export function addTiled(scene: Phaser.Scene, x: number, y: number, w: number, h: number, key: string): Phaser.GameObjects.TileSprite {
+  const t = scene.add.tileSprite(x, y, w, h, key);
+  const own = (t as unknown as { fillPattern: Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper | null }).fillPattern;
+  if (own && scene.renderer.type === Phaser.WEBGL) (scene.renderer as Phaser.Renderer.WebGL.WebGLRenderer).setTextureFilter(own, Phaser.Textures.FilterMode.NEAREST);
+  return t;
+}

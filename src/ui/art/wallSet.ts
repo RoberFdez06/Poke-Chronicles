@@ -1,12 +1,13 @@
 // Pone en la sala las paredes de roomWalls.ts: tiras a lo largo de cada lado, partidas donde hay puerta, y las esquinas.
 // El dibujo casa con el mundo, así que dos tiras seguidas de una sala grande no enseñan la junta.
 import Phaser from 'phaser';
-import { boardTexture } from './pixTexture';
+import { addTiled, boardTexture } from './pixTexture';
 import { type Corner, type Edge, WALL_CORNER, WALL_L, WALL_OVER, WALL_T, WALL_TIP, wallCornerPixels, type WallLook, wallPixels, wallTipPixels } from './roomWalls';
 import type { BiomeLook } from './tiles';
 
 const look = (b: BiomeLook): WallLook => ({ id: b.id, ...b.colors });
 const D = WALL_T + WALL_OVER;
+const EPS = 0.05;
 
 /**
  * Tira de pared de `from` a `to` (a lo largo) con el borde del suelo en `line`. `gaps`: huecos de las puertas, en la misma
@@ -23,7 +24,8 @@ export function addWallStrip(scene: Phaser.Scene, b: BiomeLook, edge: Edge, from
   for (const [g0, g1] of [...cuts, [to, to] as const]) {
     const len = g0 - a;
     if (len > 0.5) {
-      const t = flat ? scene.add.tileSprite(a, at, len, D * px, key).setTilePosition((a / px) % WALL_L, 0) : scene.add.tileSprite(at, a, D * px, len, key).setTilePosition(0, (a / px) % WALL_L);
+      // A lo hondo no se repite, pero por un pelo el primer píxel leía el último y salía una raya: de ahí el margen
+      const t = flat ? addTiled(scene, a, at, len, (D - 2 * EPS) * px, key).setTilePosition((a / px) % WALL_L, EPS) : addTiled(scene, at, a, (D - 2 * EPS) * px, len, key).setTilePosition(EPS, (a / px) % WALL_L);
       out.push(t.setOrigin(0).setTileScale(px).setDepth(depth));
     }
     a = Math.max(a, g1);

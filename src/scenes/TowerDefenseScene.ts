@@ -30,7 +30,7 @@ import { TD_WALL, tdDeskLayout, tdFloor, tdPanelLeft, tdPanelRect, type TdDeskLa
 import { fitTextLine } from '../ui/fitText';
 import { COLORS, drawBox, fadeIn, goTo, HEX, lowFx, pixOval, RARITY_COLORS, shorten, strokePixelOval } from '../ui/theme';
 import { habitatPixels } from '../ui/art/habitatArt';
-import { boardTexture } from '../ui/art/pixTexture';
+import { addTiled, boardTexture } from '../ui/art/pixTexture';
 import { mixColor } from '../ui/art/tint';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
 import { feetOf } from '../ui/art/spriteFeet';
@@ -692,7 +692,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const L = this.tl;
     const see = L ? { side: 30 * u, top: (L.strip.y + L.strip.h + L.pad - L.view.y) * u, bottom: 24 * u } : { side: TD_WALL.side * u, top: TD_WALL.top * u, bottom: TD_WALL.bottom * u };
     const f = tdFloor({ x: OX, y: OY, w: MAP_W, h: MAP_H }, seen, see);
-    this.add.tileSprite(f.x, f.y, f.w, f.h, floor).setOrigin(0).setTileScale(1.5).setTilePosition((f.x - OX) / 1.5, (f.y - OY) / 1.5).setDepth(0.09);
+    addTiled(this, f.x, f.y, f.w, f.h, floor).setOrigin(0).setTileScale(1.5).setTilePosition((f.x - OX) / 1.5, (f.y - OY) / 1.5).setDepth(0.09);
     // Las puertas por las que salen los enemigos, con el camino hasta ellas
     const wall = WALL_T * WALL_PX;
     this.doors = this.entryDoors(f);
@@ -700,7 +700,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     for (const d of this.doors) (gaps[d.side] ??= []).push(d.side === 'up' || d.side === 'down' ? [d.gap.x, d.gap.x + d.gap.w] : [d.gap.y, d.gap.y + d.gap.h]);
     for (const d of this.doors) {
       const [x, y] = [d.gap.x + d.dx * GATE_STEP, d.gap.y + d.dy * GATE_STEP];
-      this.add.tileSprite(x, y, d.gap.w, d.gap.h, floor).setOrigin(0).setTileScale(1.5).setTilePosition((x - OX) / 1.5, (y - OY) / 1.5).setDepth(0.4);
+      addTiled(this, x, y, d.gap.w, d.gap.h, floor).setOrigin(0).setTileScale(1.5).setTilePosition((x - OX) / 1.5, (y - OY) / 1.5).setDepth(0.4);
       addGate(this, d.gap, d.side, 'foe', biome.id, WALL_PX, GATE_STEP);
       const { bars, leaves } = addLeaves(this, d.gap, d.side === 'up' || d.side === 'down', 'foe', biome.id, WALL_PX);
       bars.setPosition(bars.x + d.dx * GATE_STEP, bars.y + d.dy * GATE_STEP);

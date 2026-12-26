@@ -20,8 +20,8 @@ export type Corner = 'nw' | 'ne' | 'sw' | 'se';
 export interface WallLook { id: string; floor: number; wall: number; rock: number; rockTop: number }
 
 type Rnd = () => number;
-type Draw = (b: Board, x: number, y: number) => void;
-type Ramp = readonly number[];
+export type Draw = (b: Board, x: number, y: number) => void;
+export type Ramp = readonly number[];
 const TAU = Math.PI * 2;
 const NIGHT = 0x080a18;
 
@@ -91,7 +91,7 @@ function sway(r: Rnd, amp: number) {
   const w = [2, 3, 5, 8, 13].map((k) => ({ k, a: r() / Math.sqrt(k), p: r() * TAU }));
   return (u: number) => w.reduce((s, o) => s + o.a * Math.sin((u / WALL_L) * TAU * o.k + o.p), 0) * amp;
 }
-const ramp = (c: number, n = 6): number[] => Array.from({ length: n }, (_, i) => {
+export const ramp = (c: number, n = 6): number[] => Array.from({ length: n }, (_, i) => {
   const t = i / (n - 1);
   return t < 0.5 ? mixColor(c, NIGHT, (0.5 - t) * 1.35) : mixColor(c, 0xfff6e0, (t - 0.5) * 0.95);
 });
@@ -105,15 +105,15 @@ const CAP = ['..mllm..', '.mlwlwm.', 'mlllllwm', 'dmmllmmd', '.dddddd.', '...sS.
 const CAPS = { red: { d: 0x8a2c28, m: 0xc44438, l: 0xec7058, w: 0xfff4e0, s: 0xf0e2c4, S: 0xc0aa88 }, blue: { d: 0x1c6a78, m: 0x28a0a4, l: 0x54e0d0, w: 0xffffff, s: 0xd8f4e8, S: 0x8cc4bc }, violet: { d: 0x4a3890, m: 0x7a5cc8, l: 0xa88cf0, w: 0xffffff, s: 0xf0e2c4, S: 0xc0aa88 } } as const;
 const PETALS = [0xff8ab4, 0xffffff, 0xffd84a, 0xb49cff, 0xff7a5a];
 
-const tuft = (g: number, h: number, k: number): Draw => (b, x, y) => b.stamp(x - 3, y - 4, TUFT[k % 2], { g, h });
-const bloom = (p: number): Draw => (b, x, y) => { b.set(x, y + 2, 0x2f7a3a); b.set(x, y + 3, 0x2f7a3a); b.stamp(x - 1, y - 1, BLOOM, { p, y: p === 0xffd84a ? 0xc87a20 : 0xffe680 }); };
-const fern: Draw = (b, x, y) => b.stamp(x - 4, y - 4, FERN, { g: 0x2f7a3a, h: 0x64b04c });
-const cap = (k: keyof typeof CAPS): Draw => (b, x, y) => { b.oval(x, y + 1, 4, 1.6, NIGHT, 0.35); b.stamp(x - 4, y - 6, CAP, CAPS[k]); };
+export const tuft = (g: number, h: number, k: number): Draw => (b, x, y) => b.stamp(x - 3, y - 4, TUFT[k % 2], { g, h });
+export const bloom = (p: number): Draw => (b, x, y) => { b.set(x, y + 2, 0x2f7a3a); b.set(x, y + 3, 0x2f7a3a); b.stamp(x - 1, y - 1, BLOOM, { p, y: p === 0xffd84a ? 0xc87a20 : 0xffe680 }); };
+export const fern: Draw = (b, x, y) => b.stamp(x - 4, y - 4, FERN, { g: 0x2f7a3a, h: 0x64b04c });
+export const cap = (k: keyof typeof CAPS): Draw => (b, x, y) => { b.oval(x, y + 1, 4, 1.6, NIGHT, 0.35); b.stamp(x - 4, y - 6, CAP, CAPS[k]); };
 /** Seta que alumbra: con su halo en el suelo. */
-const glowCap: Draw = (b, x, y) => { for (const [r, a] of [[12, 0.1], [8, 0.13]]) b.oval(x, y - 1, r, r * 0.7, 0x54e0d0, a); cap('blue')(b, x, y); b.stamp(x + 4, y - 3, ['.ll.', 'dmmd', '.sS.', '.sS.'], CAPS.blue); };
+export const glowCap: Draw = (b, x, y) => { for (const [r, a] of [[12, 0.1], [8, 0.13]]) b.oval(x, y - 1, r, r * 0.7, 0x54e0d0, a); cap('blue')(b, x, y); b.stamp(x + 4, y - 3, ['.ll.', 'dmmd', '.sS.', '.sS.'], CAPS.blue); };
 
 /** Rama de coral: brazos que se abren, con luz a la izquierda. */
-const coral = (c: number, h: number, seed: number): Draw => (b, x, y) => {
+export const coral = (c: number, h: number, seed: number): Draw => (b, x, y) => {
   const r = mulberry32(seed);
   const t = [mixColor(c, 0x30103a, 0.55), c, mixColor(c, 0xffffff, 0.45)];
   const arm = (x0: number, y0: number, a: number, len: number, w: number) => {
@@ -135,14 +135,14 @@ const coral = (c: number, h: number, seed: number): Draw => (b, x, y) => {
   }
 };
 /** Anémona o esponja: cojín de puntitos. */
-const sponge = (c: number, r0: number): Draw => (b, x, y) => {
+export const sponge = (c: number, r0: number): Draw => (b, x, y) => {
   b.oval(x, y, r0 + 1, r0 * 0.8 + 1, mixColor(c, 0x1a1040, 0.62));
   b.oval(x, y - 0.4, r0, r0 * 0.8, c);
   b.oval(x - 1, y - 1.4, r0 * 0.62, r0 * 0.42, mixColor(c, 0xffffff, 0.35));
   for (let k = 0; k < 6; k++) b.set(x + Math.cos(k * 1.05) * r0 * 0.6, y - 0.5 + Math.sin(k * 1.05) * r0 * 0.45, mixColor(c, 0x1a1040, 0.45));
 };
 /** Bola de nube o de nieve: copos redondos que se tapan. */
-const puff = (r0: number, t: Ramp, seed: number): Draw => (b, x, y) => {
+export const puff = (r0: number, t: Ramp, seed: number): Draw => (b, x, y) => {
   const r = mulberry32(seed);
   const blobs = [[0, 0, 1], [-0.95, 0.24, 0.66], [0.95, 0.2, 0.7], [-0.45, -0.4, 0.66], [0.5, -0.36, 0.62]].map(([dx, dy, k]) => [x + dx * r0 + (r() - 0.5) * 2, y + dy * r0 * 0.8, k * r0 * (0.92 + r() * 0.16)] as const);
   const R = Math.ceil(r0 * 1.9);
@@ -164,11 +164,11 @@ const puff = (r0: number, t: Ramp, seed: number): Draw => (b, x, y) => {
     else if (tone(px, py + 1) >= 0 || tone(px + 1, py) >= 0) b.set(px, py, t[1]);
   }
 };
-const SNOW: Ramp = [0x7a9ecc, 0x9cbee0, 0xbcd6ee, 0xdceaf8, 0xf4faff, 0xffffff];
-const CLOUD: Ramp = [0xa08cd4, 0xc0aeea, 0xdccdf8, 0xf0e6ff, 0xffffff, 0xffffff];
+export const SNOW: Ramp = [0x7a9ecc, 0x9cbee0, 0xbcd6ee, 0xdceaf8, 0xf4faff, 0xffffff];
+export const CLOUD: Ramp = [0xa08cd4, 0xc0aeea, 0xdccdf8, 0xf0e6ff, 0xffffff, 0xffffff];
 
 /** Carámbanos colgando de una cornisa. */
-const icicles = (seed: number): Draw => (b, x, y) => {
+export const icicles = (seed: number): Draw => (b, x, y) => {
   const r = mulberry32(seed);
   for (let k = -3; k <= 3; k++) {
     const len = 4 + Math.floor(r() * 8);
@@ -191,7 +191,7 @@ const root = (w: number, h: number, flip: number): Draw => (b, x, y) => {
     b.set(px, py - 1, 0x9a7a4c);
   }
 };
-const moss = (len: number, c: Ramp, seed: number): Draw => (b, x, y) => {
+export const moss = (len: number, c: Ramp, seed: number): Draw => (b, x, y) => {
   const r = mulberry32(seed);
   for (let k = -4; k <= 4; k++) {
     const n = Math.max(2, Math.round(len * (1 - Math.abs(k) / 6) * (0.7 + r() * 0.6)));
@@ -199,13 +199,13 @@ const moss = (len: number, c: Ramp, seed: number): Draw => (b, x, y) => {
   }
 };
 
-const tree = (r0: number, leaf: Leaf, seed: number, fruit = 0): Draw => (b, x, y) => {
+export const tree = (r0: number, leaf: Leaf, seed: number, fruit = 0): Draw => (b, x, y) => {
   b.oval(x + 1, y + r0 * 0.3, r0 * 1.04, r0 * 0.96, leaf.edge, 0.6);
   crown(b, x, y, r0, leaf, seed);
   if (fruit) for (const [dx, dy] of [[-0.45, -0.35], [0.2, -0.55], [0.4, 0.15], [-0.2, 0.3], [-0.65, 0.1]]) b.stamp(Math.round(x + dx * r0) - 1, Math.round(y + dy * r0) - 1, BLOOM, { p: fruit, y: 0xffffff });
 };
-const rock = (rw: number, rh: number, base: number, top: number, seed: number, green?: number): Draw => (b, x, y) => boulder(b, x, y, rw, rh, base, top, seed, green, false);
-const gems = (list: readonly (readonly [number, number, number, number, number])[]): Draw => (b, x, y) => {
+export const rock = (rw: number, rh: number, base: number, top: number, seed: number, green?: number): Draw => (b, x, y) => boulder(b, x, y, rw, rh, base, top, seed, green, false);
+export const gems = (list: readonly (readonly [number, number, number, number, number])[]): Draw => (b, x, y) => {
   b.oval(x, y - 4, 15, 9, list[0][3], 0.13);
   shards(b, x, y, list);
 };
@@ -343,8 +343,8 @@ function block(b: Board, t: Ramp, x: number, y: number, u: number, j: number, ro
 }
 
 const GOTHIC = ramp(0x5a4888);
-const GOTHIC_TOP = ramp(0x7c68ac);
-const GOLD: Ramp = [0x5a3a18, 0x9a6c2c, 0xd8a848, 0xffe48a];
+export const GOTHIC_TOP = ramp(0x7c68ac);
+export const GOLD: Ramp = [0x5a3a18, 0x9a6c2c, 0xd8a848, 0xffe48a];
 
 function gothic(s: Strip) {
   const { b, edge } = s;
@@ -405,8 +405,8 @@ function gothic(s: Strip) {
   }
 }
 
-const BRICK = ramp(0xa8604a);
-const STONE = ramp(0xb8b4ac);
+export const BRICK = ramp(0xa8604a);
+export const STONE = ramp(0xb8b4ac);
 const TRIM: Ramp = [0x5a6478, 0xa8b4c8, 0xe4ebf4, 0xffffff];
 
 function town(s: Strip, r: Rnd) {

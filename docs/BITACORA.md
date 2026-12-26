@@ -3212,7 +3212,11 @@ puertas y las paredes, que el gameplay sea bonito».
 - **Sala del jefe** (`arenaRing.ts`): un ruedo de piedra del color del bioma alrededor del emblema.
 - **Salas en L**: la sombra del suelo sigue la pared también al dar la vuelta (`shadePixels` con `ShadeCell`; antes eran franjas
   rectas con un cuadrado claro en la esquina) y el adorno del saliente va en la punta, no en medio de la pared.
-- **Puertas secretas**: la pared ya nace con el hueco y un trozo que lo tapa. Al volarlo queda la puerta limpia, sin el
-  rectángulo de suelo más claro que se veía delante.
+- **Paredes agrietadas de las salas secretas** (`crackArt.ts`), que pidió Roberto. Cada bioma tapa el paso con su muro (piedra con
+  musgo, peñascos, basalto, arrecife, hielo, cristal, sillares, ladrillo con tablones) roto en pedazos desde un golpe. Por las
+  rajas se cuela la luz morada de detrás, que late. Caen chinas y, si te acercas, cruje y tiembla. Con la bomba salta en trozos de
+  su piedra y los cascotes se quedan en el suelo. La pared nace ya con el hueco, así que la puerta sale limpia.
+- **Suelos y paredes nítidos** (`addTiled` en `pixTexture.ts`): Phaser suavizaba lo que se repite y salía borroso al lado de lo
+  demás; en el borde de las paredes quedaba una raya de un píxel. Ahora todo se ve con el mismo píxel.
 - Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
 - Sin dependencias nuevas.
