@@ -12,6 +12,7 @@ import { fetchPokemonCard } from '../data/pokeapi';
 import { loadUnlocked } from '../data/save';
 import { armKonami, KONAMI, konamiStep } from '../data/easterEggs';
 import { dayNumber } from '../data/gacha';
+import { SCENES_ADDED } from '../boot/sceneOrder';
 
 /** En el título, el logo va algo más grande que en el menú. */
 const LOGO_SCALE = 2.5;
@@ -207,6 +208,8 @@ export class TitleScene extends Phaser.Scene {
     if (this.leaving || this.time.now < this.readyAt) return;
     this.leaving = true;
     restoreMusicVolume(900);
-    goTo(this, 'Menu');
+    // El menú llega por detrás mientras se ve el título (boot/lateScenes.ts); si aún no está, se le espera aquí
+    const go = () => void (this.scene.manager.getScene('Menu') ? goTo(this, 'Menu') : this.game.events.once(SCENES_ADDED, go));
+    go();
   }
 }
