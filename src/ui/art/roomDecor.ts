@@ -112,8 +112,24 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
   // Un sitio en cada cuarto de la sala, lejos del cruce y de los caminos
   const quarters = [[0, 0], [1, 0], [0, 1], [1, 1]].sort(() => r() - 0.5);
   const spots = quarters.map(([i, j]) => [room.x0 + w * (i ? 0.64 + r() * 0.24 : 0.12 + r() * 0.24), room.y0 + h * (j ? 0.68 + r() * 0.18 : 0.16 + r() * 0.18)] as const);
+  /** Algo especial en algunas salas, en el cuarto `q`. */
+  const treat = (kind: Patch, q: number, odds = 1) => r() < odds && put(kind, spots[q][0], spots[q][1]);
   switch (b.id) {
+    case 'bosque':
+      treat('flowers', 0);
+      treat('flowers', 1, 0.5);
+      treat('ring', 2, 0.45);
+      break;
+    case 'volcan':
+      treat('ash', 0);
+      treat('ash', 1, 0.5);
+      treat('fossil', 2, 0.35);
+      break;
+    case 'torre':
+      treat('stars', 0, 0.45);
+      break;
     case 'pantano':
+      treat('ring', 3, 0.4);
       for (const [x, y] of spots.slice(0, 2 + Math.floor(r() * 2))) {
         put('mud', x, y);
         hot.push([x, y + 8]);
@@ -121,9 +137,12 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
       break;
     case 'cueva':
     case 'cumbre':
-      for (const [x, y] of spots.slice(0, 3)) put('gravel', x, y);
+      for (const [x, y] of spots.slice(0, 2)) put('gravel', x, y);
+      if (b.id === 'cueva') treat('fossil', 3, 0.5);
+      else treat('stars', 3, 0.7);
       break;
     case 'mar': {
+      treat('towel', 0, 0.55);
       // Arena mojada hasta la pared de abajo. En las salas grandes no: se vería el corte de una casilla a otra
       if (open.left || open.right || open.up || open.down) break;
       const y = at(0, room.y0 + h * (0.55 + r() * 0.22))[1];
@@ -133,17 +152,17 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
     }
     case 'ciudad': {
       put('manhole', spots[0][0], spots[0][1], 1);
-      for (const x of [room.x0 + 70, room.x1 - 70]) put('drain', x, room.y0 + 12, 1);
-      for (const [x, yy] of spots.slice(1)) put('oil', x, yy);
+      if (!open.up) for (const x of [room.x0 + 70, room.x1 - 70]) put('drain', x, room.y0 + 12, 1);
+      put('oil', spots[1][0], spots[1][1]);
+      treat('hopscotch', 2, 0.55);
       break;
     }
     case 'nieve':
-      // Ventisqueros al pie de la pared de arriba, sin tapar la puerta
-      for (let x = room.x0 + 56; x < room.x1 - 40; x += 96 + r() * 70) if (Math.abs(x - (room.x0 + room.x1) / 2) > 108) put('drift', x, room.y0 + 12.5);
-      for (const [x, y] of spots.slice(0, 2 + Math.floor(r() * 2))) {
+      for (const [x, y] of spots.slice(0, 2)) {
         put('ice', x, y);
         shiny.push([x, y]);
       }
+      treat('tracks', 2, 0.7);
       break;
     default:
       break;

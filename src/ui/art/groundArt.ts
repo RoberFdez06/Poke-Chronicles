@@ -269,27 +269,6 @@ function iceSheet(b: Board, seed: number) {
   }
 }
 
-/** Nieve amontonada contra la pared de arriba: canto redondeado, vientre azulado y su sombra. */
-function drift(b: Board, seed: number) {
-  const r = mulberry32(seed);
-  const w = b.s;
-  const p = [r() * TAU, r() * TAU];
-  const deep = (x: number) => {
-    const u = (x + 0.5) / w;
-    return Math.sin(u * Math.PI) ** 0.7 * (13 + 2.4 * Math.sin(u * 9 + p[0]) + 1.6 * Math.sin(u * 17 + p[1]));
-  };
-  for (let x = 0; x < w; x++) {
-    const d = deep(x);
-    const lean = deep(x + 3) - deep(x - 3);
-    for (let y = 0; y < b.h; y++) {
-      if (y < d) {
-        const k = y / Math.max(1, d);
-        b.set(x, y, [0xffffff, 0xf4faff, 0xdcebf8, 0xbcd4ec, 0x9cbcde][b.step(k * 3.6 + (lean < -0.8 ? 0.8 : 0) - (lean > 0.8 ? 0.5 : 0), x, y, 4, 0.7)]);
-      } else if (y < d + 2.5) b.set(x, y, 0x7f9cc4, y < d + 1.2 ? 0.6 : 0.3);
-    }
-  }
-}
-
 /** Piedrecitas romas pegadas al suelo, que no parezcan rocas: [x, y, ancho]. */
 function stones(b: Board, base: number, list: readonly (readonly [number, number, number])[]) {
   const [D, M, L, H] = [mixColor(base, 0x101020, 0.42), base, mixColor(base, 0xffffff, 0.24), mixColor(base, 0xffffff, 0.55)];
@@ -353,13 +332,163 @@ function drain(b: Board) {
   }
 }
 
-/** Raya de calle, comida por el uso. */
-function dash(b: Board, seed: number) {
-  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.s; x++) {
-    const v = b.speck(x, y, seed);
-    if (v > (x < 2 || x > b.s - 3 ? 0.5 : 0.86)) continue;
-    b.set(x, y, y === 0 ? 0xf6d468 : y === b.h - 1 ? 0xb88a24 : 0xe4b83a, v > 0.6 ? 0.55 : 0.85);
+/** Macizo de flores: matas espesas y tres o cuatro colores mezclados. */
+function flowerBed(b: Board, seed: number) {
+  const f = blot(b.s / 2, b.h / 2 + 2, b.s * 0.4, b.h * 0.34, seed);
+  const r = mulberry32(seed + 1);
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.s; x++) if (f(x, y) > (b.dither(x, y) - 0.6) * 0.3) b.set(x, y, 0x3a8a46, 0.42);
+  const mix = [[0xff7a9c, 0xffc0d0], [0xffffff, 0xe0e8ff], [0xffd84a, 0xfff2a8], [0x9a7cf0, 0xcdbcff], [0xff8a4a, 0xffcaa0]];
+  const own = [mix[seed % 5], mix[(seed + 2) % 5], mix[(seed + 3) % 5]];
+  const list = Array.from({ length: 62 }, () => ({ x: 4 + r() * (b.s - 10), y: 5 + r() * (b.h - 12), k: r() })).filter((o) => f(o.x, o.y + 3) > 0.04).sort((p, q) => p.y - q.y);
+  for (const { x, y, k } of list) {
+    const [c, l] = own[Math.floor(k * 3)];
+    b.rect(x + 1, y + 2, 1, 5, 0x2a7046);
+    b.stamp(x - 2, y + 4, ['g..g..g', '.g.g.g.', '..ggg..'], { g: k < 0.5 ? 0x2f7a42 : 0x5aa84a });
+    b.stamp(x - 1, y - 1, k < 0.45 ? ['.lc.', 'lyyc', 'cyyc', '.cc.'] : ['.l.', 'lyc', '.c.'], { l, c, y: c === 0xffd84a ? 0xd08020 : 0xffe070 });
   }
+}
+
+/** Corro de setas: dentro, la hierba más oscura y motas de luz. */
+function ring(b: Board, seed: number) {
+  const [cx, cy] = [b.s / 2, b.h / 2 + 1];
+  const [rx, ry] = [b.s * 0.38, b.h * 0.34];
+  const r = mulberry32(seed);
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.s; x++) {
+    const d = Math.hypot((x - cx) / rx, (y - cy) / ry);
+    if (d < 1 && b.dither(x, y) < 1.3 - d) b.set(x, y, 0x2f7a5a, 0.24);
+  }
+  for (let k = 0; k < 6; k++) b.stamp(cx + (r() - 0.5) * rx * 1.1, cy + (r() - 0.5) * ry * 1.1, ['.w.', 'wWw', '.w.'], { w: 0xd8ffc0, W: 0xffffff });
+  const caps = Array.from({ length: 13 }, (_, k) => { const a = (k / 13) * TAU + r() * 0.2; return { x: Math.round(cx + Math.cos(a) * rx), y: Math.round(cy + Math.sin(a) * ry), big: r() < 0.45, red: r() < 0.6 }; }).sort((p, q) => p.y - q.y);
+  for (const o of caps) {
+    const p = o.red ? { d: 0x8a2c28, m: 0xd0483c, l: 0xf08068, w: 0xfff4e0, s: 0xf4e8d0, S: 0xc4b090 } : { d: 0x7a5430, m: 0xb8844c, l: 0xe0b478, w: 0xf4dcb0, s: 0xf4e8d0, S: 0xc4b090 };
+    b.oval(o.x + 1, o.y + 1, o.big ? 5 : 3.4, 1.6, 0x10281c, 0.35);
+    if (o.big) b.stamp(o.x - 3, o.y - 6, ['..mlm..', '.mlwlm.', 'mlllwmm', 'ddddddd', '..sS...', '..sS...', '..sS...'], p);
+    else b.stamp(o.x - 2, o.y - 3, ['.mlm.', 'mlwmd', 'ddddd', '..s..'], p);
+  }
+}
+
+/** Fósil: espina, costillas y cráneo a ras de suelo, medio enterrados. */
+function fossil(b: Board, seed: number, base: number) {
+  const [bone, lit, dark] = [mixColor(base, 0xf0e4c8, 0.62), mixColor(base, 0xfffaf0, 0.86), mixColor(base, 0x1c1210, 0.46)];
+  const at = (u: number) => [12 + u * (b.s - 30), b.h / 2 + 2 + Math.sin(u * 3 + seed) * 5] as const;
+  for (let k = 0; k <= 60; k++) { const [x, y] = at(k / 60); b.rect(x, y + 1, 2, 2, dark); }
+  for (let k = 0; k < 11; k++) {
+    const [x, y] = at(0.08 + k * 0.066);
+    const len = 13 * Math.sin(((k + 1.4) / 12.4) * Math.PI);
+    if (b.speck(k, seed, 3) < 0.12) continue;
+    for (const s of [-1, 1]) for (let j = 1; j < len; j++) {
+      const px = x - j * 0.16 - (j * j) / 34;
+      b.set(px + 1, y + s * j * 0.92 + 1, dark);
+      b.set(px, y + s * j * 0.92, j < len - 2 ? bone : dark);
+      b.set(px - 1, y + s * j * 0.92, lit, j < len - 3 ? 1 : 0.4);
+    }
+  }
+  for (let k = 0; k <= 26; k++) { const [x, y] = at(k / 26); b.rect(x, y - 1, 2, 3, bone); b.set(x, y - 1, lit); }
+  const [hx, hy] = at(1);
+  b.oval(hx + 5, hy + 1, 9, 7, dark);
+  b.oval(hx + 4, hy, 8, 6, bone);
+  b.oval(hx + 2, hy - 2, 5, 2.6, lit);
+  b.oval(hx + 6, hy - 1, 2, 2, dark);
+  b.rect(hx + 9, hy + 2, 4, 1, dark);
+  for (let k = 0; k < 4; k++) b.set(hx + 8 + k, hy + 4 + (k % 2), lit);
+}
+
+/** Ceniza caída, con ascuas que aún respiran. */
+function ashes(b: Board, seed: number) {
+  const f = blot(b.s / 2, b.h / 2, b.s * 0.4, b.h * 0.33, seed);
+  const n = b.noise(seed, 9, 12);
+  for (let y = 0; y < b.h; y++) for (let x = 0; x < b.s; x++) {
+    const v = f(x, y);
+    if (v < 0) { if (v > -0.14 && b.dither(x, y) > 0.5) b.set(x, y, 0x9a8c8c, 0.3); continue; }
+    const rim = f(x, y - 2) < 0 ? 1.2 : f(x, y + 2) < 0 ? -1.2 : 0;
+    b.set(x, y, [0x5c4e50, 0x74666a, 0x8e8084, 0xaa9ca0, 0xc4b8b8][b.step(1.6 + rim + (n(x, y) - 0.5) * 3, x, y, 4, 0.7)], 0.72);
+  }
+  const r = mulberry32(seed + 3);
+  for (let k = 0; k < 12; k++) {
+    const [x, y] = [b.s * (0.2 + r() * 0.6), b.h * (0.28 + r() * 0.44)];
+    if (f(x, y) < 0.2) continue;
+    b.rect(x - 1, y, 4, 2, 0x5a1c14, 0.6);
+    b.rect(x, y, 2, 1, r() < 0.5 ? 0xff9a3a : 0xf05a24);
+  }
+}
+
+/** Rayuela pintada con tiza. */
+function hopscotch(b: Board, seed: number) {
+  const box = (x: number, y: number, w: number, h: number, c: number) => {
+    for (let k = 0; k < w; k++) for (const yy of [y, y + h]) if (b.speck(k, yy, seed) < 0.95) b.rect(x + k, yy + (b.speck(k, yy, seed + 1) < 0.2 ? 1 : 0), 1, 1, c, 1);
+    for (let k = 0; k <= h; k++) for (const xx of [x, x + w]) if (b.speck(xx, k, seed) < 0.95) b.set(xx, y + k, c, 1);
+    for (let j = 2; j < h - 1; j++) for (let i = 2; i < w - 1; i++) if ((i + j) % 3 === 0 && b.speck(i + x, j + y, seed) < 0.5) b.set(x + i, y + j, c, 0.42);
+  };
+  const C = [0xffffff, 0xffb0c8, 0xa8e0ff, 0xfff0a0];
+  const S = 15;
+  const mid = b.s / 2 - S / 2;
+  let y = b.h - 3 - S;
+  [1, 1, 2, 1, 2].forEach((n, k) => {
+    if (n === 1) box(mid, y, S, S, C[k % 4]);
+    else for (const s of [0, 1]) box(b.s / 2 - S + s * S, y, S, S, C[(k + s) % 4]);
+    // Palotes: el número de cada casilla
+    for (let q = 0; q <= k % 4; q++) b.rect(b.s / 2 - 3 + q * 2 - (n === 2 ? S / 2 : 0), y + 5, 1, 5, 0xffffff, 1);
+    y -= S;
+  });
+  // Cielo: media luna de tiza
+  for (let k = 0; k <= 40; k++) { const a = Math.PI + (k / 40) * Math.PI; if (b.speck(k, 7, seed) < 0.95) b.rect(b.s / 2 + Math.cos(a) * S, y + S + Math.sin(a) * 11, 1, 1, 0xa8e0ff, 1); }
+}
+
+/** Toalla de playa a rayas, con un pico doblado y unas chanclas. */
+function towel(b: Board, seed: number) {
+  const [a, c] = ([[0xe85a5a, 0xffffff], [0x3a9ad8, 0xffffff], [0xf0a83a, 0xfff4d0]] as const)[seed % 3];
+  const [x0, y0, w, h] = [8, 6, 30, 50];
+  b.rect(x0 + 2, y0 + 3, w, h, 0x4a3420, 0.28);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (x > w - 1 - Math.max(0, 9 - y)) continue;
+    const fold = Math.sin(y / 7 + x / 13) * 0.5;
+    const col = Math.floor(y / 7) % 2 ? a : c;
+    const rim = x === 0 || y === 0 || x === w - 1 || y === h - 1;
+    b.set(x0 + x, y0 + y, rim ? mixColor(col, 0x2a1c38, 0.3) : fold > 0.32 ? mixColor(col, 0xffffff, 0.24) : fold < -0.34 ? mixColor(col, 0x2a1c38, 0.13) : col);
+  }
+  for (let k = 0; k < 10; k++) b.rect(x0 + w - 10, y0 + k, k + 1, 1, k === 9 ? 0x7a5a48 : mixColor(a, 0xffffff, 0.45));
+  // Una Poké Ball estampada
+  const [cx, cy] = [x0 + w / 2 - 1, y0 + h / 2 + 3];
+  b.oval(cx, cy, 8, 8, 0x2a2438);
+  for (let y = -7; y < 7; y++) for (let x = -7; x < 7; x++) if (Math.hypot(x + 0.5, y + 0.5) < 7) b.set(cx + x, cy + y, Math.abs(y + 0.5) < 1 ? 0x2a2438 : y < 0 ? 0xf05848 : 0xffffff);
+  b.oval(cx, cy, 2.6, 2.6, 0x2a2438);
+  b.oval(cx, cy, 1.6, 1.6, 0xffffff);
+  for (let y = 0; y < h; y += 2) for (const x of [-1, w]) if (x < 0 || y > 9) b.set(x0 + x, y0 + y, c);
+  // Chanclas
+  for (const [dx, dy] of [[36, 40], [41, 43]]) { b.oval(x0 + dx, y0 + dy + 1, 2.6, 5, 0x4a3420, 0.3); b.oval(x0 + dx - 0.5, y0 + dy, 2.4, 4.6, 0x2f8a7a); b.oval(x0 + dx - 0.8, y0 + dy - 0.4, 1.6, 3.8, 0x5ad0b8); b.rect(x0 + dx - 2, y0 + dy - 2, 3, 1, 0xffe066); }
+}
+
+/** Huellas que cruzan la nieve de lado a lado. */
+function tracks(b: Board, seed: number) {
+  const r = mulberry32(seed);
+  const bend = (r() - 0.5) * 16;
+  for (let k = 0; k < 9; k++) {
+    const u = (k + 0.5) / 9;
+    const [x, y] = [Math.round(6 + u * (b.s - 14)), Math.round(b.h / 2 + Math.sin(u * Math.PI) * bend + (k % 2 ? 5 : -5))];
+    const c = { d: 0x7ea4cc, m: 0xa4c4e2, w: 0xffffff };
+    b.stamp(x - 3, y - 3, ['.d.d...', '.dmdm..', 'd.....m', 'dm.ddm.', '..dmmmw', '..dmmmw', '...www.'], c);
+  }
+}
+
+/** Constelación grabada: estrellas de cuatro puntas unidas por líneas finas dentro de un círculo. */
+function constellation(b: Board, seed: number, base: number) {
+  const [cx, cy, rx, ry] = [b.s / 2, b.h / 2, b.s * 0.45, b.h * 0.43];
+  const [ink, lit] = [mixColor(base, 0x3a2470, 0.5), mixColor(base, 0xffffff, 0.75)];
+  for (const q of [1, 0.9]) for (let k = 0; k < 420; k++) {
+    const a = (k / 420) * TAU;
+    if (q < 1 && k % 14 < 4) continue;
+    b.set(cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q, ink, 0.8);
+    b.set(cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q + 1, lit, 0.4);
+  }
+  const r = mulberry32(seed);
+  const pts = Array.from({ length: 7 }, (_, k) => { const a = (k / 7) * TAU + r() * 0.7; const q = 0.28 + r() * 0.46; return [cx + Math.cos(a) * rx * q, cy + Math.sin(a) * ry * q] as const; });
+  pts.forEach(([x, y], k) => {
+    if (k === 6 && seed % 2) return;
+    const [u, v] = pts[(k + 1) % 7];
+    const n = Math.max(Math.abs(u - x), Math.abs(v - y));
+    for (let j = 3; j < n - 2; j++) if (j % 4) b.set(x + ((u - x) * j) / n, y + ((v - y) * j) / n, ink, 0.7);
+  });
+  pts.forEach(([x, y], k) => b.stamp(Math.round(x) - 3, Math.round(y) - 3, k % 3 ? ['...w...', '...w...', '..wWw..', 'wwWWWww', '..wWw..', '...w...', '...w...'] : ['...w...', '..www..', '.wWWWw.', 'wWWWWWw', '.wWWWw.', '..www..', '...w...'], { w: mixColor(lit, 0xffe48a, 0.4), W: 0xffffff }));
 }
 
 /** Arena mojada con la espuma de la última ola arriba; casa por los lados. */
@@ -384,14 +513,17 @@ function wetSand(b: Board, base: number) {
   }
 }
 
-export type Patch = 'mud' | 'ice' | 'drift' | 'gravel' | 'oil' | 'manhole' | 'drain' | 'dash' | 'wet';
-const PATCH_SIZE: Record<Patch, readonly [number, number]> = { mud: [92, 60], ice: [88, 48], drift: [76, 20], gravel: [40, 22], oil: [56, 26], manhole: [34, 34], drain: [26, 10], dash: [22, 5], wet: [ROOM_W, 200] };
+export type Patch = 'mud' | 'ice' | 'gravel' | 'oil' | 'manhole' | 'drain' | 'wet' | 'flowers' | 'ring' | 'fossil' | 'ash' | 'hopscotch' | 'towel' | 'tracks' | 'stars';
+const PATCH_SIZE: Record<Patch, readonly [number, number]> = { mud: [92, 60], ice: [88, 48], gravel: [40, 22], oil: [56, 26], manhole: [34, 34], drain: [26, 10], wet: [ROOM_W, 200],
+  flowers: [98, 60], ring: [92, 62], fossil: [92, 44], ash: [84, 42], hopscotch: [36, 98], towel: [56, 62], tracks: [104, 40], stars: [104, 70],
+};
 export function patchPixels(kind: Patch, seed: number, base: number): Painted {
   const b = new Board(...PATCH_SIZE[kind]);
   b.px.fill(CLEAR);
   const draw: Record<Patch, () => void> = {
-    mud: () => mudPool(b, seed), ice: () => iceSheet(b, seed), drift: () => drift(b, seed), gravel: () => gravel(b, seed, base),
-    oil: () => oil(b, seed), manhole: () => manhole(b), drain: () => drain(b), dash: () => dash(b, seed), wet: () => wetSand(b, base),
+    mud: () => mudPool(b, seed), ice: () => iceSheet(b, seed), gravel: () => gravel(b, seed, base),
+    oil: () => oil(b, seed), manhole: () => manhole(b), drain: () => drain(b), wet: () => wetSand(b, base),
+    flowers: () => flowerBed(b, seed), ring: () => ring(b, seed), fossil: () => fossil(b, seed, base), ash: () => ashes(b, seed), hopscotch: () => hopscotch(b, seed), towel: () => towel(b, seed), tracks: () => tracks(b, seed), stars: () => constellation(b, seed, base),
   };
   draw[kind]();
   return out(b);

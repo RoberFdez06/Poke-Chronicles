@@ -6672,8 +6672,15 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Las flores, conchas… que quedarían a medias bajo un foso, una charca o una roca no se ven. */
   private tidyDecals(grid: Grid, i: { x0: number; y0: number; x1: number; y1: number }, until: number) {
     for (const o of this.children.list.slice(0, until)) {
-      if (!(o instanceof Phaser.GameObjects.Image) || !o.texture.key.startsWith('detalle-')) continue;
-      if (o.x < i.x0 || o.x > i.x1 || o.y < i.y0 || o.y > i.y1 + 8) continue;
+      if (!(o instanceof Phaser.GameObjects.Image) || !/^(detalle|suelo)-/.test(o.texture.key)) continue;
+      if (o.x < i.x0 || o.x > i.x1 || o.y < i.y0 || o.y > i.y1 + 8 || o.originX !== 0.5) continue;
+      if (o.texture.key.startsWith('suelo-')) {
+        // Un macizo de flores, un fósil…: entero o nada
+        const [w, h] = [o.displayWidth * 0.36, o.displayHeight * 0.36];
+        const under = [-w, 0, w].flatMap((dx) => [-h, 0, h].map((dy) => grid[Math.floor((o.y + dy - i.y0) / TILE)]?.[Math.floor((o.x + dx - i.x0) / TILE)]));
+        if (under.some((c) => c !== undefined && c !== '.')) o.setVisible(false);
+        continue;
+      }
       const cells = [[-9, 2], [9, 2], [-9, -12], [9, -12]].map(([dx, dy]) => grid[Math.floor((o.y + dy - i.y0) / TILE)]?.[Math.floor((o.x + dx - i.x0) / TILE)]);
       if (cells.some((c) => c === 'W' || c === 'H')) o.setVisible(false);
     }
@@ -7619,7 +7626,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const i = this.arena();
     this.bossFx?.destroy();
     this.bossHot = false;
-    this.bossFx = bossAmbience(this, { x0: i.x0, y0: i.y0, w: i.x1 - i.x0, h: i.y1 - i.y0, glow: FALL_GLOW[theme], final, theme, seed: (this.floorSeed ^ Math.imul(this.current.id + 3, 0x85ebca6b)) >>> 0 });
+    this.bossFx = bossAmbience(this, { x0: i.x0, y0: i.y0, w: i.x1 - i.x0, h: i.y1 - i.y0, glow: FALL_GLOW[theme], final, theme, biome: this.biome, seed: (this.floorSeed ^ Math.imul(this.current.id + 3, 0x85ebca6b)) >>> 0 });
     // ¿Intro de cine? (data/bossCine.ts) La primera vez en la arena del jefe de cada piso y partida, siempre; solo se
     // salta al reanudar dentro de esa misma arena si ya se había visto
     const arenaIds = this.groupIds(this.current);

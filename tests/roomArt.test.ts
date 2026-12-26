@@ -11,6 +11,7 @@ import { type Corner, type Edge, WALL_L, WALL_OVER, WALL_T, wallCornerPixels, wa
 import { flamePixels, FLAME, wallPropPixels } from '../src/ui/art/wallArt.ts';
 import { GRASS_FRAMES, GRASS_KINDS, grassPixels, PILLAR_FOOT, PILLAR_FRAMES, pillarMoves, pillarPixels, ROCK_FOOT, ROCK_KINDS, rockPixels } from '../src/ui/art/obstacleArt.ts';
 import { around, FISSURE_FRAMES, fissurePixels, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN, POOL_SIZE, warnPixels } from '../src/ui/art/poolArt.ts';
+import { arenaRingPixels } from '../src/ui/art/arenaRing.ts';
 import { ARENA_TILE, arenaFloorPixels } from '../src/ui/art/arenaFloor.ts';
 import { AIR, airPixels, EMBLEM_FRAMES, emblemPixels, finalPillarPixels, RELIC_KINDS, relicPixels } from '../src/ui/art/arenaRelic.ts';
 
@@ -162,5 +163,6 @@ test('arenas de jefe: cada tema con su suelo sin costuras, su dibujo, sus cosas 
   }
   assert.equal(floors.size, FALL_THEMES.length, 'dos temas con el mismo suelo');
   sound('sello final', () => emblemPixels('final'), 1500);
+  for (const gold of [false, true]) sound(`ruedo ${gold}`, () => arenaRingPixels(BIOMES[0].colors, gold), 20000);
   assert.notDeepEqual(finalPillarPixels(-1).px, finalPillarPixels(0).px, 'el pilar final no se enciende');
 });

@@ -11,6 +11,8 @@ import { AIR, airPixels, type Emblem, EMBLEM_FRAMES, emblemPixels, finalPillarPi
 import { lightOf, pixBolt, pixFlash } from './pixelFx';
 import { boardTexture, tileTexture } from './pixTexture';
 import { PILLAR_FOOT, PILLAR_SIZE } from './obstacleParts';
+import { arenaRingPixels } from './arenaRing';
+import type { BiomeLook } from './tiles';
 import { poolPixels } from './wallArt';
 
 /** Unidades del mundo por píxel del dibujo. */
@@ -67,6 +69,8 @@ export interface BossAmbienceOpts extends ArenaRect {
   glow: number;
   seed: number;
   final?: boolean;
+  /** Bioma del piso: el ruedo es de su piedra. */
+  biome: BiomeLook;
 }
 
 export function bossAmbience(sc: Phaser.Scene, o: BossAmbienceOpts) {
@@ -94,7 +98,10 @@ export function bossAmbience(sc: Phaser.Scene, o: BossAmbienceOpts) {
     own = [];
     const rng = mulberry32((o.seed ^ (theme.length * 0x9e37)) >>> 0);
     // El dibujo del suelo (en la arena nueva ya lo pone addArenaGround)
-    if (ground) own.push(...addEmblem(sc, final ? 'final' : theme, cx, cy, 0.284, final ? 0.85 : 0.5));
+    if (ground) {
+      own.push(sc.add.image(snap(cx), snap(cy), boardTexture(sc, `ruedo-${final ? 'final' : o.biome.id}`, () => arenaRingPixels(o.biome.colors, final))).setScale(GP).setDepth(0.282));
+      own.push(...addEmblem(sc, final ? 'final' : theme, cx, cy, 0.284, final ? 0.85 : 0.6));
+    }
     // Pegadas a las paredes y lejos de las puertas, que están en medio de cada lado
     const n = Math.round((w + h) / 150);
     for (let i = 0; i < n; i++) {

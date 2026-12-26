@@ -3207,5 +3207,8 @@ puertas y las paredes, que el gameplay sea bonito».
   llevan. La del jefe es de hierro, con cuernos y fuego en todos. La de arriba sale un poco hacia la sala para verse entera.
 - **Suelos** (`floorArt.ts`): cueva, volcán, torre, ciudad y cumbre se pintan ya como los demás. Fuera las baldosas viejas de
   `tiles.ts` y los adornos sueltos de `wallArt.ts`.
+- **Detalles de suelo** (`groundArt.ts`), uno o dos por sala y solo de adorno: macizos de flores, corros de setas, fósiles, ceniza
+  con ascuas, rayuela, toalla de playa, huellas en la nieve y constelaciones grabadas. Si les cae un muro encima no se dibujan.
+- **Sala del jefe** (`arenaRing.ts`): un ruedo de piedra del color del bioma alrededor del emblema.
 - Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
 - Sin dependencias nuevas.
