@@ -1,12 +1,12 @@
 // Sombra en el suelo de un Pokémon: óvalo de píxeles en dos tonos. Es una textura pequeña ampliada (hay varias
-// medidas y se elige la que deja el píxel cerca de 3 px), así que cambiarle el tamaño cada fotograma no cuesta nada.
+// medidas y se elige la que deja el píxel cerca del de los suelos), así que cambiarle el tamaño cada fotograma no cuesta nada.
 import Phaser from 'phaser';
 import { alphaBox } from '../../data/procLoco';
 
 /** Ancho de cada textura, en píxeles de dibujo. */
-const COLS = [6, 9, 14, 20, 28, 40, 60] as const;
+const COLS = [12, 17, 24, 33, 45, 62, 86, 120, 168] as const;
 /** Lado del píxel que se busca en pantalla. */
-const TEXEL = 3;
+const TEXEL = 1.5;
 /** Opacidad del centro y del borde. */
 const CORE = 0.3;
 const RIM = 0.16;
@@ -16,13 +16,13 @@ function shadowKey(scene: Phaser.Scene, w: number): string {
   const cols = COLS.reduce<number>((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), COLS[0]);
   const key = `sombra-${cols}`;
   if (scene.textures.exists(key)) return key;
-  const rows = Math.max(2, Math.round(cols * 0.32));
+  const rows = Math.max(4, Math.round(cols * 0.32));
   const tex = scene.textures.createCanvas(key, cols, rows)!;
   const inside = (x: number, y: number) => ((x + 0.5 - cols / 2) / (cols / 2)) ** 2 + ((y + 0.5 - rows / 2) / (rows / 2)) ** 2 <= 1.04;
   for (let y = 0; y < rows; y++) {
     for (let x = 0; x < cols; x++) {
       if (!inside(x, y)) continue;
-      const rim = cols > 9 && !(inside(x - 1, y) && inside(x + 1, y) && inside(x, y - 1) && inside(x, y + 1));
+      const rim = !(inside(x - 2, y) && inside(x + 2, y) && inside(x, y - 1) && inside(x, y + 1));
       tex.context.fillStyle = `rgba(0,0,0,${rim ? RIM : CORE})`;
       tex.context.fillRect(x, y, 1, 1);
     }

@@ -2,12 +2,13 @@
 // y mece la hierba, las llamas y el agua cambiando de dibujo a la vez.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { GRASS_FRAMES, GRASS_KINDS, grassPixels, PILLAR_FOOT, PILLAR_FRAMES, PILLAR_SIZE, pillarMoves, pillarPixels, ROCK_FOOT, ROCK_KINDS, ROCK_SIZE, rockPixels } from './obstacleArt';
+import { GRASS_FRAMES, GRASS_KINDS, grassPixels, grassTones, PILLAR_FOOT, PILLAR_FRAMES, PILLAR_SIZE, pillarMoves, pillarPixels, ROCK_FOOT, ROCK_KINDS, ROCK_SIZE, rockPixels } from './obstacleArt';
 import { boardTexture } from './pixTexture';
 import type { FallTheme } from '../../level/arenaPhase';
 import { biomeById } from '../../level/biomes';
 import { BIOME_OF } from './arenaObstacles';
 import { dustBurst } from './combatFx';
+import { animate as play } from './pixelFx';
 import { around, FISSURE_FRAMES, FISSURE_KINDS, FISSURE_SIZE, fissurePixels, type Grid, type OpenSides, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN, type Warn, warnPixels } from './poolArt';
 import type { BiomeLook } from './tiles';
 
@@ -80,6 +81,43 @@ export function addGrass(scene: Phaser.Scene, group: Phaser.Physics.Arcade.Stati
   s.body.setSize(tile, tile, false).setOffset(((ROCK_SIZE[0] - ART) / 2) * k, (ROCK_FOOT - ART) * k);
   animate(scene, s, keys, 2, tx + ty * 2);
   return s;
+}
+
+/** Hojas que saltan al golpear la hierba alta (`cut` false) o al cortarla del todo: suben, se mecen y caen al suelo. */
+export function leafBurst(scene: Phaser.Scene, x: number, y: number, look: BiomeLook, cut: boolean) {
+  if (lowFx()) return;
+  const T = grassTones(look);
+  const U = 1.25;
+  const leaves = Array.from({ length: cut ? 18 : 6 }, (_, i) => ({
+    vx: (Math.random() - 0.5) * (cut ? 150 : 90), up: 50 + Math.random() * (cut ? 90 : 50), c: 2 + (i % 4), phase: Math.random() * 6, drop: 8 + Math.random() * 22, long: 3 + (i % 3),
+  }));
+  play(scene, 9, cut ? 760 : 480, (g, k) => {
+    const s = k * (cut ? 0.76 : 0.48);
+    const ease = 1 - Math.exp(-3.4 * s);
+    for (const l of leaves) {
+      const px = x + (l.vx * ease) / 1.4 + Math.sin(k * 9 + l.phase) * 5 * k;
+      const py = Math.min(y + l.drop, y - l.up * ease * 0.9 + 190 * s * s);
+      // La hoja gira: se ve de cara, de lado o de canto
+      const turn = Math.floor(k * 9 + l.phase) % 4;
+      const [dx, dy] = [[1, 0], [1, 1], [0, 1], [-1, 1]][turn];
+      for (let j = 0; j < l.long; j++) g.fillStyle(T[j === 0 ? Math.min(5, l.c + 1) : l.c], k > 0.75 ? (1 - k) * 4 : 1).fillRect(Math.round((px + dx * j * U) / U) * U, Math.round((py + dy * j * U) / U) * U, U * (dy ? 2 : 1), U * (dx ? 1.6 : 1));
+    }
+  });
+}
+
+/** Tallos cortados que quedan donde había hierba alta. */
+export function addStubble(scene: Phaser.Scene, x: number, y: number, look: BiomeLook) {
+  const T = grassTones(look);
+  const U = 1.25;
+  const g = scene.add.graphics().setDepth(0.12);
+  for (let i = 0; i < 16; i++) {
+    const [px, py] = [x + Math.round(((i * 37) % 27) - 13) * U, y + Math.round(((i * 23) % 19) - 6) * U];
+    const h = 2 + (i % 3);
+    g.fillStyle(T[0], 0.7).fillRect(px + U, py + U, U, h * U);
+    g.fillStyle(T[1 + (i % 3)], 1).fillRect(px, py, U, h * U);
+    g.fillStyle(T[4], 1).fillRect(px, py, U, U);
+  }
+  return g;
 }
 
 // --- Fosos y charcas ---

@@ -347,6 +347,9 @@ const GRASSES: Record<string, Tuft> = {
 };
 
 /** Mata tupida que llena la casilla: tres filas de hojas, cada una con la base en sombra y la punta a la luz. */
+/** De oscuro a claro, los tonos de la hierba alta de un bioma (para sus hojas al cortarla). */
+export const grassTones = (look: ObstacleLook): readonly number[] => pick(look.id, GRASSES, {}).t;
+
 export function grassPixels(look: ObstacleLook, kind: number, frame: number): Painted {
   const b = new Board(...ROCK_SIZE, true);
   const g = pick(look.id, GRASSES, {});

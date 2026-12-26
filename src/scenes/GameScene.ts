@@ -220,7 +220,7 @@ import { adrenalineTrail, FOE_RING, lootFlash, reviveBurst, bakeCombatFx, bossAu
 import { bakeIcons, iconKey } from '../ui/art/icons';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
 import { bakeBiomeTiles, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
-import { addFissure, addGrass, addPillar, addPools, addRock, addTileWarn, arenaLook, dropRock, hazardLook } from '../ui/art/obstacles';
+import { addFissure, addGrass, addPillar, addPools, addRock, addStubble, addTileWarn, arenaLook, dropRock, hazardLook, leafBurst } from '../ui/art/obstacles';
 import type { OpenSides } from '../ui/art/poolArt';
 import { addOutside, decorateRoom, ringRects } from '../ui/art/roomDecor';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
@@ -300,7 +300,7 @@ import { comboBonus, comboHit, comboHurt, comboLevelIndex, newCombo, tickCombo, 
 import { DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashing, newDash, startDash, type DashState } from '../data/dash';
 import { dashBurst, dashPuff, dashSparks, dashTrail, parryBurst, parryShield, threatMark } from '../ui/art/parryFx';
 import { ComboHud } from '../ui/art/comboHud';
-import { drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, pixRound, strokePixelOval , twoLines } from '../ui/theme';
+import { drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, pixOval, pixRound, strokePixelOval, twoLines } from '../ui/theme';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
 import {
   applyStatus,
@@ -6335,7 +6335,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const { x, y } = this.player;
     const R = DARK_RADIUS;
     d.shade.setPosition(Math.round(x), Math.round(y));
-    // Dos píxeles rojos por enemigo fuera de la luz; parpadean con un ritmo distinto para cada uno
+    // Un par de ojos rojos por enemigo fuera de la luz, inclinados y con su resplandor; cada uno parpadea a su ritmo
     d.eyes.clear();
     const t = this.time.now;
     for (const o of this.enemies?.getChildren() ?? []) {
@@ -6343,9 +6343,19 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (!e.active || !e.visible) continue;
       const dist = Phaser.Math.Distance.Between(x, y, e.x, e.y);
       if (dist < R * 0.8 || dist > R * 3) continue;
-      if (Math.floor((t + e.x * 7) / 240) % 9 === 0) continue; // parpadeo
-      d.eyes.fillStyle(0xff3030, 1).fillRect(Math.round((e.x - 9) / 3) * 3, Math.round((e.y - 6) / 3) * 3, 6, 6);
-      d.eyes.fillRect(Math.round((e.x + 3) / 3) * 3, Math.round((e.y - 6) / 3) * 3, 6, 6);
+      const u = 2;
+      const beat = (t + e.x * 7) % 2160;
+      const [ex, ey] = [Math.round(e.x / u) * u, Math.round((e.y - 4) / u) * u];
+      const lids = beat < 90 || (beat > 150 && beat < 240) ? 1 : beat < 150 ? 2 : 0; // parpadeo: medio cerrados y cerrados
+      if (lids < 2) pixOval(d.eyes.fillStyle(0xff2020, 0.14 + 0.05 * Math.sin(t / 200 + e.x)), ex, ey, 38, 22, u);
+      for (const s of [-1, 1]) for (let j = 0; j < 4; j++) {
+        if ((lids === 1 && (j === 0 || j === 3)) || (lids === 2 && j !== 2)) continue;
+        // Más altos por fuera que por dentro: mirada de pocos amigos
+        const [from, len] = [[3, 2], [2, 4], [2, 4], [2, 3]][j];
+        const rx = s < 0 ? ex - (from + len) * u : ex + from * u;
+        d.eyes.fillStyle(lids ? 0xa01420 : j === 0 ? 0xff7050 : 0xff2c2c, 1).fillRect(rx + (j === 0 ? s * 2 * u : 0), ey + (j - 2) * u, len * u, u);
+        if (!lids && j === 1) d.eyes.fillStyle(0xffe0b0, 1).fillRect(s < 0 ? ex - 4 * u : ex + 3 * u, ey - u, u, u * 2);
+      }
     }
   }
 
@@ -6642,6 +6652,17 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     addPools(this, look, grid, i, TILE, this.openSides(room));
     this.obstacleObjs.set(room.id, this.children.list.slice(n0));
+    this.tidyDecals(grid, i, n0);
+  }
+
+  /** Las flores, conchas… que quedarían a medias bajo un foso, una charca o una roca no se ven. */
+  private tidyDecals(grid: Grid, i: { x0: number; y0: number; x1: number; y1: number }, until: number) {
+    for (const o of this.children.list.slice(0, until)) {
+      if (!(o instanceof Phaser.GameObjects.Image) || !o.texture.key.startsWith('detalle-')) continue;
+      if (o.x < i.x0 || o.x > i.x1 || o.y < i.y0 || o.y > i.y1 + 8) continue;
+      const cells = [[-9, 2], [9, 2], [-9, -12], [9, -12]].map(([dx, dy]) => grid[Math.floor((o.y + dy - i.y0) / TILE)]?.[Math.floor((o.x + dx - i.x0) / TILE)]);
+      if (cells.some((c) => c === 'W' || c === 'H')) o.setVisible(false);
+    }
   }
 
   /** Un disparo rompe un poco la hierba alta: con dos golpes desaparece y deja pasar. */
@@ -6650,13 +6671,18 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     shot.destroy();
     const hp = (bush.getData('hp') as number) - 1;
     bush.setData('hp', hp);
+    leafBurst(this, bush.x, bush.y - 6, this.biome, hp <= 0);
     if (hp > 0) {
-      bush.setTint(0xb8e0a8);
+      // Se dobla con el golpe y queda más oscura
+      bush.setTint(0xc4d8b4);
+      if (!lowFx()) this.tweens.add({ targets: bush, scaleX: bush.scaleX * 1.1, scaleY: bush.scaleY * 0.86, duration: 70, yoyo: true });
       return;
     }
     const [tx, ty] = bush.getData('tile') as [number, number];
     const grid = this.grids.get(bush.getData('room') as number);
     if (grid) grid[ty][tx] = '.';
+    this.obstacleObjs.get(bush.getData('room') as number)?.push(addStubble(this, bush.x, bush.y + 6, this.biome));
+    this.tweens.killTweensOf(bush);
     bush.destroy();
     this.flow = undefined; // el camino ha cambiado
     this.nav = undefined;
