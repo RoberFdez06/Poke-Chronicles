@@ -18,31 +18,27 @@ export function pixTexture(scene: Phaser.Scene, key: string, w: number, h: numbe
 }
 
 /** Píxeles de board.ts (0xTTRRGGBB: el byte de arriba es lo transparente) en un lienzo, repetidos `nx` × `ny` veces. */
-function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, paint: () => Uint32Array, nx: number, ny: number): string {
-  if (!scene.textures.exists(key)) {
-    const t = scene.textures.createCanvas(key, w * nx, h * ny);
-    if (!t) return key;
-    const tile = t.context.createImageData(w, h);
-    const to = tile.data;
-    paint().forEach((c, i) => {
-      to[i * 4] = (c >> 16) & 255;
-      to[i * 4 + 1] = (c >> 8) & 255;
-      to[i * 4 + 2] = c & 255;
-      to[i * 4 + 3] = 255 - (c >>> 24);
-    });
-    for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) t.context.putImageData(tile, x * w, y * h);
-    t.refresh();
-    t.setFilter(Phaser.Textures.FilterMode.NEAREST);
+function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, px: Uint32Array, nx: number, ny: number): string {
+  // El lienzo se pinta antes de dárselo al juego: así sube a la gráfica una vez y no dos (vacío y pintado)
+  const canvas = Phaser.Display.Canvas.CanvasPool.create(scene.textures, w * nx, h * ny, Phaser.CANVAS, true);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  const tile = ctx.createImageData(w, h);
+  const to = new Uint32Array(tile.data.buffer);
+  for (let i = 0; i < px.length; i++) {
+    const c = px[i];
+    to[i] = ((255 - (c >>> 24)) << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255);
   }
+  for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) ctx.putImageData(tile, x * w, y * h);
+  scene.textures.addCanvas(key, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }
 /** Baldosa cuadrada pintada píxel a píxel (board.ts) → textura con la baldosa repetida `nx` × `ny` veces. */
-export const tileTexture = (scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1) => paintedTexture(scene, key, side, side, paint, nx, ny);
+export const tileTexture = (scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1) => (scene.textures.exists(key) ? key : paintedTexture(scene, key, side, side, paint(), nx, ny));
 /** Dibujo pintado píxel a píxel, con huecos → textura. Solo se pinta la primera vez que se pide la clave. */
 export function boardTexture(scene: Phaser.Scene, key: string, draw: () => Painted): string {
   if (scene.textures.exists(key)) return key;
   const { w, h, px } = draw();
-  return paintedTexture(scene, key, w, h, () => px, 1, 1);
+  return paintedTexture(scene, key, w, h, px, 1, 1);
 }
 
 /**
