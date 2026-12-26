@@ -92,12 +92,32 @@ const cellOf = (col: Rect, btn: number, gap: number, c: number, r: number, span 
   h: btn,
 });
 
+/** Lo que ocupan en vertical las puertas de los enemigos en cada lado de la pantalla (diseño). */
+export type SideDoors = Readonly<Partial<Record<'left' | 'right', readonly (readonly [number, number])[]>>>;
+
+/**
+ * Alto de cada una de las `n` filas de botones entre `y0` y `y1`, saltando las puertas para que se vean. Si no hay sitio
+ * para saltarlas todas, undefined.
+ */
+export function rowsAround(y0: number, y1: number, n: number, btn: number, gap: number, doors: readonly (readonly [number, number])[]): number[] | undefined {
+  const out: number[] = [];
+  let y = y0;
+  for (let i = 0; i < n; i++) {
+    for (const [a, z] of [...doors].sort((p, q) => p[0] - q[0])) if (y < z && y + btn > a) y = z;
+    if (y + btn > y1 + 1e-6) return undefined;
+    out.push(y);
+    y += btn + gap;
+  }
+  return out;
+}
+
 /**
  * Disposición táctil de la partida para lo que se ve del diseño (`view`), a `k` px CSS por unidad. Izquierda
  * (de arriba abajo): [Pausa][Velocidad], [Oleada], 2×2 habilidades. Derecha: equipo 2×N y [Confirmar][Cancelar]
- * en la última fila (también ahí va la hoja de la torre o del camino). El mapa, en el centro con todo el alto.
+ * en la última fila (también ahí va la hoja de la torre o del camino). El mapa, en el centro con todo el alto. Las filas
+ * dejan a la vista las puertas de su lado (`doors`) si queda sitio.
  */
-export function tdTouchLayout(view: Rect, k: number, teamN = 6, abilitiesN = 4): TdTouchLayout {
+export function tdTouchLayout(view: Rect, k: number, teamN = 6, abilitiesN = 4, doors: SideDoors = {}): TdTouchLayout {
   const u = (css: number) => (k > 0 ? css / k : css);
   const pad = Math.ceil(u(4));
   const gap = Math.ceil(u(4));
@@ -119,11 +139,14 @@ export function tdTouchLayout(view: Rect, k: number, teamN = 6, abilitiesN = 4):
   const stripH = Math.ceil(u(TD_TEXT_CSS + 10));
   const strip: Rect = { x: midX, y: view.y + pad, w: midW, h: stripH };
   const map: Rect = { x: midX, y: strip.y + stripH + gap, w: midW, h: Math.max(0, view.y + view.h - pad - (strip.y + stripH + gap)) };
-  const L = (c: number, r: number, span = 1) => cellOf(left, btn, gap, c, r, span);
-  const R = (c: number, r: number, span = 1) => cellOf(right, btn, gap, c, r, span);
+  const last = rows - 1;
+  const ly = rowsAround(cy, cy + colH, leftRows, btn, gap, doors.left ?? []);
+  const ry = rowsAround(cy, cy + colH - btn - gap, rightRows - 1, btn, gap, doors.right ?? []);
+  const spot = (col: Rect, ys: number[] | undefined, c: number, r: number, span: number) => ({ ...cellOf(col, btn, gap, c, r, span), ...(ys && ys[r] !== undefined ? { y: ys[r] } : {}) });
+  const L = (c: number, r: number, span = 1) => spot(left, ly, c, r, span);
+  const R = (c: number, r: number, span = 1) => spot(right, r === last ? undefined : ry, c, r, span);
   const abilities = Array.from({ length: abilitiesN }, (_, i) => L(i % 2, 2 + Math.floor(i / 2)));
   const team = Array.from({ length: teamN }, (_, i) => R(i % 2, Math.floor(i / 2)));
-  const last = rows - 1;
   return {
     k,
     btn,

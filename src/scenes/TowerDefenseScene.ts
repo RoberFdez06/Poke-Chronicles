@@ -16,7 +16,7 @@ import Phaser from 'phaser';
 import { decimal } from '../data/decimal';
 import { fitDesign, LW } from '../ui/layout';
 import { touchOnlyDevice } from '../data/controls';
-import { DESIGN_ZOOM, canvasToDesign, designToCanvas, designView, cssPerUnit, infoSide, nearestCell, rectContains, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type Rect, type TdTouchLayout } from '../data/towerDefense/touchTd';
+import { DESIGN_ZOOM, canvasToDesign, designToCanvas, designView, cssPerUnit, infoSide, nearestCell, rectContains, ringRadius, sheetSlots, snapRadius, tdTouchLayout, type Rect, type SideDoors, type TdTouchLayout } from '../data/towerDefense/touchTd';
 import { TdTouchMap } from '../ui/tdTouchMap';
 import { fitTextIn, tdTouchBox, useTdTouch } from '../ui/tdTouchScene';
 import { NavInput, PadButtons, UI, MenuList } from '../ui/nav';
@@ -778,6 +778,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     const L = this.tl;
     this.tmap?.layout(this.mapArea(), L ? L.k / DESIGN_ZOOM : 1);
     this.buildRoom();
+    if (this.tl) this.tl = this.touchLayoutNow(this.sideDoors());
     this.buildHud();
     this.buildTeam();
     this.buildBar();
@@ -790,9 +791,18 @@ export class TowerDefenseScene extends Phaser.Scene {
 
   // --- Cámara del mapa y, en táctil, su disposición ---
 
-  private touchLayoutNow(): TdTouchLayout {
+  private touchLayoutNow(doors: SideDoors = {}): TdTouchLayout {
     const b = tdTouchBox();
-    return tdTouchLayout(designView(LW), cssPerUnit(b.w, b.h, LW), this.td.team.length, ABILITIES.length);
+    return tdTouchLayout(designView(LW), cssPerUnit(b.w, b.h, LW), this.td.team.length, ABILITIES.length, doors);
+  }
+
+  /** Dónde caen en pantalla (diseño, con el mapa entero) las puertas de los lados, para no taparlas con los botones. */
+  private sideDoors(): SideDoors {
+    const seen = this.tmap!.whole;
+    const u = seen.zoom / DESIGN_ZOOM;
+    const out: { left: [number, number][]; right: [number, number][] } = { left: [], right: [] };
+    for (const d of this.doors) if (d.side === 'left' || d.side === 'right') out[d.side].push([(d.gap.y - seen.y - 26) * u, (d.gap.y + d.gap.h - seen.y + 26) * u]);
+    return out;
   }
 
   private setupCamera(W: number, H: number) {

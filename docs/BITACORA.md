@@ -3218,5 +3218,7 @@ puertas y las paredes, que el gameplay sea bonito».
   su piedra y los cascotes se quedan en el suelo. La pared nace ya con el hueco, así que la puerta sale limpia.
 - **Suelos y paredes nítidos** (`addTiled` en `pixTexture.ts`): Phaser suavizaba lo que se repite y salía borroso al lado de lo
   demás; en el borde de las paredes quedaba una raya de un píxel. Ahora todo se ve con el mismo píxel.
+- **Defensa en el móvil**: las filas de botones saltan las puertas de los lados para que se vean (`rowsAround` en `touchTd.ts`).
+- Un aviso que ya está en pantalla no se repite debajo: dura un poco más (`toast.ts`).
 - Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
 - Sin dependencias nuevas.

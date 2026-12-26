@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { touchLogicalWidth } from '../src/data/touchLayout.ts';
 import {
   MapGesture, TD_TOUCH_CSS, canvasToDesign, clampCenter, cssPerUnit, designToCanvas, designView, fitZoom, infoSide, inside, layoutButtons, loupeRect, maxZoom,
-  nearestCell, overlaps, ringRadius, sheetSlots, snapRadius, tdTouchLayout, zoomAbout, type GestureOut, type Rect,
+  nearestCell, overlaps, ringRadius, rowsAround, sheetSlots, snapRadius, tdTouchLayout, zoomAbout, type GestureOut, type Rect,
 } from '../src/data/towerDefense/touchTd.ts';
 import { fitGrid, gridCell, levelsLayout, mapsLayout, menuFrame, teamLayout } from '../src/data/towerDefense/touchMenu.ts';
 
@@ -66,6 +66,30 @@ for (const [name, bw, bh] of BOXES) {
     }
   });
 }
+
+test('los botones dejan ver las puertas de los enemigos de los lados', () => {
+  assert.deepEqual(rowsAround(0, 100, 3, 20, 5, []), [0, 25, 50]);
+  assert.equal(rowsAround(0, 100, 3, 20, 5, [[18, 40]]), undefined, 'no caben');
+  assert.deepEqual(rowsAround(0, 120, 3, 20, 5, [[30, 50]]), [0, 50, 75]);
+  assert.deepEqual(rowsAround(0, 200, 3, 20, 5, [[90, 110], [30, 50]]), [0, 50, 110]);
+  for (const [name, bw, bh] of BOXES) {
+    const { k, view } = setup(bw, bh);
+    const free = tdTouchLayout(view, k, 6);
+    // Una puerta a cualquier altura en cada lado
+    for (let q = 0.12; q < 0.9; q += 0.06) {
+      const d: [number, number] = [view.h * q - 28, view.h * q + 28];
+      const L = tdTouchLayout(view, k, 6, 4, { left: [d], right: [d] });
+      const all = layoutButtons(L);
+      for (const r of all) assert.ok(inside(r, view) && r.w * k >= TD_TOUCH_CSS - 0.5, `${name}: ${q}`);
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!overlaps(all[i], all[j]), `${name}: solape ${i}/${j} con la puerta en ${q}`);
+      const side = [L.pause, L.speed, L.wave, ...L.abilities];
+      const hides = side.some((r) => r.y < d[1] - 0.01 && r.y + r.h > d[0] + 0.01);
+      // Con una fila de sobra, siempre se ve
+      if (L.rows * (L.btn + L.gap) - 4 * (L.btn + L.gap) >= 56 + L.btn) assert.ok(!hides, `${name}: tapa la puerta en ${q}`);
+      assert.deepEqual([L.map, L.strip, L.left, L.right], [free.map, free.strip, free.left, free.right]);
+    }
+  }
+});
 
 test('caja extrema 840×240: los botones encogen lo justo (y lo dice)', () => {
   const { k, view } = setup(840, 240);

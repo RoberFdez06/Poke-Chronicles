@@ -28,6 +28,7 @@ export interface ToastOptions {
 }
 
 interface Card {
+  text: string;
   box: Phaser.GameObjects.Container;
   h: number;
   timer?: Phaser.Time.TimerEvent;
@@ -63,6 +64,14 @@ export class ToastStack {
 
   /** Muestra un aviso. La primera línea va en negrita como título; el resto, debajo en pequeño. */
   show(text: string, o: ToastOptions = {}) {
+    const ms = o.ms ?? Math.min(5000, 2200 + text.length * 30);
+    // Si ese aviso ya se está viendo, sigue el mismo un rato más (tocar dos veces lo mismo llenaba la pila de copias)
+    const same = this.cards.find((c) => !c.leaving && c.text === text);
+    if (same) {
+      same.timer?.remove();
+      same.timer = this.scene.time.delayedCall(ms, () => this.remove(same));
+      return;
+    }
     const style = TOAST_STYLE[o.kind ?? 'info'];
     const [title, ...rest] = text.split('\n').filter((l) => l.trim() !== '');
     const pad = 10;
@@ -84,12 +93,11 @@ export class ToastStack {
     const box = this.scene.add.container(this.x + 40, this.top, parts).setAlpha(0);
     this.attach(box, parts);
 
-    const card: Card = { box, h, leaving: false };
+    const card: Card = { text, box, h, leaving: false };
     this.cards.unshift(card);
     // Como mucho `max`: las más viejas se van
     for (const old of this.cards.filter((c) => !c.leaving).slice(this.max)) this.remove(old);
     this.layout(card);
-    const ms = o.ms ?? Math.min(5000, 2200 + text.length * 30);
     card.timer = this.scene.time.delayedCall(ms, () => this.remove(card));
   }
 
