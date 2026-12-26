@@ -19,6 +19,7 @@ import { BOSS_CINE_STORE, bossCineKey, shouldShowBossCine } from '../data/bossCi
 import { bounceOffRects, clipSegmentToRects, segmentBlocked } from '../data/projectileRules';
 import { phaseAtSeconds, phasePowerMul, pickByPhase, PHASE_DESC, PHASE_NOTICE, type Phase } from '../data/dayNight';
 import { TouchControls } from '../ui/touchControls';
+import { feetOf } from '../ui/art/spriteFeet';
 import { loadMobileView, MOBILE_MAP, MOBILE_VIEW_CHANGED, saveMobileView, viewFactor } from '../data/mobileView';
 import { pickAimTarget, touchAimDir } from '../data/touchAim';
 import {
@@ -1635,43 +1636,6 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  /** Dónde acaba el dibujo por abajo (fila, ancho y centro de los píxeles de los pies), cacheado por fotograma. */
-  private feetCache = new Map<string, { bottom: number; span: number; cx: number } | null>();
-  private feetOf(s: Sprite): { bottom: number; span: number; cx: number } | null {
-    const f = s.frame;
-    if (!f || !f.source?.image) return null;
-    const key = `${f.texture.key}|${f.name}`;
-    const hit = this.feetCache.get(key);
-    if (hit !== undefined) return hit;
-    let res: { bottom: number; span: number; cx: number } | null = null;
-    try {
-      const w = Math.max(1, f.cutWidth), h = Math.max(1, f.cutHeight);
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      const cx = c.getContext('2d', { willReadFrequently: true });
-      if (cx) {
-        cx.drawImage(f.source.image as CanvasImageSource, f.cutX, f.cutY, w, h, 0, 0, w, h);
-        const d = cx.getImageData(0, 0, w, h).data;
-        const rowHas = (y: number) => { let n = 0; for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) n++; return n; };
-        let bottom = -1;
-        for (let y = h - 1; y >= 0; y--) if (rowHas(y) >= 2) { bottom = y; break; }
-        if (bottom >= 0) {
-          // Ancho de los pies: las filas más bajas del dibujo (un cuarto de su altura)
-          let top = 0;
-          for (let y = 0; y < h; y++) if (rowHas(y) >= 1) { top = y; break; }
-          const from = Math.max(top, bottom - Math.max(2, Math.round((bottom - top) * 0.25)));
-          let lo = w, hi = -1;
-          for (let y = from; y <= bottom; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 40) { lo = Math.min(lo, x); hi = Math.max(hi, x); }
-          if (hi >= lo) res = { bottom: bottom + 1, span: hi - lo + 1, cx: (lo + hi + 1) / 2 };
-        }
-      }
-    } catch {
-      res = null; // imagen de otro origen sin permiso de lectura: se usa el cálculo de siempre
-    }
-    this.feetCache.set(key, res);
-    return res;
-  }
 
   private dressSprites(time: number) {
     const all = [this.player, ...(this.enemies.getChildren() as Sprite[])];
@@ -1718,7 +1682,7 @@ export class GameScene extends Phaser.Scene {
       // pies quedan un poco por encima del final del cuerpo físico; en los de PokeAPI, hacia el 86 % del dibujo.
       // Mejor aún: se mira dónde acaban de verdad los píxeles del dibujo (los jefes grandes, como Groudon, tienen
       // márgenes distintos y con una cifra fija la sombra les quedaba lejos y parecían volar).
-      const feet = this.feetOf(s);
+      const feet = feetOf(s);
       const feetY = feet ? s.y + (feet.bottom - s.originY * s.frame.height) * s.scaleY - 1 : pmd ? body.bottom - body.height * 0.26 : s.y + s.displayHeight * 0.34;
       const sw = (feet ? Math.max(14, feet.span * Math.abs(s.scaleX) * 0.95) : w) * pose.shadow;
       sh.setPosition(feet ? s.x + ((s.flipX ? s.frame.width - feet.cx : feet.cx) - s.originX * s.frame.width) * s.scaleX : body.center.x, feetY);

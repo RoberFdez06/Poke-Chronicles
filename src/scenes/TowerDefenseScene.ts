@@ -30,6 +30,7 @@ import { habitatPixels } from '../ui/art/habitatArt';
 import { boardTexture } from '../ui/art/pixTexture';
 import { mixColor } from '../ui/art/tint';
 import { addShadow, sizeShadow } from '../ui/art/shadow';
+import { feetOf } from '../ui/art/spriteFeet';
 import { ToastStack } from '../ui/toast';
 import { playTdChief, playTdMusic, releaseMusic, sfx } from '../ui/audio';
 import { currentInput } from '../ui/inputMode';
@@ -53,8 +54,8 @@ import { darkWarning } from '../data/darkMon';
 import { bakeCombatFx, bossAura, damageNumber, evolveBurst, evolveGlow, hitSpark, phaseShock, starBurst } from '../ui/art/combatFx';
 import { pixBlast, pixBolt, pixDebris, pixFlash, pixRing } from '../ui/art/pixelFx';
 import {
-  P, bakeLayer, bakeTdArt, confetti, drawAbilityFrame, drawAura, drawBar, drawBase, drawCursor, drawDecor, drawFlow, drawPads, drawPedestal, drawPortal,
-  drawRange, drawRoad, pickDecor, tdIcon, tdIconKey, type Decor, type MapGeom, drawWarnZone, drawStun, drawBoost, drawFog, drawBossBar,
+  P, bakeTdArt, confetti, drawAbilityFrame, drawAura, drawBar, drawCursor,
+  drawRange, tdIcon, tdIconKey, type MapGeom, drawWarnZone, drawStun, drawBoost, drawFog, drawBossBar,
 } from '../ui/art/tdArt';
 import { biomeById } from '../level/biomes';
 import type { BiomeLook } from '../ui/art/tiles';
@@ -66,10 +67,13 @@ import { STORM_RADIUS, STORM_WARN, WAVE_EVENT_INFO, type WaveEventId } from '../
 import { PERK_ICON, TOWER_PERKS, perkDesc, perkName, type Perk } from '../data/towerDefense/perks';
 import { BRANCH_LEVEL, MAX_TOWER_LEVEL, MEGA_LEVEL, STYLE_LABEL, branchInfo, levelLabel, megaMoveOf, megaSpriteName, specialMoveOf, towerCost, towerStats } from '../data/towerDefense/towers';
 import { drawMegaAura, towerMegaFx } from '../ui/art/tdMegaArt';
-import { drawGate, drawLink, drawSynergyGem, drawTerrain, drawTrap, drawTrickMark } from '../ui/art/tdRetoArt';
+import { roadArrow, TD_ART, tdGroundPixels } from '../ui/art/tdGround';
+import { TdStage } from '../ui/art/tdStage';
+import { hasThemeProp } from '../ui/art/tdThings';
+import { drawLink, drawSynergyGem, drawTrickMark } from '../ui/art/tdRetoArt';
 import { TERRAIN_INFO, TERRAIN_FX, isLevelMap } from '../data/towerDefense/variants';
 import { levelTheme, themeBanner, themeHint, type ThemeBoost } from '../data/towerDefense/themes';
-import { bakeTypeIcons, drawThemeAmbient, drawThemeGround, drawThemeProp, hasThemeProp, pickMotes, typeIcon, type Mote } from '../ui/art/tdThemeArt';
+import { bakeTypeIcons, drawThemeAmbient, pickMotes, typeIcon, type Mote } from '../ui/art/tdThemeArt';
 import { TRAP_INFO, TRAP_KINDS, type TrapKind } from '../data/towerDefense/live';
 import { TRICK_INFO } from '../data/towerDefense/tricks';
 import { TRICK_KINDS, type TrickKind } from '../data/towerDefense/species';
@@ -158,6 +162,8 @@ interface TowerView {
   row: number;
   id: number;
   pmd: boolean;
+  /** Lo que hay del ancla del dibujo a sus pies, para posarlo en la peana. */
+  foot: number;
 }
 
 /** Dónde va el teclado o el mando: el cursor del mapa o las acciones de la torre abierta. */
@@ -188,9 +194,9 @@ export class TowerDefenseScene extends Phaser.Scene {
   private uiG!: Phaser.GameObjects.Graphics;
   /** Recarga y foco de las habilidades, encima de sus iconos. */
   private skillG!: Phaser.GameObjects.Graphics;
-  private decor: Decor[] = [];
   /** Ambiente del tipo tema: motas y casillas de niebla de almas (para que suban almas). */
   private motes: Mote[] = [];
+  private stage!: TdStage;
   private soulCells: { x: number; y: number }[] = [];
   /** Insignias del tipo tema en las casillas del equipo (torres potenciadas). */
   private themeBadges: (Phaser.GameObjects.Image | null)[] = [];
@@ -601,19 +607,19 @@ export class TowerDefenseScene extends Phaser.Scene {
     // Suelo del bioma, con sus paredes y su paisaje alrededor hasta donde llegue la pantalla, como en una sala
     this.surround(biome, tiles.wall);
     this.add.tileSprite(OX, OY, W, H, tiles.floor).setOrigin(0).setTileScale(1.5).setDepth(0.1);
-    const ground = this.add.graphics().setDepth(0.2);
-    // Nivel temático: suelo teñido con las marcas del tipo (themes.ts, tdThemeArt.ts)
-    if (isLevelMap(this.map)) drawThemeGround(ground, this.map.theme, buildableCells(this.map), GEO, this.args.mapIdx * 977 + this.args.level * 31);
-    drawPads(ground, buildableCells(this.map), biome.colors.floor, GEO);
-    drawRoad(ground, this.map, this.map.biome, GEO);
-    if (isLevelMap(this.map)) drawTerrain(ground, this.map.terrain, GEO);
-    bakeLayer(this, ground, OX - 32, OY - 32, W + 64, H + 64, 0.2);
+    // Camino, casillas, marcas del tipo y terreno, todo en un solo dibujo (tdGround.ts)
+    const lv = isLevelMap(this.map) ? this.map : null;
+    const look = { floor: biome.colors.floor, rock: biome.colors.rock, rockTop: biome.colors.rockTop, theme: lv?.theme, terrain: lv?.terrain, seed: this.args.mapIdx * 977 + this.args.level * 31 };
+    const soil = boardTexture(this, 'td-suelo', () => tdGroundPixels(this.map, look));
+    this.add.image(OX, OY, soil).setOrigin(0).setScale(CELL / TD_ART).setDepth(0.2);
+    this.events.once('shutdown', () => this.textures.remove(soil));
+    this.stage = new TdStage(this, GEO, this.map.biome, this.basePos(), roadArrow(this.map.biome));
     // Las rocas nuevas del nivel salen como obstáculos del tipo tema (lápidas, bloques de hielo, rocas de magma…)
     const lm = isLevelMap(this.map) ? this.map : null;
     const themed = lm && hasThemeProp(lm.theme) ? lm : null;
     for (const b of this.map.blocked) {
       if (themed && themed.rocks.some((r) => r.x === b.x && r.y === b.y)) {
-        drawThemeProp(this.add.graphics().setDepth(10 + b.y), themed.theme, sx(b.x) + CELL / 2, sy(b.y) + CELL - 4);
+        this.stage.prop(themed.theme, b);
         continue;
       }
       addRock(this, biome, sx(b.x), sy(b.y), CELL, (b.x * 73856093) ^ (b.y * 19349663)).setDepth(10 + b.y);
@@ -623,7 +629,6 @@ export class TowerDefenseScene extends Phaser.Scene {
       this.soulCells = lm.terrain.filter((q) => TERRAIN_FX[q.kind].hide).map((q) => ({ x: sx(q.x) + CELL / 2, y: sy(q.y) + CELL / 2 }));
     }
     this.freeCells = buildableCells(this.map);
-    this.decor = pickDecor(this.map, this.freeCells, GEO);
     this.ambient = this.add.graphics().setDepth(0.3);
     this.towerG = this.add.graphics().setDepth(0.6);
     this.auraG = stageGraphics(this, 1.6);
@@ -2063,7 +2068,9 @@ export class TowerDefenseScene extends Phaser.Scene {
       const bob = fly * 5;
       v.spr.setPosition(p.x, p.y + bob).setDepth(10 + e.y + (e.def.air ? 20 : 0));
       if (e.def.air) v.spr.setRotation(lowFx() ? 0 : Math.sin(time / 330 + v.bob) * 0.08);
-      v.shadow.setPosition(p.x, OY + e.y * CELL + 10).setDepth(2);
+      const feet = !e.def.air ? feetOf(v.spr) : null;
+      const groundY = feet ? v.spr.y + (feet.bottom - v.spr.originY * v.spr.frame.height) * v.spr.scaleY : OY + e.y * CELL + 10;
+      v.shadow.setPosition(feet ? v.spr.x + (feet.cx - v.spr.originX * v.spr.frame.width) * v.spr.scaleX : p.x, groundY).setDepth(2);
       if (e.def.air) sizeShadow(v.shadow, v.shadowSize[0] * (1 + fly * 0.12), v.shadowSize[1] * (1 + fly * 0.12)).setAlpha(0.5 + fly * 0.1);
       const row = dir8Row(e.dx, e.dy, v.row);
       if (row !== v.row && v.pmd) {
@@ -2145,6 +2152,13 @@ export class TowerDefenseScene extends Phaser.Scene {
       v.spr.setScale((46 / Math.max(1, v.spr.width)) * (key === tdIconKey('ball') ? 0.7 : 1.4));
       v.pmd = false;
     }
+    v.foot = this.footOf(v.spr);
+  }
+
+  /** Del ancla a los pies en el fotograma que tiene puesto (si no se puede leer el dibujo, lo de siempre). */
+  private footOf(spr: Phaser.GameObjects.Sprite): number {
+    const f = feetOf(spr);
+    return f ? (f.bottom - spr.originY * spr.frame.height) * spr.scaleY : 6;
   }
 
   private syncTowers() {
@@ -2156,7 +2170,7 @@ export class TowerDefenseScene extends Phaser.Scene {
       const cy = sy(t.y) + CELL / 2;
       if (!v) {
         const spr = this.add.sprite(cx, cy, '__MISSING').setOrigin(0.5, 0.7);
-        v = { spr, row: 0, id: 0, pmd: false };
+        v = { spr, row: 0, id: 0, pmd: false, foot: 0 };
         this.setTowerSprite(v, t.evolved ?? t.mon.id);
         this.towerViews.set(t.id, v);
         if (!lowFx()) {
@@ -2166,7 +2180,7 @@ export class TowerDefenseScene extends Phaser.Scene {
           this.tweens.add({ targets: spr, scaleX: s0x, scaleY: s0y, duration: 260, ease: 'Back.easeOut' });
         }
       }
-      v.spr.setPosition(cx, cy + 6).setDepth(10 + t.y + 0.5);
+      v.spr.setPosition(cx, cy + 12 - v.foot).setDepth(10 + t.y + 0.5);
       const row = dir8Row(Math.cos(t.facing), Math.sin(t.facing), v.row);
       if (row !== v.row) {
         v.row = row;
@@ -2212,14 +2226,16 @@ export class TowerDefenseScene extends Phaser.Scene {
   private drawAmbient(t: number) {
     const g = this.ambient;
     g.clear();
-    // Huellas solo por las rutas abiertas (las selladas o con barricada, quietas)
-    const open = this.td.openRoutes();
-    drawFlow(g, open.length === this.map.paths.length ? this.map : { ...this.map, paths: open.map((i) => this.map.paths[i]) }, this.map.biome, GEO, t);
-    drawDecor(g, this.map.biome, this.decor, t);
     if (isLevelMap(this.map)) drawThemeAmbient(g, this.map.theme, this.motes, { x: OX, y: OY, w: TD_COLS * CELL, h: TD_ROWS * CELL }, t, this.soulCells);
-    for (const c of this.openEntries()) drawPortal(g, sx(c.x) + CELL / 2, sy(c.y) + CELL / 2, 0xb08aff, t);
-    const b = this.basePos();
-    drawBase(g, b.x, b.y, t, this.td.hp / this.td.maxHp, this.baseFlash, this.map.biome);
+    // Rutas selladas (se abren más adelante) o cerradas con barricada
+    const wave = Math.max(1, this.td.phase === 'prep' ? this.td.wave + 1 : this.td.wave);
+    const gates = this.td.map.routes.flatMap((r, i) => (r.gate && (r.opensAt > wave || this.td.barricades[i]) ? [{ ...r.gate, left: r.opensAt > wave ? 0 : this.td.barricades[i] }] : []));
+    this.stage.update(t, {
+      hp: this.td.hp / this.td.maxHp, flash: this.baseFlash, entries: this.openEntries(), gates, traps: this.td.traps,
+      // Flechas solo por las rutas abiertas
+      routes: this.td.openRoutes().map((i) => this.map.paths[i]),
+      towers: this.td.towers.map((w) => ({ id: w.id, x: sx(w.x) + CELL / 2, y: sy(w.y) + CELL / 2 + 8, rarity: RARITY_COLORS[w.mon.rarity], level: w.level, branch: w.branch, selected: w.id === this.selected })),
+    });
   }
 
   /** Entradas de las rutas abiertas ahora (las selladas no tienen portal). */
@@ -2239,20 +2255,9 @@ export class TowerDefenseScene extends Phaser.Scene {
     const g = this.towerG;
     g.clear();
     this.auraG.clear();
-    // Rutas selladas (se abren más adelante) o cerradas con barricada
-    const wave = Math.max(1, this.td.phase === 'prep' ? this.td.wave + 1 : this.td.wave);
-    this.td.map.routes.forEach((r, i) => {
-      if (!r.gate) return;
-      const cx = sx(r.gate.x) + CELL / 2;
-      const cy = sy(r.gate.y) + CELL / 2;
-      if (r.opensAt > wave) drawGate(g, cx, cy, 'sealed', 0, t);
-      else if (this.td.barricades[i]) drawGate(g, cx, cy, 'barricade', this.td.barricades[i], t);
-    });
-    for (const tr of this.td.traps) drawTrap(g, sx(tr.x) + CELL / 2, sy(tr.y) + CELL / 2 + 4, tr.kind, tr.uses, t);
     for (const tw of this.td.towers) {
       const cx = sx(tw.x) + CELL / 2;
       const cy = sy(tw.y) + CELL / 2 + 10;
-      drawPedestal(g, cx, cy, RARITY_COLORS[tw.mon.rarity], tw.level, tw.branch, tw.id === this.selected, t);
       if (tw.level >= MEGA_LEVEL) drawMegaAura(this.auraG, cx, cy - 2, t);
       else if (tw.level >= MAX_TOWER_LEVEL) drawAura(this.auraG, cx, cy - 2, typeColor(tw.mon.types[0]), t, tw.evolved !== null);
     }

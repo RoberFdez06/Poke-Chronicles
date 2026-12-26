@@ -3,7 +3,7 @@
 // del Centro. La forja y el santuario son los decorados de siempre (stage.ts). Solo dibujo; los sitios, en towerExtras.
 import Phaser from 'phaser';
 import { TOWER_HALL } from '../../level/towerExtras';
-import { banner, brazier, column, dark, INK, lite, mix, person, type Pix, pot, rug, sack, slabs } from './pix';
+import { banner, brazier, column, dark, INK, lite, mix, person, type Pix, pot, rug, sack } from './pix';
 import { pixTexture } from './pixTexture';
 import { Q, stageAnim } from './stage';
 
