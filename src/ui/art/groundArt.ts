@@ -174,16 +174,49 @@ export function trailPixels(kind: Trail, e: Exits, seed: number): Painted {
 
 // --- Luz de la sala ---
 
-/** Los bordes del suelo más oscuros, sobre todo bajo la pared de arriba, en escalones tramados. `c`: color de la sombra; `k`: fuerza. */
-export function shadePixels(c: number, k: number): Painted {
-  const b = new Board(ROOM_W, ROOM_H);
-  // Cuánto oscurece una pared a `d` píxeles
-  const side = (d: number) => 0.27 * Math.max(0, 1 - d / 68) ** 1.25 + 0.1 * Math.max(0, 1 - d / 15);
-  const top = (d: number) => 0.3 * Math.max(0, 1 - d / 72) ** 1.25 + 0.17 * Math.max(0, 1 - d / 18);
-  for (let y = 0; y < ROOM_H; y++) for (let x = 0; x < ROOM_W; x++) {
-    const a = 1 - (1 - top(y)) * (1 - side(ROOM_H - 1 - y) * 0.85) * (1 - side(x)) * (1 - side(ROOM_W - 1 - x));
-    const step = b.step((a / 0.045) * 1.02 + 0.2, x, y, 12, 1);
-    if (step) b.px[y * ROOM_W + x] = veil(c, step * 0.045 * k);
+// Cuánto oscurece una pared a `d` píxeles: las de los lados y, más, la de arriba
+const sideShade = (d: number) => 0.27 * Math.max(0, 1 - d / 68) ** 1.25 + 0.1 * Math.max(0, 1 - d / 15);
+const topShade = (d: number) => 0.3 * Math.max(0, 1 - d / 72) ** 1.25 + 0.17 * Math.max(0, 1 - d / 18);
+
+/** Una casilla de una sala grande vista por la sombra: lados sin pared, salientes (esquinas en las que la pared da la vuelta) y medio hueco hasta la vecina. */
+export interface ShadeCell {
+  left?: boolean;
+  right?: boolean;
+  up?: boolean;
+  down?: boolean;
+  tips?: readonly ('nw' | 'ne' | 'sw' | 'se')[];
+  gapX: number;
+  gapY: number;
+}
+
+/**
+ * Los bordes del suelo más oscuros, sobre todo bajo la pared de arriba, en escalones tramados. `c`: color de la sombra;
+ * `k`: fuerza. En una sala grande, cada casilla pinta también la mitad del hueco que la une con cada vecina, y casan.
+ */
+export function shadePixels(c: number, k: number, cell?: ShadeCell): Painted {
+  const [l, r] = [cell?.left ? cell.gapX : 0, cell?.right ? cell.gapX : 0];
+  const [u, d] = [cell?.up ? cell.gapY : 0, cell?.down ? cell.gapY : 0];
+  const [W, H] = [ROOM_W + l + r, ROOM_H + u + d];
+  const b = new Board(W, H);
+  const tips = (cell?.tips ?? []).map((t) => ({ x: t[1] === 'w' ? 0 : ROOM_W, y: t[0] === 'n' ? 0 : ROOM_H, w: t[1] === 'w' ? 1 : -1, n: t[0] === 'n' }));
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const [x, y] = [i - l, j - u];
+    let lit = 1;
+    if (!cell?.up) lit *= 1 - topShade(y);
+    if (!cell?.down) lit *= 1 - sideShade(ROOM_H - 1 - y) * 0.85;
+    if (!cell?.left) lit *= 1 - sideShade(x);
+    if (!cell?.right) lit *= 1 - sideShade(ROOM_W - 1 - x);
+    for (const t of tips) {
+      // Lejos de la pared en cada dirección; las dos por dentro: ya es pared
+      const [dx, dy] = [(x + 0.5 - t.x) * t.w, (y + 0.5 - t.y) * (t.n ? 1 : -1)];
+      if (dx < 0 && dy < 0) continue;
+      const far = Math.hypot(Math.max(0, dx), Math.max(0, dy));
+      if (far > 72) continue;
+      const v = far ? (Math.max(0, dy) / far) ** 2 : 1;
+      lit *= 1 - (v * (t.n ? topShade(far) : sideShade(far) * 0.85) + (1 - v) * sideShade(far));
+    }
+    const step = b.step(((1 - lit) / 0.045) * 1.02 + 0.2, x + 128, y + 128, 12, 1);
+    if (step) b.px[j * W + i] = veil(c, step * 0.045 * k);
   }
   return out(b);
 }

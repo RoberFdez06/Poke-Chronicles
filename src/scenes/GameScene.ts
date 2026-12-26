@@ -222,8 +222,9 @@ import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
 import { bakeFloor, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
 import { addFissure, addGrass, addPillar, addPools, addRock, addStubble, addTileWarn, arenaLook, dropRock, hazardLook, leafBurst } from '../ui/art/obstacles';
 import type { OpenSides } from '../ui/art/poolArt';
-import { addOutside, decorateRoom } from '../ui/art/roomDecor';
-import { WALL_OVER, WALL_T } from '../ui/art/roomWalls';
+import { addOutside, decorateRoom, midGaps } from '../ui/art/roomDecor';
+import { WALL_T } from '../ui/art/roomWalls';
+import { addWallStrip } from '../ui/art/wallSet';
 import { drawGlitchFigure, drawTruck, glitchFlash } from '../ui/art/easterArt';
 import { buildCenterArt, type CenterArt } from '../ui/art/centerArt';
 import { evolveMagikarp, GYARADOS, MAGIKARP, MAGIKARP_PRICE, MEW_CHANCE, OAK_LINE, secretVariant, sellsMagikarp } from '../data/easterEggs';
@@ -4195,7 +4196,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const nb = (d: Dir) => this.floor.rooms[room.doors[d]!];
     const left = m('left');
     const up = m('up');
+    // La pared da la vuelta donde esta casilla sigue por dos lados y en la diagonal no hay sala del mismo grupo
+    const tips = (['nw', 'ne', 'sw', 'se'] as const).filter((t) => {
+      const [v, h] = [t[0] === 'n' ? 'up' : 'down', t[1] === 'w' ? 'left' : 'right'] as const;
+      return m(v) && m(h) && !this.floor.rooms.some((o) => o.group === room.group && o.gx === nb(h).gx && o.gy === nb(v).gy);
+    });
     return {
+      tips,
       left,
       right: m('right'),
       up,
@@ -4352,7 +4359,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.add.tileSprite(i.x0, i.y0, ROOM.w, ROOM.h, this.floorKey).setOrigin(0).setTileScale(ts).setTilePosition(i.x0 / ts, i.y0 / ts).setDepth(0);
     // Paisaje alrededor, manchas, detalles y sombras del bioma (supervisor)
     const exits = Object.fromEntries(DIRS.map((d) => [d, room.doors[d] !== undefined && !this.mergedSide(room, d) && !this.isHiddenDoor(room.id, d)]));
-    decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room), exits);
+    // Una puerta oculta deja también su hueco en la pared: lo tapa `buildSecretWall` con otro trozo igual
+    const holes = Object.fromEntries(DIRS.map((d) => [d, room.doors[d] !== undefined && !this.mergedSide(room, d)]));
+    decorateRoom(this, this.biome, { x: room.gx * VIEW.w, y: room.gy * VIEW.h, w: VIEW.w, h: VIEW.h }, i, WALL, this.floorSeed * 31 + room.id, ts * 2.4, this.decorOpen(room), exits, midGaps(i, holes));
     if (room.kind === 'item' || room.kind === 'secret') this.addStage(room.id, 'item', i.cx, i.cy);
     else if (room.kind === 'challenge') this.addStage(room.id, 'challenge', i.cx, i.cy);
 
@@ -4461,15 +4470,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
 
   /** Hueco de puerta con su marco (la luz y el dibujo del umbral dicen adónde lleva) y sus hojas para cerrarla en combate. */
-  private drawDoor(room: Room, d: Dir, late = false) {
+  private drawDoor(room: Room, d: Dir) {
     const r = this.doorRect(room, d);
-    if (late) {
-      // Abierta con una bomba: el suelo tapa también lo que la pared asomaba delante del hueco
-      const o = (WALL_OVER * WALL) / WALL_T;
-      const [x, y] = [r.x - (d === 'right' ? o : 0), r.y - (d === 'down' ? o : 0)];
-      const [w, h] = [r.w + (r.w < r.h ? o : 0), r.h + (r.w < r.h ? 0 : o)];
-      this.add.tileSprite(x, y, w, h, this.floorKey).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((x * ART_TILE) / TILE, (y * ART_TILE) / TILE).setDepth(0.36);
-    }
     const y = r.y + (d === 'up' ? PORCH : 0);
     this.add.tileSprite(r.x, y, r.w, r.h, this.floorKey).setOrigin(0).setTileScale(TILE / ART_TILE).setTilePosition((r.x * ART_TILE) / TILE, (y * ART_TILE) / TILE).setDepth(0.4);
     const to = this.floor.rooms[room.doors[d]!].kind;
@@ -4497,7 +4499,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Trozo de pared que tapa una puerta oculta, roto en la sala desde la que se puede encontrar: la pista para usar ahí una bomba. */
   private buildSecretWall(room: Room, d: Dir) {
     const r = this.doorRect(room, d);
+    const i = this.interior(room);
     const objs: Phaser.GameObjects.GameObject[] = [this.addWall(r.x, r.y, r.w, r.h)];
+    // La pared de arriba sigue detrás de la portada; en las demás hay un hueco que tapar
+    if (d === 'down') objs.push(...addWallStrip(this, this.biome, d, r.x, r.x + r.w, i.y1, 0.312, WALL / WALL_T));
+    else if (d !== 'up') objs.push(...addWallStrip(this, this.biome, d, r.y, r.y + r.h, d === 'left' ? i.x0 : i.x1, 0.31, WALL / WALL_T));
     if (room.kind !== 'secret') objs.push(addCrack(this, r, d, this.biome.colors.wall));
     this.secretWalls.set(doorKey(room.id, d), objs);
   }
@@ -4524,7 +4530,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Lo nuevo (suelo del hueco y marco) es de ESA sala: se apunta en roomObjs para que el filtro de cámara lo
       // oculte desde las demás. Antes quedaba suelto y se veía flotando en el vacío junto a la sala actual.
       const before = this.children.list.length;
-      this.drawDoor(rm, dir, true);
+      this.drawDoor(rm, dir);
       const objs = this.roomObjs.get(rm.id);
       if (objs) objs.push(...this.children.list.slice(before));
       const block = this.doorMap.get(k);

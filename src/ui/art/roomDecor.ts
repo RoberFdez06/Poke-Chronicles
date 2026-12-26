@@ -211,7 +211,8 @@ function addWallLights(scene: Phaser.Scene, b: BiomeLook, room: Rect, wall: numb
   return { lights, pool: pools.length ? scene.add.container(0, 0, pools).setDepth(0.28) : undefined };
 }
 
-const midGaps = (room: Rect, exits: Exits): Gaps => Object.fromEntries((['up', 'down', 'left', 'right'] as const).filter((d) => exits[d]).map((d) => {
+/** Los huecos de una sala: en medio de cada lado con salida. */
+export const midGaps = (room: Rect, exits: Exits): Gaps => Object.fromEntries((['up', 'down', 'left', 'right'] as const).filter((d) => exits[d]).map((d) => {
   const c = d === 'up' || d === 'down' ? (room.x0 + room.x1) / 2 : (room.y0 + room.y1) / 2;
   return [d, [[c - DOOR / 2, c + DOOR / 2]]];
 }));
@@ -239,6 +240,8 @@ export function decorateRoom(
     bottomLeft?: boolean;
     rightUp?: boolean;
     leftUp?: boolean;
+    /** Esquinas de esta casilla en las que la pared da la vuelta: abierta a los dos lados y sin sala en la diagonal. */
+    tips?: readonly ('nw' | 'ne' | 'sw' | 'se')[];
   } = {},
   /** Lados con una puerta a la vista: de una a otra van los caminos. */
   exits: Exits = {},
@@ -249,7 +252,8 @@ export function decorateRoom(
 ) {
   const r = rng(seed * 7919 + 13);
   // Paisaje de fuera, detrás de todo (solo por donde asoma: el resto lo tapan la pared y el suelo)
-  for (const f of ringRects(cell, room.x0 - wall - cell.x, room.y0 - wall - cell.y)) addOutside(scene, b, f.x, f.y, f.w, f.h, -1, cell);
+  // Se mete un poco bajo la pared: si no, según el zoom, se abre una raya negra entre los dos
+  for (const f of ringRects(cell, room.x0 - wall - cell.x + 3, room.y0 - wall - cell.y + 3)) addOutside(scene, b, f.x, f.y, f.w, f.h, -1, cell);
 
   const w = room.x1 - room.x0;
   const h = room.y1 - room.y0;
@@ -282,8 +286,6 @@ export function decorateRoom(
   // (`extR`, `extD`) y no pinta nada en los lados unidos: así sombras, viñeta y paredes siguen sin cortes.
   const extR = open.right ? cell.w - w : 0;
   const extD = open.down ? cell.h - h : 0;
-  const W2 = w + extR;
-  const H2 = h + extD;
   const gapX = cell.w - w;
   const gapY = cell.h - h;
   // Esquinas interiores de las salas en L: este lado sigue por encima del hueco de la casilla vecina
@@ -296,14 +298,13 @@ export function decorateRoom(
   // ve como franjas grises sucias: ahí la sombra es azulada y más suave
   const snowy = lum(b.colors.floor) > 0.8;
   const dim = snowy ? shade(b.colors.wall, 0.1) : 0x000000;
+  const strength = snowy ? 0.7 : 1;
   const whole = !open.up && !open.down && !open.left && !open.right;
-  if (whole) scene.add.image(room.x0, room.y0, boardTexture(scene, `luz-sala-${dim.toString(16)}`, () => shadePixels(dim, snowy ? 0.7 : 1))).setOrigin(0).setDisplaySize(w, h).setDepth(0.29);
-  const sh = scene.add.graphics().setDepth(0.3);
-  for (let s = 0; s < (whole ? 0 : 4); s++) {
-    if (!open.up) sh.fillStyle(0x000000, 0.16 - s * 0.035).fillRect(room.x0 - tl, room.y0 + s * scale * 2, W2 + tl, scale * 2);
-    if (!open.left) sh.fillStyle(0x000000, 0.1 - s * 0.022).fillRect(room.x0 + s * scale * 2, room.y0 - lu, scale * 2, H2 + lu);
-    if (!open.right) sh.fillStyle(0x000000, 0.1 - s * 0.022).fillRect(room.x1 - (s + 1) * scale * 2, room.y0 - ru, scale * 2, H2 + ru);
-  }
+  const [halfX, halfY] = [gapX / 2, gapY / 2];
+  const sides = { left: open.left, right: open.right, up: open.up, down: open.down, tips: open.tips, gapX: halfX / GP, gapY: halfY / GP };
+  const tag = whole ? '' : `-${(['left', 'right', 'up', 'down'] as const).map((d) => (open[d] ? d[0] : '')).join('')}-${(open.tips ?? []).join('')}`;
+  scene.add.image(room.x0 - (open.left ? halfX : 0), room.y0 - (open.up ? halfY : 0), boardTexture(scene, `luz-sala-${dim.toString(16)}${tag}`, () => shadePixels(dim, strength, whole ? undefined : sides)))
+    .setOrigin(0).setDisplaySize(w + (open.left ? halfX : 0) + (open.right ? halfX : 0), h + (open.up ? halfY : 0) + (open.down ? halfY : 0)).setDepth(0.29);
   // Las paredes: tiras del bioma partidas en las puertas. En las salas grandes cada casilla pinta hasta la siguiente
   const px = wall / WALL_T;
   const cut = porches ? {} : gaps;
@@ -319,18 +320,7 @@ export function decorateRoom(
   if (!open.down && !open.left) addWallCorner(scene, b, 'sw', room.x0, room.y1, 0.33, px);
   if (!open.down && !open.right) addWallCorner(scene, b, 'se', room.x1, room.y1, 0.33, px);
   // Salientes de las salas en L: aquí la pared da la vuelta hacia la casilla vecina
-  for (const [x, y, dx, dy, on] of [[room.x0, room.y0, -1, -1, tl], [room.x0, room.y1, -1, 1, bl], [room.x1, room.y0, 1, -1, ru]] as const) if (on) addWallTip(scene, b, x, y, dx, dy, 0.335, px);
-  // En las salas grandes la luz va en franjas, porque sigue por el hueco que une una casilla con otra
-  const vig = scene.add.graphics().setDepth(0.29);
-  // Seis franjas por lado, cada una con la sombra que le toca (y no seis velos uno encima de otro, que pintaban de más)
-  for (let s = 0; s < (whole ? 0 : 6); s++) {
-    const d = s * 14;
-    vig.fillStyle(dim, 1 - (1 - (snowy ? 0.035 : 0.05)) ** (6 - s));
-    if (!open.up) vig.fillRect(room.x0 - tl, room.y0 + d, W2 + tl, 14);
-    if (!open.down) vig.fillRect(room.x0 - bl, room.y1 - d - 14, W2 + bl, 14);
-    if (!open.left) vig.fillRect(room.x0 + d, room.y0 - lu, 14, H2 + lu);
-    if (!open.right) vig.fillRect(room.x1 - d - 14, room.y0 - ru, 14, H2 + ru);
-  }
+  for (const t of open.tips ?? []) addWallTip(scene, b, t[1] === 'w' ? room.x0 : room.x1, t[0] === 'n' ? room.y0 : room.y1, t[1] === 'w' ? -1 : 1, t[0] === 'n' ? -1 : 1, 0.335, px);
   // Adornos y luces de la pared, y la vida de la sala (llamas, partículas del bioma, destellos)
   const { lights, pool } = addWallLights(scene, b, room, wall, open, gaps);
   addRoomAmbient(scene, b.id, OUTSIDE[b.id] ?? 'trees', cell, room, wall, scale, shiny, hot, lights, pool);

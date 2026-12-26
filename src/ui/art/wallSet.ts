@@ -39,5 +39,5 @@ export function addWallCorner(scene: Phaser.Scene, b: BiomeLook, corner: Corner,
 
 /** Saliente de la pared, con la punta en (x, y); `dx`, `dy`: hacia dónde queda la pared. */
 export function addWallTip(scene: Phaser.Scene, b: BiomeLook, x: number, y: number, dx: number, dy: number, depth: number, px: number): Phaser.GameObjects.Image {
-  return scene.add.image(x + dx * 14 * px, y + dy * 14 * px, boardTexture(scene, `saliente-${b.id}`, () => wallTipPixels(look(b)))).setDisplaySize(WALL_TIP * px, WALL_TIP * px).setDepth(depth);
+  return scene.add.image(x + dx * 9 * px, y + dy * 9 * px, boardTexture(scene, `saliente-${b.id}`, () => wallTipPixels(look(b)))).setDisplaySize(WALL_TIP * px, WALL_TIP * px).setDepth(depth);
 }

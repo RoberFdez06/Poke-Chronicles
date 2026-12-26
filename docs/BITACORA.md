@@ -3210,5 +3210,9 @@ puertas y las paredes, que el gameplay sea bonito».
 - **Detalles de suelo** (`groundArt.ts`), uno o dos por sala y solo de adorno: macizos de flores, corros de setas, fósiles, ceniza
   con ascuas, rayuela, toalla de playa, huellas en la nieve y constelaciones grabadas. Si les cae un muro encima no se dibujan.
 - **Sala del jefe** (`arenaRing.ts`): un ruedo de piedra del color del bioma alrededor del emblema.
+- **Salas en L**: la sombra del suelo sigue la pared también al dar la vuelta (`shadePixels` con `ShadeCell`; antes eran franjas
+  rectas con un cuadrado claro en la esquina) y el adorno del saliente va en la punta, no en medio de la pared.
+- **Puertas secretas**: la pared ya nace con el hueco y un trozo que lo tapa. Al volarlo queda la puerta limpia, sin el
+  rectángulo de suelo más claro que se veía delante.
 - Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
 - Sin dependencias nuevas.
