@@ -4,6 +4,8 @@
 // lea el almacenamiento nuevo.
 import { accountErrorMessage, firebaseConfigFrom, retryDelay } from '../data/account';
 import { withTimeout } from '../data/offline';
+import { accountStart } from '../data/session';
+import { sessionTraces, setDistrust } from '../boot/session';
 import { isAdminEmail, setAdminAccount } from '../data/admin';
 import { parseStringMap, sanitizeName, sanitizeStringMap } from '../data/safeData';
 import { DEV_LOCAL_FLAG, gameData, MemoryStorage, pickInitialData, setActiveStorage, SyncedStorage } from '../data/storage';
@@ -52,7 +54,18 @@ function localFlag(): boolean {
   }
 }
 
-async function loadFirebase(): Promise<Firebase> {
+/** Carga en marcha: dos que la pidan a la vez (la de fondo y la pantalla Cuenta) comparten la misma. */
+let loading: Promise<Firebase> | null = null;
+
+function loadFirebase(): Promise<Firebase> {
+  loading ??= startFirebase().catch((err) => {
+    loading = null; // para poder reintentar
+    throw err;
+  });
+  return loading;
+}
+
+async function startFirebase(): Promise<Firebase> {
   if (fb) return fb;
   const cfg = config();
   if (!cfg) throw new Error('Sin configuración de Firebase');
@@ -76,29 +89,57 @@ function firstUser(f: Firebase): Promise<import('firebase/auth').User | null> {
   });
 }
 
-/**
- * Al arrancar (main.ts, antes de crear el juego): decide el almacenamiento. Modo local de pruebas → navegador;
- * sin configuración o sin sesión → invitado (memoria); con sesión → su progreso de la nube.
- */
-export async function initAccount(): Promise<AccountInfo> {
-  if (localFlag()) {
-    setActiveStorage(localStorage);
-    info = { mode: 'local', configured: !!config() };
-    return info;
-  }
-  guest = new MemoryStorage();
-  setActiveStorage(guest);
-  info = { mode: 'guest', configured: !!config() };
-  if (!info.configured) return info;
+/** Carga Firebase y devuelve quién tiene la sesión abierta. Si no se puede, lo apunta en `info.error` y no hay nadie. */
+async function askFirebase(): Promise<{ f: Firebase; user: import('firebase/auth').User | null } | null> {
   try {
     const f = await withTimeout(loadFirebase(), 10_000, 'Firebase');
-    const user = await withTimeout(firstUser(f), 8000, 'Sesión');
-    if (user) await attach(f, user);
+    return { f, user: await withTimeout(firstUser(f), 8000, 'Sesión') };
   } catch (err) {
     console.warn('[Poké Chronicles] Cuentas no disponibles:', err);
     info = { ...info, error: accountErrorMessage(err) };
+    return null;
   }
+}
+
+/** Se arrancó como invitado sin preguntar a Firebase: queda comprobarlo (warmAccount). */
+let unasked = false;
+
+/**
+ * Al arrancar (main.ts): decide el almacenamiento. Modo local de pruebas → navegador; sin configuración o sin sesión →
+ * invitado (memoria); con sesión → su progreso de la nube. Hasta que se resuelve nadie puede empezar a jugar. Si es
+ * seguro que en este navegador no hay sesión (data/session.ts), no se espera a Firebase.
+ */
+export async function initAccount(): Promise<AccountInfo> {
+  const local = localFlag();
+  if (local) setActiveStorage(localStorage);
+  else setActiveStorage((guest = new MemoryStorage()));
+  info = { mode: local ? 'local' : 'guest', configured: !!config() };
+  if (local || !info.configured) return info;
+  if (accountStart(local, info.configured, await sessionTraces(PENDING_GUEST)) === 'guest') {
+    unasked = true;
+    return info;
+  }
+  const r = await askFirebase();
+  if (r?.user) {
+    await attach(r.f, r.user).catch((err) => {
+      console.warn('[Poké Chronicles] Cuentas no disponibles:', err);
+      info = { ...info, error: accountErrorMessage(err) };
+    });
+  } else if (r) setDistrust(false);
   return info;
+}
+
+/**
+ * Con el título ya en pantalla: trae Firebase para que la pantalla Cuenta responda igual que siempre y confirma que no
+ * había sesión. Devuelve `true` si resulta que sí (no debería pasar): entonces hay que recargar, y se esperará por ella.
+ */
+export async function warmAccount(): Promise<boolean> {
+  if (!unasked) return false;
+  unasked = false;
+  const r = await askFirebase();
+  if (!r?.user) return false;
+  setDistrust(true);
+  return true;
 }
 
 async function attach(f: Firebase, user: import('firebase/auth').User) {

@@ -1,7 +1,7 @@
-// Lo primero que se ejecuta: poco código, para pedir ya la fuente y la cuenta mientras llegan Phaser y el título
+// Lo primero que se ejecuta: poco código, para pedir ya la fuente y saber si hay sesión mientras llegan Phaser y el título
 // (boot/startGame.ts). Las demás pantallas vienen por detrás con el título ya pintado (boot/lateScenes.ts).
 import { loadThemeFont } from './ui/theme';
-import { initAccount } from './net/cloud';
+import { initAccount, warmAccount } from './net/cloud';
 
 // T42: caché persistente de PokeAPI, sprites y gritos (sirve lo ya visto al instante y sin conexión)
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -10,6 +10,15 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 // La fuente pixel se carga antes de pintar el título (Phaser no espera a las fuentes al dibujar texto). A la vez se
 // decide dónde se guarda (T45): invitado (memoria), cuenta (nube) o pruebas (navegador).
-const ready = Promise.all([loadThemeFont(), initAccount()]);
+const font = loadThemeFont();
+const account = initAccount();
 
-void import('./boot/startGame').then(({ startGame }) => startGame(ready));
+void import('./boot/startGame').then(({ startGame }) =>
+  startGame({
+    font,
+    account,
+    // Firebase, lo último: solo hace falta si un invitado abre la pantalla Cuenta. Si dijera que sí había sesión, se
+    // vuelve a cargar esperándola, pero solo si nadie ha empezado (si no, la próxima vez)
+    settled: (untouched) => void warmAccount().then((session) => session && untouched() && location.reload()),
+  }),
+);

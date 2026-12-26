@@ -16,6 +16,7 @@ import { boostedSize, mobileUi, parseFontPx, setMobileUi, viewportCssPerPx } fro
 import { H, U } from '../ui/layout';
 import { PLACEHOLDER_SPRITE } from '../data/offline';
 import { installErrorScreen } from '../ui/errorScreen';
+import { accountInfo } from '../net/cloud';
 import { LateScenes, loadScenes } from './lateScenes';
 
 // T30: los menús se escalan ×1,6875 desde su diseño de 960×640; para que el texto no se vea borroso, todos los
@@ -49,13 +50,47 @@ Phaser.Loader.LoaderPlugin.prototype.image = function (this: Phaser.Loader.Loade
   return loadImage.apply(this, args);
 };
 
-/** `waitFor`: la fuente y la cuenta (de dónde sale el progreso); el título espera por ellas. */
-export function startGame(waitFor: Promise<unknown>) {
+/** Último «efectos bajos» de quien tiene la sesión abierta aquí: el título sale antes de leer su progreso. */
+const LOW_FX_HINT = 'pokeisaacFxBajos';
+function lowHint(next?: boolean): boolean {
+  try {
+    if (next) localStorage.setItem(LOW_FX_HINT, '1');
+    else if (next === false) localStorage.removeItem(LOW_FX_HINT);
+    return localStorage.getItem(LOW_FX_HINT) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export interface BootWork {
+  /** La fuente de letra (o su plazo). */
+  font: Promise<unknown>;
+  /** Cuando se sabe dónde se guarda: navegador, invitado o la nube. */
+  account: Promise<unknown>;
+  /** Con el título pintado y todas las pantallas traídas. `untouched`: nadie ha pulsado nada todavía. */
+  settled(untouched: () => boolean): void;
+}
+
+export function startGame(o: BootWork) {
   // El audio se desbloquea con el primer clic, tecla o botón; la música empieza entonces
   initAudio();
   playMusic();
+  let accountReady = false;
+  let hint = lowHint();
   // Efectos bajos (N21): fundidos y fondos animados de los menús se apagan
-  setLowFxProbe(() => loadFx().low);
+  setLowFxProbe(() => {
+    if (!accountReady) return hint;
+    const { low } = loadFx();
+    const keep = low && accountInfo().mode === 'cloud';
+    if (keep !== hint) lowHint((hint = keep));
+    return low;
+  });
+  const account = o.account.then(() => {
+    accountReady = true;
+    // El volumen y las teclas, del almacenamiento que ha tocado (T45)
+    reloadAudioSettings();
+    refreshControls();
+  });
 
   trackInput();
   // Modo móvil (letra mínima y filas de menú más fáciles de tocar): solo en móvil o tableta táctil
@@ -102,18 +137,19 @@ export function startGame(waitFor: Promise<unknown>) {
   // Para las pruebas de navegador (npm run e2e): saber qué pantalla está activa
   (window as Window & { __POKEISAAC__?: Phaser.Game }).__POKEISAAC__ = game;
 
+  // El título, cuando están el juego y la fuente. Si aún no se sabe qué progreso toca (hay sesión y se está leyendo la
+  // nube), sale ya, pero no deja pasar hasta saberlo
   const ready = new Promise<void>((ok) => void game.events.once(READY, () => ok()));
-  void Promise.all([ready, waitFor]).then(() => {
-    // El volumen y las teclas, del almacenamiento que ha tocado (T45)
-    reloadAudioSettings();
-    refreshControls();
+  void Promise.all([ready, o.font]).then(() => {
     late.add([TitleScene]);
-    game.scene.start('Title');
+    game.scene.start('Title', accountReady ? {} : { account });
     // Barra con los botones del mando, siempre encima de los menús (se pone en cuanto llegue)
     game.scene.start('PadLegend');
-    game.events.once(Phaser.Core.Events.POST_RENDER, () => void loadScenes(game, late));
+    game.events.once(Phaser.Core.Events.POST_RENDER, () => void loadScenes(game, late).then(() => o.settled(() => title(game)?.untouched ?? false)));
   });
 }
+
+const title = (game: Phaser.Game) => (game.scene.isActive('Title') ? (game.scene.getScene('Title') as TitleScene) : undefined);
 
 /**
  * En pantalla completa el navegador usa Esc para salir y el juego no lo recibe. En Chrome y Edge,

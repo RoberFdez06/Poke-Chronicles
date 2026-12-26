@@ -28,13 +28,17 @@ export class TitleScene extends Phaser.Scene {
   private leaving = false;
   private readyAt = 0;
   private logo?: Logo;
+  /** Aún nadie ha pulsado nada. */
+  untouched = true;
 
   constructor() {
     super('Title');
   }
 
-  create() {
+  /** `account`: se está leyendo el progreso de la nube; el título se ve, pero no deja pasar hasta tenerlo. */
+  create({ account }: { account?: Promise<unknown> } = {}) {
     this.leaving = false;
+    this.untouched = true;
     fadeIn(this);
     // T30: como el resto de menús, en el espacio de diseño de 960×640 que la cámara escala a la pantalla
     fitDesign(this);
@@ -64,12 +68,14 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(6);
 
     // El navegador no deja sonar hasta que el jugador hace algo: si aún no puede, un primer "pulsa para empezar"
-    if (audioReady()) this.startIntro(ball, logo, sub, press);
-    else this.gate(() => this.startIntro(ball, logo, sub, press));
+    const intro = () => this.sys.isActive() && this.startIntro(ball, logo, sub, press);
+    if (!audioReady()) this.gate(intro, account);
+    else if (account) void account.then(intro);
+    else intro();
   }
 
   /** Pantalla previa (solo la primera vez): al pulsar se desbloquea el audio y empieza la intro con sonido. */
-  private gate(go: () => void) {
+  private gate(go: () => void, account?: Promise<unknown>) {
     const cover = this.add.rectangle(DCX, DCY, COVER_W + 4, COVER_H + 4, 0x0d1425, 0.42).setDepth(20).setInteractive();
     const icon = addIcon(this, DW / 2, DH * 0.42, 'pokeball', Math.round(5 * (DH / 640))).setDepth(21);
     this.tweens.add({ targets: icon, angle: { from: -8, to: 8 }, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -81,7 +87,12 @@ export class TitleScene extends Phaser.Scene {
     const start = () => {
       if (done) return;
       done = true;
-      void unlockAudio().then(() => {
+      this.untouched = false;
+      let known = !account;
+      void account?.then(() => (known = true));
+      window.setTimeout(() => !known && t.active && t.setText('Cargando tu partida…'), 500);
+      void Promise.all([unlockAudio(), account]).then(() => {
+        if (!cover.active) return;
         [cover, icon, t].forEach((o) => o.destroy());
         go();
       });
