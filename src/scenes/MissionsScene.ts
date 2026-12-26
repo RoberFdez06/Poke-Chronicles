@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { buildNpc } from '../ui/art/worldArt';
+import { Neighbour } from '../ui/art/folk';
 import { fitDesign } from '../ui/layout';
 import { fitTextLine } from '../ui/fitText';
 import { setHitRect } from '../ui/hitArea';
@@ -160,16 +160,16 @@ export class MissionsScene extends Phaser.Scene {
         }).setOrigin(0.5);
         continue;
       }
-      buildNpc(this, 84, y + 50, 3, 1, false);
-      this.add.text(124, y + 26, m.npc, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0, 0.5);
-      this.add.text(124, y + 56, `«${m.dialog}»`, { fontFamily: FONT, fontSize: '14px', fontStyle: 'italic', color: HEX.textSoft, wordWrap: { width: 760 } })
+      new Neighbour(this, 86, y + 108, a.id, { depth: 1, alert: false });
+      this.add.text(138, y + 26, m.npc, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0, 0.5);
+      this.add.text(138, y + 56, `«${m.dialog}»`, { fontFamily: FONT, fontSize: '14px', fontStyle: 'italic', color: HEX.textSoft, wordWrap: { width: 760 } })
         .setOrigin(0, 0.5);
-      this.add.text(124, y + 92, m.text, { fontFamily: FONT, fontSize: '17px', color: HEX.text }).setOrigin(0, 0.5);
+      this.add.text(138, y + 92, m.text, { fontFamily: FONT, fontSize: '17px', color: HEX.text }).setOrigin(0, 0.5);
       this.bar(560, y + 92, 160, a.n / m.goal);
       this.add.text(732, y + 92, `${a.n}/${m.goal}`, { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0, 0.5);
       addIcon(this, 812, y + 92, 'ticket', 1.5);
       this.add.text(830, y + 92, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
-      this.add.text(124, y + 118, a.runsLeft === 1 ? 'Caduca al acabar esta partida' : `Caduca en ${a.runsLeft} partidas`, {
+      this.add.text(138, y + 118, a.runsLeft === 1 ? 'Caduca al acabar esta partida' : `Caduca en ${a.runsLeft} partidas`, {
         fontFamily: FONT, fontSize: '13px', color: a.runsLeft === 1 ? HEX.bad : HEX.textSoft,
       }).setOrigin(0, 0.5);
     }

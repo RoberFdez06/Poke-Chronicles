@@ -430,10 +430,13 @@ function interior(p: Pix, kind: 'shop' | 'center', door: boolean) {
     }
     p.specks(0, 44, 400, 196, 260, ['#a06c3c', '#d09a64'], 0.6);
   } else {
-    for (let y = 44, j = 0; y < 240; y += 16, j++) for (let x = 0, i = 0; x < 400; x += 16, i++) {
-      const c = (i + j) % 2 ? '#fdf3f5' : '#f3d3dc';
-      p.r(x, y, 16, 16, c).r(x, y, 16, 1, '#ffffff').r(x, y + 15, 16, 1, dark(c, 0.1));
+    // Baldosas con la junta hundida, su brillo y un rombo donde se juntan cuatro
+    for (let y = 44, j = 0; y < 240; y += 20, j++) for (let x = 0, i = 0; x < 400; x += 20, i++) {
+      const c = (i + j) % 2 ? '#f8eaee' : ['#efcbd6', '#edc5d2', '#f1d0da'][(i * 7 + j * 3) % 3];
+      p.r(x, y, 20, 20, dark(c, 0.16)).r(x + 1, y + 1, 19, 19, c).r(x + 1, y + 1, 18, 1, lite(c, 0.7)).r(x + 1, y + 1, 1, 18, lite(c, 0.5)).r(x + 1, y + 19, 19, 1, dark(c, 0.09));
+      if (p.rnd() < 0.22) p.line(x + 5, y + 9, x + 9, y + 5, '#ffffff').line(x + 8, y + 10, x + 10, y + 8, '#ffffff');
     }
+    for (let y = 64; y < 240; y += 20) for (let x = 20; x < 400; x += 20) for (let k = -2; k <= 2; k++) p.r(x - 2 + Math.abs(k), y + k, 5 - Math.abs(k) * 2, 1, k < 0 ? '#e889a6' : '#d0607f');
   }
   p.r(0, 44, 400, 10, '#2a1840', 0.22);
   // Pared del fondo con zócalo, viga y papel pintado
@@ -499,22 +502,51 @@ function paintShop(p: Pix, door: boolean) {
 
 function paintCenter(p: Pix, door: boolean) {
   interior(p, 'center', door);
-  rug(p, 122, 112, 156, 44, '#e0507a', '#ffffff');
-  // Emblema en el suelo
-  pokeball(p, 200, 196, 22, '#f08aa4');
-  // Ventanas con cielo y botiquines
-  for (const x of [22, 262 + 60]) p.prop(() => {
-    p.box(x, 8, 56, 24, '#ffffff').r(x + 3, 11, 24, 18, '#9ad8ff').r(x + 29, 11, 24, 18, '#9ad8ff').r(x + 3, 22, 24, 7, '#7ac86a').r(x + 29, 20, 24, 9, '#7ac86a').r(x + 8, 14, 8, 2, '#ffffff').r(x + 36, 13, 9, 2, '#ffffff');
+  // La luz de las ventanas cae en el suelo
+  for (const x of [22, 322]) for (const dx of [0, 28]) for (let j = 0; j < 46; j++) p.r(x + dx + 6 + j * 0.5, 100 + j, 22, 1, '#fff8d0', 0.4 - j * 0.004);
+  rug(p, 118, 104, 164, 52, '#d8456f', '#ffe0b0');
+  // Emblema en el suelo, delante de la alfombra
+  p.oval(200, 197, 34, 26, '#1a1230', 0.12).oval(200, 195, 33, 25, '#d0607f').oval(200, 195, 31, 23, '#fff4e0').oval(200, 195, 29, 21, '#e8708f').oval(200, 195, 27, 19, '#fbdfe6');
+  for (let k = 0; k < 16; k++) p.r(200 + Math.cos((k / 16) * Math.PI * 2) * 30 - 1, 195 + Math.sin((k / 16) * Math.PI * 2) * 22, 2, 1, '#e8b84a');
+  pokeball(p, 200, 195, 15, '#f0708f');
+  // Ventanas con marco, paisaje y cortinas
+  for (const x of [22, 322]) p.prop(() => {
+    p.box(x, 5, 56, 28, '#fff6ea').r(x + 3, 8, 50, 21, '#8ad0fa').r(x + 3, 8, 50, 6, '#b4e4ff');
+    p.oval(x + 14, 14, 6, 2, '#ffffff').oval(x + 40, 12, 5, 2, '#ffffff');
+    // Colinas, solo hasta el alféizar
+    for (let i = 3; i < 53; i++) {
+      const [a, b] = [25 - 5 * Math.sin(i * 0.11 + 0.4), 24 - 6 * Math.sin(i * 0.09 + 2.6)];
+      p.r(x + i, b, 1, 29 - Math.round(b), '#58a44e').r(x + i, a, 1, 29 - Math.round(a), '#7cc862').r(x + i, a, 1, 1, '#a4e07c');
+    }
+    p.r(x + 27, 8, 2, 21, '#fff6ea').r(x + 3, 18, 50, 1, '#fff6ea').r(x, 29, 56, 4, '#e8d0b8').r(x, 29, 56, 1, '#ffffff');
+    for (const s of [0, 1]) for (let j = 0; j < 22; j++) p.r(s ? x + 53 - Math.max(3, 9 - j * 0.35) : x + 3, 7 + j, Math.max(3, 9 - j * 0.35), 1, j % 5 === 4 ? '#e06a8c' : '#f48aa8');
+    p.r(x - 1, 4, 58, 3, '#c9942c').r(x - 1, 4, 58, 1, '#ffe48a');
   });
-  for (const x of [98, 270]) p.prop(() => p.box(x, 9, 30, 21, '#ffffff').r(x + 12, 12, 6, 15, '#e8505b').r(x + 7, 17, 16, 5, '#e8505b'));
-  // Sofás, plantas y estanterías
+  // Corazones luminosos y tablón de avisos
+  for (const x of [98, 278]) p.prop(() => {
+    p.box(x, 7, 26, 24, '#ffffff').r(x + 2, 9, 22, 20, '#ffe6ee');
+    p.stamp(x + 5, 12, ['..rrr...rrr..', '.rwwrr.rrrrr.', 'rwwrrrrrrrrrr', 'rwrrrrrrrrrrd', 'rrrrrrrrrrrrd', '.rrrrrrrrrrd.', '..rrrrrrrrd..', '...rrrrrrd...', '....rrrrd....', '.....rrd.....', '......d......'], { r: '#ff5a78', w: '#ffd8e0', d: '#c8344a' });
+  });
+  // Sofás con cojines y patas
   for (const x of [22, 318]) p.prop(() => {
-    p.box(x, 66, 60, 14, '#5a8ae0').box(x, 78, 60, 12, '#7aa8f4').box(x - 4, 72, 7, 20, '#4a74c8').box(x + 57, 72, 7, 20, '#4a74c8').r(x + 30, 78, 1, 11, '#4a74c8').box(x + 8, 70, 13, 10, '#ffd34d');
-  }, [x + 30, 93, 34]);
-  pot(p, 20, 222, '#3f9d4a', '#ff8fb8');
-  pot(p, 380, 222, '#3f9d4a', '#ff8fb8');
-  pot(p, 96, 82);
-  pot(p, 304, 82);
+    p.box(x, 62, 60, 17, '#4f7fd8').r(x + 2, 64, 56, 2, '#8ab4ff');
+    for (const s of [0, 1]) p.box(x + 1 + s * 29, 76, 29, 11, '#6f9ff0').r(x + 3 + s * 29, 77, 24, 2, '#a8c8ff');
+    p.box(x, 87, 60, 5, '#3f68bc').box(x - 5, 69, 8, 23, '#3f6cc8').r(x - 4, 70, 5, 2, '#8ab4ff').box(x + 57, 69, 8, 23, '#3f6cc8').r(x + 58, 70, 5, 2, '#8ab4ff');
+    p.r(x - 3, 92, 4, 2, '#6b3f22').r(x + 59, 92, 4, 2, '#6b3f22');
+    p.box(x + 6, 67, 13, 11, '#ffd34d').r(x + 9, 70, 7, 1, '#e8a02a').r(x + 9, 73, 7, 1, '#e8a02a').box(x + 42, 68, 12, 10, '#ff8ab4').r(x + 46, 71, 4, 3, '#ffffff');
+  }, [x + 30, 94, 36]);
+  // Mesitas con revistas y un botellón de agua
+  for (const x of [54, 346]) p.prop(() => {
+    p.r(x - 13, 120, 2, 8, '#8a5a34').r(x + 12, 120, 2, 8, '#8a5a34').oval(x, 118, 18, 7, '#8a5a34').oval(x, 116, 18, 7, '#d8a870').oval(x, 115, 16, 5, '#e8c090');
+    p.box(x - 10, 111, 9, 6, '#5a9ae8').r(x - 8, 113, 5, 1, '#ffffff').box(x + 1, 113, 9, 5, '#e8646a').r(x + 3, 115, 5, 1, '#ffffff');
+  }, [x, 128, 19]);
+  p.prop(() => p.box(112, 58, 14, 20, '#e8ecf8').r(114, 64, 4, 3, '#e8434a').r(120, 64, 4, 3, '#4a90d8').r(114, 70, 10, 5, '#8a96b8').box(114, 44, 10, 14, '#9adcff').r(116, 46, 2, 9, '#ffffff').r(115, 42, 8, 3, '#4a90d8'), [119, 79, 9]);
+  pot(p, 20, 226, '#3f9d4a', '#ff8fb8');
+  pot(p, 380, 226, '#3f9d4a', '#ff8fb8');
+  pot(p, 38, 230, '#4aa858', '#ffd34d');
+  pot(p, 362, 230, '#4aa858', '#ffd34d');
+  pot(p, 97, 86);
+  pot(p, 303, 86);
 }
 
 /** Lo que se mueve en un decorado; todo en un solo Graphics que se repinta a saltos. (x, y) = centro en el mundo. */

@@ -75,7 +75,7 @@ export class GardenScene extends Phaser.Scene {
       const x = plotX(k) - PLOT.w / 2;
       const p = this.garden.plots[k];
       drawBox(g, x, PLOT.y - PLOT.h / 2, PLOT.w, PLOT.h, { radius: 14, selected: k === this.plotSel });
-      L.add(addGardenPlot(this, plotX(k), PLOT.y - 20, PLOT.w - 40, p, !!p && isRipe(p)));
+      L.add(addGardenPlot(this, plotX(k), PLOT.y + 50, p, !!p && isRipe(p)));
       if (p) {
         const b = GARDEN_BERRIES[p.berry];
         const ripe = isRipe(p);

@@ -103,7 +103,7 @@ import { reportError } from '../ui/errorScreen';
 import { keyCode } from '../ui/keys';
 import { keyLabel, type Action } from '../data/keybinds';
 import { currentInput } from '../ui/inputMode';
-import { ACHIEVEMENTS, lockedItems, rewardText, type MissionEvent } from '../data/missions';
+import { ACHIEVEMENTS, lockedItems, offerNpcMission, rewardText, type MissionEvent } from '../data/missions';
 import {
   attackInterval,
   bossPhase,
@@ -211,7 +211,7 @@ import { heavyCastFx } from '../ui/art/flowFx';
 import { addPedestal, liftUp, type LiftLook, moveIcon, socket } from '../ui/art/skillArt';
 import { megaBlastFx, reactionChain, reactionFx } from '../ui/art/reactionFx';
 import { shinyChainBadge } from '../ui/art/shinyChainArt';
-import { buildClue, buildNpc } from '../ui/art/worldArt';
+import { anyFolk, Neighbour } from '../ui/art/folk';
 import { buildShopArt, type ShopArt } from '../ui/art/shopArt';
 import { buildPiece, buildStage, type StageId } from '../ui/art/stage';
 import { Plaque, type PlaqueOptions } from '../ui/art/plaque';
@@ -232,7 +232,7 @@ import {
   upcomingRule, type TowerCorner, type TowerFloorSpec,
 } from '../level/tower';
 import { towerArrive, towerAscend } from '../ui/art/towerFx';
-import { buildLegendLair, legendReveal } from '../ui/art/lairArt';
+import { buildClue, buildLegendLair, legendReveal } from '../ui/art/lairArt';
 import { buildMegaShrine, type MegaShrineView, buildStoryArt, coinsStolenFx, fishLeap, legendAura, thiefGear } from '../ui/art/storyArt';
 import { buildLightColumn, buildSpikes, buildSupplyStall } from '../ui/art/towerArt';
 import { buildAltarDais, buildTowerHall } from '../ui/art/towerHall';
@@ -914,6 +914,7 @@ export class GameScene extends Phaser.Scene {
   private centerUsed = false;
   /** T87: en este piso ya ha ofrecido encargo un NPC (uno por piso, en el Centro Pokémon o la tienda). */
   private npcOffered = false;
+  private neighbours = new Map<number, Neighbour>();
   private shop: ShopSlot[] = [];
   private layout = FLOOR_LAYOUT;
   private loot!: Phaser.Physics.Arcade.Group;
@@ -1162,6 +1163,7 @@ export class GameScene extends Phaser.Scene {
     this.lifestealAcc = 0;
     this.centerUsed = false;
     this.npcOffered = false;
+    this.neighbours.clear();
     this.shop = [];
     this.layout = FLOOR_LAYOUT;
     this.counter?.art.destroy();
@@ -2670,7 +2672,7 @@ export class GameScene extends Phaser.Scene {
       return bd ? bd.bottom : e.y + e.displayHeight / 2;
     });
     const ri = this.interior(room);
-    this.huntObjs.push(buildLegendLair(this, ri.cx, ri.cy, typeColor(k.types[0])));
+    this.huntObjs.push(buildLegendLair(this, ri.cx, ri.cy, k.types[0]));
     legendReveal(this, e.x, e.y, typeColor(k.types[0]));
     void cry(id);
     const lname = dark ? darkName(this.legendName()) : this.legendName();
@@ -4987,7 +4989,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   private npcEncounter(room: Room) {
     if (this.npcOffered || this.codeRun || this.ended) return;
     this.npcOffered = true;
-    const m = acceptNpcMission((this.floorSeed ^ Math.imul(room.id + 1, 0x9e3779b1)) >>> 0);
+    const m = acceptNpcMission(this.npcSeed(room));
+    this.neighbours.forEach((n, id) => (m && id === room.id ? n.speak(m.id) : n.hush()));
     if (!m) return this.deliverBerry();
     sfx('buy');
     this.time.delayedCall(800, () => this.deliverBerry());
@@ -12541,9 +12544,15 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     hit.on('pointerover', () => (this.overHud = true));
     hit.on('pointerout', () => (this.overHud = false));
     hit.on('pointerdown', () => this.current?.id === room.id && this.useCenter());
-    // T87: NPC de los encargos al lado del mostrador
-    buildNpc(this, x + 170, y + 40);
+    this.addNeighbour(room, x + 172, y + 62);
   }
+
+  /** T87: el vecino que hace el encargo de esta sala (el mismo que elegirá `npcEncounter` si entras ahora). */
+  private addNeighbour(room: Room, x: number, y: number) {
+    const m = this.npcOffered || this.codeRun ? null : offerNpcMission(loadMissions(), this.npcSeed(room))?.mission;
+    this.neighbours.set(room.id, new Neighbour(this, x, y, m?.id ?? anyFolk(this.npcSeed(room)), { alert: !!m }));
+  }
+  private npcSeed = (room: Room) => (this.floorSeed ^ Math.imul(room.id + 1, 0x9e3779b1)) >>> 0;
 
   private paintCounter() {
     const c = this.counter;
@@ -12587,6 +12596,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const sx = door ? i.x0 + 236 : i.cx;
     this.addWall(sx - 106, i.y0 + 110, 212, 60);
     new Plaque(this, sx, i.y0 + 154, 'Tienda', { tone: 'gold', size: 18, depth: 1 });
+    this.addNeighbour(room, i.x0 + 50, i.y0 + 336);
     this.shopViews = this.shop.map((slot, k) => {
       if (slot.sold) return [];
       const x = i.cx + SHOP_OFFSETS[k];
