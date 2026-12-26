@@ -79,7 +79,7 @@ export const CHOICE_STORIES: readonly ChoiceStory[] = [
         cost: { hp: 10 },
         outcomes: [
           { chance: 70, text: 'Se recupera y te trae algo que tenía escondido.', effects: { item: true } },
-          { chance: 30, text: 'Se recupera, te lame la mano y se va saltando. Te sientes mejor.', effects: { tickets: 4 } },
+          { chance: 30, text: 'Se recupera, te lame la mano y se va saltando. Te sientes mejor.', effects: { tickets: 8 } },
         ],
       },
       {
@@ -162,7 +162,7 @@ export const CHOICE_STORIES: readonly ChoiceStory[] = [
     options: [
       {
         label: 'Aceptar el combate',
-        outcomes: [{ chance: 100, text: '¡Saca a su equipo! Si los vences, te ganas su respeto.', effects: { fight: 2, tickets: 5 } }],
+        outcomes: [{ chance: 100, text: '¡Saca a su equipo! Si los vences, te ganas su respeto.', effects: { fight: 2, tickets: 10 } }],
       },
       {
         label: 'Darle ánimos y una poción (10 monedas)',
@@ -187,7 +187,7 @@ export const CHOICE_STORIES: readonly ChoiceStory[] = [
       {
         label: 'Vigilar el nido hasta que vuelva la madre (8 PS)',
         cost: { hp: 8 },
-        outcomes: [{ chance: 100, text: 'La madre te deja unas monedas y un caramelo en agradecimiento.', effects: { coins: 10, tickets: 3 } }],
+        outcomes: [{ chance: 100, text: 'La madre te deja unas monedas y un caramelo en agradecimiento.', effects: { coins: 10, tickets: 6 } }],
       },
     ],
   },
@@ -200,7 +200,7 @@ export const CHOICE_STORIES: readonly ChoiceStory[] = [
         label: 'Correr a sacarlo de ahí',
         outcomes: [
           { chance: 60, text: 'Llegas a tiempo. Te sigue un rato y te deja una bomba de truenos.', effects: { bombs: 2 } },
-          { chance: 40, text: 'Un rayo te roza. Pikachu te mira agradecido… y algo chamuscado.', effects: { hp: -14, tickets: 4 } },
+          { chance: 40, text: 'Un rayo te roza. Pikachu te mira agradecido… y algo chamuscado.', effects: { hp: -14, tickets: 8 } },
         ],
       },
       {
@@ -242,7 +242,7 @@ export const CHOICE_STORIES: readonly ChoiceStory[] = [
         cost: { hp: 15 },
         outcomes: [
           { chance: 70, text: 'La estatua se ilumina y te entrega un objeto.', effects: { item: true } },
-          { chance: 30, text: 'Se ilumina y te cura más de lo que te quitó.', effects: { hp: 30, tickets: 3 } },
+          { chance: 30, text: 'Se ilumina y te cura más de lo que te quitó.', effects: { hp: 30, tickets: 6 } },
         ],
       },
       {

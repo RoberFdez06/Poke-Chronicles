@@ -2888,3 +2888,339 @@ Contra la web publicada, con dos cuentas de prueba desechables (creadas y borrad
   (`moneyFieldOk` en `firestore.rules`, ver `docs/SEGURIDAD.md`); no es una validación completa del resto del
   guardado, eso pediría Cloud Functions.
 - Lanzar la escena `Game` desde la consola sin pasar por el menú ni elegir equipo: se detiene sola, sin romperse.
+
+## 24/12/2026 · Arreglos que salieron al repasar todo
+
+- **Gritos de los Pokémon mudos.** La política de seguridad del 9/11 (`Content-Security-Policy` de `index.html`) no
+  dejaba descargar sus audios de `raw.githubusercontent.com`. Añadido a `media-src`; `tests/csp.test.ts` comprueba que
+  todas las direcciones que usa el juego están permitidas, para que no vuelva a pasar.
+- **Modo automático atascado en las salas grandes** (es el modo por defecto en el móvil): solo daba por buena la casilla
+  en la que estaba, y con los enemigos en otra se quedaba disparando a la pared. Ahora cuenta la sala entera y, si el
+  enemigo más cercano está lejos o tapado, va hacia él por el mismo camino que usan los enemigos (`SEEK_FROM`).
+  Probado en salas de 2 y 3 casillas: las limpia todas.
+- **Disparos enemigos que pegaban sin tocarte.** El dibujo es un núcleo con un halo casi transparente, y el halo también
+  daba. Ahora pega el núcleo (`FOE_SHOT_HIT`, 60 % del radio de la imagen).
+- **Presentaciones de jefe y de piso**: al saltarlas quedaba un temporizador que podía cortar la siguiente, o fallar si la
+  pantalla ya se había cerrado. Se quita al cerrarse.
+- **Pruebas de navegador**: 8 de 19 fallaban sin que el juego fallara, por contar pulsaciones en menús que han cambiado y
+  por tiempos de espera. Ahora van a cada opción por su nombre (`pick`), adelantan el juego sin dibujar (`advance`,
+  `until`) y comparten el recorrido hasta la partida (`toGame`). Pasan todas también sin tarjeta gráfica.
+- **Comprobado**: tsc, tests y los recorridos completos con teclado, ratón, mando y táctil.
+
+## 24/12/2026 · Interfaz grande de la partida (rama `interfaz-grande`)
+
+Pedido por Roberto: «es muy pequeña y pasan muchas cosas, por lo que cuesta concentrarse».
+
+- **La sala llena la pantalla.** Antes ocupaba 1200 × 720 de 1920 × 1080; ahora, 1520 × 912 (un 60 % más de superficie), y los
+  Pokémon se ven un 27 % más grandes. El HUD pasa de dos columnas a las cuatro esquinas, encima de las paredes.
+- **Menos ruido durante la pelea**: avisos de uno en uno (los que no corren prisa esperan a que acabe), objetos pasivos y
+  suelo atenuados, sin motas de ambiente nuevas, cerco rojo en todos los disparos enemigos y la vida debajo del personaje.
+- **Consejos del tutorial** más cortos (80 letras como mucho) y su cartel de práctica, en la franja de arriba.
+- **Con M** la primera vez se elige la forma de poder y la siguiente se usa: en esta interfaz no está la barra de formas.
+- **Pantallas anchas** (21:9): la vista llega más lejos que la sala y se veían los estantes y premios de las de al lado; ahora
+  los tapa el mismo paisaje (`roomCovers`). El dibujo de fuera va a 160 px por repetición para que case de una casilla a otra.
+- **Ajustes**: filas en dos columnas, una línea que explica la opción elegida y «Interfaz de partida: Grande / Clásica».
+- **Memoria**: ese paisaje era un tileSprite del tamaño del piso (un lienzo de 5760 × 5760) y el juego pasaba de 1 GB a 4.
+  Ahora es una imagen de 384 × 256 repetida por casillas. Ojo: un tileSprite de Phaser reserva un lienzo de su tamaño.
+- `GAME_VIEW` pasa a ser un valor vivo: lo cambia `setBigView` al cargar cada piso. El móvil usa siempre la clásica.
+- **Comprobado**: tsc, tests (`tests/hudBig.test.ts` nuevo), recorridos en navegador con teclado, ratón y mando, y capturas a
+  1366 × 768, 1920 × 1080, 21:9 y 5:4 de salas normales, grandes, jefe, tienda, Oleadas, Torre y Rush. El trabajo por
+  fotograma es parecido al de la clásica.
+
+## Vida de jefes y minijefes (rama `vida-jefes`, 23/12)
+
+- **Qué pasaba**: la vida del minijefe era la de su especie en ese piso por (6 + nivel × 0,6). Esa vida ya lleva el escalado
+  del piso, así que se escalaba dos veces: en el piso 5 un minijefe medio tenía 4061 PS y el jefe 3018; en el 20, el triple.
+- **Arreglo** (`minibossHp` en `data/guardians.ts`): multiplicador fijo (3,2) y tope en partes de la vida del jefe del piso
+  (70 % el minijefe, 85 % el guardián de la Mega Piedra y el de la Torre). Se baja al minijefe; al jefe no se le sube, que
+  los combates ya se hacen largos.
+- **Jefes parejos**: el reparto de estadísticas mueve su vida entre ×0,9 y ×1,25 (`BOSS_HP_RANGE`); antes iba de ×0,75
+  (Deoxys) a ×1,53 (Regidrago).
+- Test: en ningún piso ni con ninguna especie el minijefe aguanta más que el jefe.
+
+## Menos difícil y personajes más parejos (rama `dificultad`, 23/12)
+
+Medido con un robot que juega partidas enteras con la IA del modo automático (sin esquivar ni hacer parry, 200 ms de reflejos; al caer se le devuelve la vida y se apunta). Muertes por partida de 5 pisos, media de 6 Pokémon: **24,5 antes, unas 4 ahora**.
+
+- **Por qué costaba tanto**: todos los jefes peleaban igual, así que el primero del juego ya venía con tormentas de 10 s, ráfagas de 7 disparos cada 0,6 s y golpes que te vencían en tres. Los iniciales, con 52 de media en sus estadísticas, iban un 25 % por debajo del Pokémon de referencia. El minijefe multiplicaba su vida dos veces.
+- **Rampa de los jefes** (`bossRamp.ts`): de 0 en el piso 1 a 1 en el 5. Ritmo, disparos, ayudantes, velocidad en fase 2, avisos (de 1,2 a 0,8 s), líneas por cascada (de 6 a 11) y qué ataques tienen: tormentas desde el piso 3 y acoso desde el 4.
+- **Números**: jefe 1150 PS y 17 de daño (antes 1300 y 26); por piso, +28 % de vida y +14 % de daño (antes 35 y 22); 3-4 enemigos por sala en el piso 1 y 5-7 en el 5 (antes 3-5 y 6-8).
+- **Personajes** (`underdogMul`, `powerStat`): a los que están por debajo de la media se les sube todo a la vez, sin igualarlos, para que evolucionar siga notándose. Los poderes usan el At. Esp. o, en los físicos, el 90 % del Ataque.
+- **Respiros**: 1,1 s de inmunidad tras un golpe (antes 0,9), 30 % de los PS al bajar de piso, una poción al empezar, más del doble de bayas y aún más si vas mal de vida (`lowHpLuck`).
+- **Fácil** da 3 de cada 4 tickets (antes la mitad). **Difícil** queda parecido al Normal de antes en los jefes.
+
+## Gacha por región a la vista y el doble de tickets (rama `gacha-tickets`, 23/12)
+
+- **Región**: el Gacha ya dejaba tirar por región desde el 06/11, pero con once iconos de 16 px sin rótulo que se llamaban «banners»; nadie los reconocía. Ahora hay un cuadro «¿De qué región quieres tirar?» con un botón por región, con nombre y emblema (`BANNER_ROWS`, `bannerShort`, `bannerVertical` en `gachaBanners.ts`). La confirmación también dice la región.
+- **Botones**: «Tirar 1 vez · 10 tickets» en vez de «x1 · 10», y apagados con «Te faltan N» si no llega. Las flechas de la ficha apuntaban hacia dentro.
+- **Mala conexión**: la tirada esperaba a todas las imágenes sin tope; ahora 8 s como mucho y sale la bola en su lugar.
+- **Tickets**: el doble en todos los modos (salas 6-10, minijefe, jefe 12 + 4 × piso, oleadas, Torre, Defensa de torres, misiones, logros, racha, medallas, primera victoria y premio por rendimiento). Los repetidos devuelven 5 en vez de 3.
+- **Regalo**: el primer Pokémon trae 100 tickets, una tirada de 10 (`claimFirstStarter`).
+- **Caramelos**: de 3 a 2 por ticket para que no se disparen; en total suben alrededor de un 40 %.
+- Cuentas (`balance.ts`): partida completa de ~28 a ~58 tiradas; hasta el piso 1, de ~3 a ~6.
+
+## Tutorial de verdad: salas de práctica antes del jefe (rama `tutorial-de-verdad`, 16/11)
+
+Motivo, dicho por Roberto: «si le das [al tutorial] no te enseña las mecánicas, simplemente te deja contra el jefe».
+
+**Qué pasaba.** El tutorial de práctica (`data/bossTutorial.ts`) sí gateaba cada cartel a la acción real, pero todo
+ocurría dentro de un único combate contra Arceus desde el primer segundo: la arena del Rush, el jefe delante, su
+barra arriba y sus ataques en marcha mientras el cartel pedía «muévete con W A S D». Aunque la guía funcionara, lo
+que se veía era un jefe legendario, no un sitio donde aprender.
+
+**Investigación** (búsqueda web; al lado de cada juego, lo concreto que saqué y de dónde):
+- *Enter the Gungeon* (wiki, diálogo de Ser Manuel y «Halls of Knowledge»): una fila de salas, casi todas en línea
+  recta, y una lección por sala. Primero interactuar y volcar mesas, luego la voltereta contra balas, la voltereta
+  sobre fosos, los fogueos, y solo entonces disparar a un primer enemigo suelto; más adelante el objeto activo
+  (un botiquín que te da el propio Manuel) y el teletransporte. El jefe (Manuel) va al final y lo presenta como el
+  examen de todo lo aprendido.
+- *Hollow Knight* (análisis de King's Pass en Indie Game Culture): casi sin texto. Un obstáculo que hay que golpear
+  enseña a atacar; después, los primeros enemigos son Crawlids que solo andan; después el salto, y más tarde un
+  enemigo volador en un sitio seguro. No hay jefe en toda la zona.
+- *The Binding of Isaac* (wiki de Rebirth, «Rooms» y «The Basement»): no se puede salir de una sala con enemigos
+  hasta vencerlos, la sala del jefe suele ser la más alejada de la de inicio y los enemigos del Sótano son moscas
+  (alguna ni hace daño al tocarla) y bichos lentos. Que la sala inicial no tiene enemigos y lleva los controles
+  pintados en el suelo lo sé de haberlo visto, no lo pude confirmar en las páginas que abrí.
+- *Dead Cells* (wiki, «Prisoners' Quarters»): la primera zona usa el nivel de enemigos y de equipo más bajo de la
+  tabla del juego y no tiene jefe; el primero llega zonas después.
+- *Hades* (wiki, «Skelly»; reseña de Game Wisdom): Skelly es un muñeco de entrenamiento que no ataca y se
+  recompone al «caer», para probar armas sin riesgo antes de salir; la esquiva (con invulnerabilidad) es la defensa
+  principal y el pico de dificultad llega bastante después. Cómo es exactamente la primera cámara no lo pude
+  confirmar con las fuentes abiertas.
+- *Risk of Rain 2* (análisis MDA en Mechanics of Magic): la amenaza sube con un reloj a la vista; se empieza con
+  poco y crece.
+
+**Patrón común.** (1) Lo básico se prueba primero en un sitio sin amenaza. (2) Una lección por sala, y se pasa de
+sala haciendo la acción. (3) Los primeros enemigos son pocos y débiles, y aparecen después de saber moverse y
+atacar. (4) El jefe va al final, como examen, nunca como aula. (5) Poco texto y pegado a la acción.
+
+**Qué he hecho.** El tutorial ya no es una arena con Arceus: es un piso pequeño de cuatro salas en fila
+(`tutorialFloor`), con puertas de verdad como en el modo Normal:
+1. **Sala de entrenamiento** (sala de inicio, sin enemigos ni obstáculos): moverse, disparar, usar un poder, usar el
+   objeto activo (se lleva un Ataque X cargado) y esquivar. Cada paso espera a la acción real.
+2. **Primer combate**: dos enemigos normales del primer piso. Las puertas se cierran al entrar y se abren al limpiar,
+   como en una partida. El paso espera a limpiar la sala.
+3. **Defensa**: tres enemigos normales y el parry contra ellos. Si caen antes de hacer un parry, sale otro grupo
+   (`needsMoreFoes`), así la sala no se «limpia» sin haberlo practicado; con «Saltar paso» deja de pedirlos.
+4. **Jefe**: Arceus (versión normal), ya solo para lo que es de jefes: barra y escudo, fases, ataques frenéticos,
+   transformaciones, fusiones, guía/minimapa/trampilla, el texto del modo y la despedida. Se reutiliza lo que había
+   (`bossHpFloor`, `refillHp`, los carteles).
+
+Decisiones tomadas sin poder preguntar:
+- **Arquitectura**: salas dentro de `GameScene`, no una escena aparte. El piso del tutorial es un `Floor` normal
+  (tres salas y una arena de jefe 2×2 en grupo), así puertas, cierre de salas, cámara, minimapa, flechas guía y la
+  entrada del jefe son los del juego de verdad y lo aprendido vale tal cual. Sigue con las reglas del Rush (sin
+  eventos, clima, minijefes, santuario ni puzzle de gimnasio), que es lo que ya usaba.
+- **Sin maniquí nuevo**: no hizo falta. Disparar, poderes, activo y esquiva se practican sin enemigos, y el parry
+  contra enemigos normales con la vida que se rellena sola.
+- **Potenciado solo contra el jefe**: en las tres primeras salas el daño, la cadencia y la velocidad son los de
+  verdad (`tutorialStats(s, false)`), para que los enemigos normales no caigan de un golpe y se pueda practicar.
+  La vida máxima va multiplicada en todas (no cambia al entrar al jefe) y no se puede caer en ninguna.
+- **No encierro en la sala de entrenamiento**: su puerta está abierta. Si se cruza antes de acabar sus pasos, la
+  guía salta a los pasos de la sala nueva (`enterStage`) y nunca explica una sala que ya quedó atrás. Volver atrás
+  no retrocede la guía.
+- El cartel dice ahora la sala además del paso («Sala 2/4 · Primer combate · … · Paso 8/20»). Son 20 pasos (antes 13).
+- Se mantienen el sandbox en memoria, «Saltar» en cualquier momento, el texto táctil aparte y el texto de cada modo.
+  No se tocan los consejos cortos (`data/tutorial.ts`) ni los de la Defensa de torres.
+
+Archivos: `src/data/bossTutorial.ts` (pasos por sala, `tutorialFloor`, `stageOfRoom`, `enterStage`, `needsMoreFoes`,
+`stageCounter`, `tutorialStats` con dos niveles), `src/scenes/tutorialPanel.ts` (`enterStage`, sala en el título),
+`src/scenes/GameScene.ts` (piso del tutorial, el jugador puede cruzar puertas con las reglas del Rush, etapa al entrar
+en cada sala, enemigos de práctica, grupo de repuesto en la sala del parry, eventos `power`, `active` y `clear`,
+objeto activo del tutorial), `src/scenes/ModeScene.ts` (texto de la oferta), `tests/bossTutorial.test.ts`.
+
+Comprobado: `npx tsc --noEmit` sin errores y `npm test` 1306/1306 (antes 1302; 4 tests nuevos del orden de las
+salas, el piso y sus puertas, el salto de etapa y el repuesto de enemigos, más los adaptados).
+
+**Sin comprobar a ojo: todo.** No lo he visto jugado ni un segundo: aquí no se puede arrancar el juego ni abrir un
+navegador. Lo que hay es código que compila y lógica pura con tests. Falta probar en pantalla, como mínimo: que se
+puede cruzar la puerta de la sala de entrenamiento y que la cámara pasa bien de sala; que en los combates salen 2 y
+3 enemigos y las puertas se cierran y se abren; que en la sala del parry sale el grupo de repuesto una sola vez cada
+vez (y no en bucle); que al entrar en la arena aparece Arceus con su intro y el daño potenciado; que el objeto
+activo se ve cargado en su cuadro y el paso avanza al usarlo; que el cartel (ahora con más texto en el título) cabe
+en móvil; que «Saltar» funciona en las cuatro salas; y que con mando y en táctil cada paso se puede hacer.
+
+**Probado en pantalla el 23/12** (Chromium, a 1366×768 y a 852×393): se cruza la puerta de la sala de entrenamiento, salen
+2 y 3 enemigos, las puertas se cierran y se abren, el grupo de repuesto del parry sale una sola vez, Arceus entra con su
+intro y el daño potenciado, el objeto activo se ve cargado y su paso avanza, y «Saltar» vuelve al menú. El cartel cabe en
+móvil. De paso: los textos, a la mitad (como mucho 200 letras por cartel), y las salas del tutorial ya no anuncian unos
+tickets que no se guardan. Queda por probar con un mando de verdad y en un móvil de verdad.
+
+## 24/12/2026 · Ayudas y accesibilidad (rama `accesibilidad`)
+
+- **Ajustes > Ayudas y accesibilidad**, también desde la pausa: daño que recibes (100 a 25 %), velocidad del juego (100 a
+  70 %), apuntado automático en ordenador y sacudidas y destellos (normales, suaves o ninguno). Se notan en el acto.
+- La velocidad frena el reloj de todo el juego (`slowClock` en `data/assist.ts`, instalado en `ui/assistHooks.ts`), así que
+  recargas, avisos y física van a la vez. Los menús no cambian.
+- El **Desafío diario** se juega sin las tres que dan ventaja, para que las marcas valgan lo mismo.
+- **Comprobado**: tests (`tests/assist.test.ts`) y en pantalla, con teclado, desde la pausa.
+
+## 24/12/2026 · Enemigos más listos sin subir la dificultad (rama `enemigos-listos`)
+
+- **Se turnan**: dos disparos o embestidas ya no empiezan a la vez, van seguidos (`turnGapMs`). Se ven venir mejor.
+- **Apuntan por delante** si te mueves: nada en el piso 1 y algo más de la mitad de tu movimiento desde el 5 (`aimAhead`).
+- **Se apartan** a veces de un disparo tuyo que les va a dar (`dodgeDir`), con 2,6 s de espera. Enjambres y curanderos, no.
+- Las reglas son lógica pura en `data/enemyAI.ts`. Los jefes siguen con las suyas.
+- **Comprobado**: tests y el robot de partidas enteras (Charmander con dos semillas y Squirtle con una, a 5 pisos): 1 muerte en
+  total con la IA de antes y 1 con la nueva. Es una muestra pequeña.
+
+## 24/12/2026 · Tienda, salas de evento y gacha con dibujo nuevo (rama `rediseno`)
+
+- **Pincel común** (`ui/art/pix.ts`): cada pieza sale con el mismo contorno, la misma luz y la misma sombra. Se pinta una
+  vez en un lienzo pequeño y se enseña a escala entera; lo que se mueve va aparte (`stageAnim`).
+- **Tienda y Centro**: ahora son un interior entero (suelo, pared, muebles), con muro en la pared del fondo.
+- **Salas de evento** (`ui/art/stage.ts`): un decorado para cada una, más las del objeto y del desafío. Las diez historias
+  están en `storyPix.ts`. Los rótulos son carteles de madera (`plaque.ts`) que se leen sobre cualquier suelo.
+- En los eventos sin pelea ya no salen fosos, charcos ni rocas (`emptyRoom`): se cruzaban con el decorado.
+- **Gacha** (`gachaHall.ts`, `gachaMachine.ts`): teatrillo con telón, máquina nueva, cartel con el color de la región y la
+  estrella del día en grande, y botones con color propio. Se maneja igual que antes; probabilidades y precios no cambian.
+- **Fallo arreglado**: el huevo misterioso giraba alrededor de la esquina del mundo y se salía de la sala.
+- **Fallo arreglado**: el panel «Enter: …» de la partida salía vacío al reescribirse (`GlyphText`), en las dos interfaces.
+- La forja del descanso de la Torre conserva su dibujo: allí comparte sala con el Centro.
+- **Comprobado**: fotos de las 18 salas, gacha entero con ratón, teclado y táctil, tests y pruebas de navegador.
+
+## 25/12/2026 · Todos los ataques, iconos y objetos en pixel art trabajado (rama `rediseno`)
+
+- **Escenario de píxel** (`ui/art/pixelStage.ts`): lo que se dibuja en él sale en la rejilla del mundo, con el mismo tamaño de
+  píxel que los Pokémon, los colores de una paleta común y contorno oscuro. Es un filtro que se aplica a cinco capas (suelo,
+  entre los enemigos y tú, por encima de todos…), así que se puede dibujar con formas normales y el resultado siempre es
+  píxel limpio. Lo que tiene alfa menor de 0,5 se queda en luz o sombra sobre el suelo, en dos tonos.
+- **Que no pese**: la capa se pinta a baja resolución (unos dos píxeles por casilla), el filtro trabaja una vez por casilla y
+  no por píxel de pantalla, los lienzos son compartidos y las capas vacías se apagan solas. Además solo se trabaja en los
+  bloques de pantalla donde hay algo dibujado (`stageBlocks.ts` lee las órdenes de cada Graphics). Comprobado: los 115
+  ataques salen idénticos, píxel a píxel, a pintarlos por toda la pantalla.
+- **Rendimiento** (con 30 enemigos y sin tarjeta gráfica, un fotograma pasa de unos 400 ms a unos 90):
+  - Sin `antialiasGL`: cuatro muestras por píxel para suavizar bordes que en pixel art no hay que suavizar.
+  - Un fundido de entrada ya acabado seguía pintando un rectángulo transparente a pantalla completa en cada fotograma
+    (cosa de Phaser): `fadeCameraIn` lo apaga. Lo mismo hacía el destello rojo de daño con el relleno a 0.
+  - Pared y paisaje de fuera se pintan solo por donde se ven, la viñeta va en franjas que no se pisan y el camino, que eran
+    unos 2.000 rectángulos encimados, en un tramo por fila (`stepBlobs`).
+- **Paleta** (`pixelPalette.ts`): 19 rampas de seis tonos hechas a mano. Un color de tipo (`typeColor`) lleva a su rampa y a
+  su materia: por eso `pixBlast`, `drawPixBeam` y compañía conservan sus firmas y aun así dibujan fuego, agua o roca.
+- **Pincel** (`cel.ts`): formas por capas de color plano. El mismo dibujo vale para el escenario (`GPen`) y para texturas
+  hechas casilla a casilla (`RasterPen`).
+- **Dibujos**: 27 motivos con 4 fotogramas (`motifArt.ts`), una explosión por tipo (`burstArt.ts`), chorros y rayos por tipo
+  (`beamArt.ts`), muros, tornados, terremotos, erupciones y minas (`fieldArt.ts`) y los avisos de peligro (`warnArt.ts`).
+  Lo animado avanza a saltos de 48 ms, como los sprites.
+- Con eso están rehechos los 115 estilos de ataque, todos los de los jefes, reacciones, sinergias, fusiones, bombas, parry,
+  megaevolución, Dinamax, Teracristal, movimiento Z, captura, sombras de los oscuros y auras de las torres.
+- **Estelas** (`drawWake`, `drawTrail`): cada forma deja la suya. Lo redondo, cola de cometa; los cortes, su filo repetido y
+  tenue; llamas y fantasmas, una cola que ondea; las rocas, polvo y chinas; lo que da vueltas, un remolino.
+- **Humo y explosiones** (`cloud`): las bolas grandes llevan bultos y siempre tres tonos como poco, para que no parezcan pompas.
+- **Disparos enemigos**: eran círculos de color; ahora son la materia de su tipo con su estela. El cuerpo que hace daño sigue
+  midiendo 18 px y el cerco rojo es el mismo para todos.
+- **Icono de cada poder** (`skillPaint.ts`): 32 × 32, el ataque de verdad en miniatura. El HUD, los altares y la pantalla de
+  cambiar poder van con marco de metal en píxel (`metalPanel`).
+- **Objetos y poderes en el suelo**: en un altar de piedra con paño y gema del color de la rareza. Se siguen cogiendo al
+  pisarlos; el Pokémon los alza con rayos detrás y vuelan al HUD (`skillArt.ts`). Igual con lo comprado o ganado en un evento.
+- **Cambiar poder**: ficha grande del nuevo (potencia, rapidez, forma) y, en cada ranura, lo que ganas o pierdes.
+- Los avisos de los jefes ya no tienen versión pobre con «reducir efectos»: son información, no adorno.
+- Las capas se crean antes de montar las salas (`openStages`): si no, contaban como cosa de una sala y se apagaban al salir.
+- **Repaso de pantallas**: habilidades de la Defensa de torres con iconos como los de los poderes y persiana de recarga;
+  medallas de gimnasio dibujadas (antes, una letra); destellos de shiny en píxel (eran símbolos de texto); insignias de tipo en
+  el Registro de combate; en Mejoras, el candado y el precio ya no pisan el nombre ni el borde. El tipo Eléctrico se marca con
+  un enchufe: el rayo de siempre parecía un emoji.
+- **Paisaje de fuera de la sala** (`outsideArt.ts`): rehecho entero. Copas de árboles, ciénaga, pinos nevados, peñascos,
+  cristales, ríos de lava, mar, una ciudad con sus casas y el cielo de noche, cada uno en una baldosa de 160 × 160 pintada
+  píxel a píxel (`board.ts`, un lienzo que casa por los cuatro lados). Antes el bosque eran bolas verdes. Va en una sola
+  imagen de 960 × 640 por bioma (`addOutside`), sin `tileSprite`: con medidas que no son potencia de dos Phaser la estira y
+  sale borrosa. Está algo apagado a propósito, para que mande la sala.
+- **Suelos de hierba, ciénaga, nieve y arena** (`floorArt.ts`): sin manchas ovaladas que se repetían. Tonos muy juntos: hay
+  una prueba que comprueba que casi todo el suelo queda cerca del color del bioma. El camino ya no asoma por la pared.
+- **Nada de curvas lisas**: esquinas, círculos, óvalos y anillos van a escalones (`pixRound`, `pixOval`, `strokePixelOval`).
+  Las sombras de los Pokémon son una textura pequeña de dos tonos (`shadow.ts`) y, en la Pokédex, la ficha y el resumen, cada
+  uno pisa el suelo con sus pies de verdad (`standOnFeet`): antes unos flotaban.
+- **Fondo del título y de los menús** (`vistaArt.ts`, movido por `landscape.ts`): rehecho entero. Cinco paisajes (pradera con
+  casas, bosque, costa y colinas al atardecer, montaña nevada) de cinco capas pintadas píxel a píxel que se deslizan a distinta
+  velocidad, con sol que late, reflejo en el mar, pájaros, luciérnagas y nieve. Antes iba a 240 × 160 ampliado por cuatro y en
+  `tileSprite`, que lo dejaba borroso; ahora son 512 × 320 al doble de tamaño, en imágenes sueltas movidas a píxeles enteros.
+  Cada uno se pinta una vez (unos 100 ms) y se sortea al abrir el juego; el menú se abre con el mismo que el título.
+- **Rayos y soles de luz** (`drawRays`, `drawSun`, `addRays`): detrás de lo legendario, de lo que se alza, de quien evoluciona
+  y de lo mejor del gacha. Eran triángulos lisos con la punta cortada.
+- **Puertas** (`doorArt.ts`, `doors.ts`): marco de metal con luces del color de lo que hay detrás, hojas de verdad que se abren
+  a los lados y, en el umbral, el dibujo de adónde llevan. La sala secreta se ve como pared rota con luz morada.
+- **Salas por dentro** (`groundArt.ts`, `wallArt.ts`, `roomDecor.ts`): caminos o alfombra que unen las puertas que se ven,
+  detalles propios de cada bioma, adornos en la pared con su luz en el suelo y las esquinas en penumbra tramada.
+- **Obstáculos** (`obstacleArt.ts`, `poolArt.ts`, puestos por `obstacles.ts`): rocas (en la ciudad, cajas y bidones; en la
+  torre, lápidas), columnas y hierba alta con tres formas por bioma. Fosos y charcas se pintan casilla a casilla mirando a sus
+  ocho vecinas, así que las que se tocan salen como una sola con orilla irregular; la orilla que cae en una casilla ajena la
+  pinta solo una (si no, lo transparente saldría doble). La hierba, el agua y las llamas se mueven con un único reloj por escena.
+- **Arenas de los jefes** (`arenaFloor.ts`, `arenaObstacles.ts`, `arenaRelic.ts`, `bossArena.ts`): cada uno de los quince temas
+  tiene su suelo, su gran dibujo en el centro (reloj, galaxia, copo, torbellino…), sus columnas y rocas, cosas por los
+  rincones y lo que flota en el aire. Antes la fase 2 era el suelo del bioma con un tinte y cuadros de color. En la sala
+  del jefe, antes de caer, ya se ve su dibujo en el suelo. El reto final lleva sello de oro y cuatro pilares que se encienden.
+- **Sala a oscuras** (`darkness.ts`): una sola imagen con el claro tramado; hecha de cinco trozos se veían las juntas.
+- **Sala superada** (`clearWave`): un aro fino barre el suelo y suelta destellos; el de antes engordaba hasta tapar la sala.
+- Todos los títulos de pantalla van igual (`addTitle`) y la ayuda de abajo lleva una franja oscura para leerse sobre la nieve.
+- Los destellos de pantalla completa van a un tercio de fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
+- Fuera lo que ya no usaba nadie: `hdFx.ts`, `elementArt.ts`, las texturas de círculos y las importaciones sueltas.
+- El daño, el alcance, las recargas y los cuerpos de colisión no cambian.
+
+## 26/12/2026 · Menú, interfaz, tutoriales y lo que faltaba por dibujar (rama `rediseno`)
+Encargo de Roberto: menú principal y selección de modo a la altura de lo demás, una sola interfaz de partida sin nada por
+fuera, tutorial de verdad en cada modo y «pulir todo que no falte nada».
+
+- **Menú principal** (`townArt.ts`): un pueblo donde cada edificio es una opción, y el logo dibujado. **Marco nuevo** de todos
+  los menús (azul noche con metal labrado), pantalla de modos con ocho escenas (`modeArt.ts`), VS de los jefes y cartel de piso
+  con una panorámica por bioma.
+- **Una sola interfaz de partida**: a pantalla completa en todos los modos, también en móvil y en la Defensa de torres. Se
+  quita la clásica y su ajuste («Interfaz de partida»).
+- **Tutorial con Nora** (`bossTutorial.ts`, `tutorialPanel.ts`, `tutorialProps.ts`): sala a sala, cada paso se hace de verdad y no
+  se puede perder. Los siete modos de salas comparten lo básico (solo la primera vez) y añaden lo suyo: rondas, trampilla,
+  avisos del jefe, trampas de la Torre, diario y código. La Defensa tiene el suyo (`towerDefense/lessons.ts`). Los pasos se
+  comparan por identidad, así que `tutorialSteps()` devuelve siempre las mismas listas.
+- **Derrumbe del jefe** (`level/collapse.ts`, `art/collapse.ts`): en la fase 2 el suelo de verdad se fotografía, se parte en
+  losas y cae a la arena de abajo; cada uno de los quince temas rompe a su manera. `FALL_SHAKE_MS` pasa de 1500 a 1800.
+- **Torre** (`towerHall.ts`, `towerArt.ts`): gran salón de descanso, puesto de suministros, pinchos, lava, hielo y la columna
+  de luz para subir.
+- **Defensa de torres** (`tdGround.ts`, `tdThings.ts`, puestos por `tdStage.ts`): todo el suelo del nivel es un solo dibujo a 32
+  píxeles por casilla (camino de cada bioma, casillas libres, marcas del tipo y 23 terrenos), y encima el refugio con sus
+  daños, las peanas por nivel, los obstáculos de cada tipo, barreras y trampas. Antes se repintaban con
+  `Graphics` en cada fotograma; ahora son imágenes y solo se redibuja lo que se mueve.
+- **Pies en el suelo** (`spriteFeet.ts`): la medida de los pies de cada fotograma sale de GameScene y la usa también la Defensa:
+  los enemigos flotaban sobre su sombra y las torres sobre su peana.
+- **Centro Pokémon** (`centerArt.ts`), los **ocho vecinos** de los encargos con su aspecto (`folk.ts`; el que ves es el que te va
+  a hablar), la **guarida del legendario** y las pistas (`lairPixels.ts`), el **huerto** (`gardenPixels.ts`) y las salas secretas.
+- Detalles: hojas y tallos al cortar la hierba, ojos inclinados que parpadean en la sala a oscuras, sombras con píxeles finos
+  (las pequeñas eran un rectángulo) y las flores que quedaban a medias bajo una charca ya no se ven.
+- Sin dependencias nuevas. `RunSave` no cambia. Daños, vidas, recargas y cuerpos de colisión, tampoco.
+
+## 26/12/2026 · Sin franjas a los lados y salas nuevas (rama `rediseno`)
+Roberto: «¿Por qué mantienes las franjas laterales? El juego a pantalla completa» y «currarnos más el diseño de las salas, las
+puertas y las paredes, que el gameplay sea bonito».
+
+- **Pantalla completa de verdad** (`hudBig.ts`): la cámara se acerca hasta que las paredes de la sala tocan los dos bordes
+  (`coverZoom`), mida lo que mida la ventana. En 16:9 la sala cabe entera; en pantallas más largas la cámara sigue al jugador.
+  Las cinemáticas tampoco enseñan lo de fuera (`keepInside`). Los datos van pequeños, por las paredes y las esquinas.
+- **Salas de 22 columnas** (antes 20) para llenar 16:9 sin deformar nada: las plantillas siguen dibujadas en 20 y
+  `parseTemplate` las ensancha. `RUN_VERSION` pasa a 31; `migrateV30` mueve lo que había en el suelo de una partida guardada.
+- **Defensa de torres** (`deskTd.ts`): sin columnas. El mapa pasa de 16 a 20 columnas (`cell16` reparte las plantillas) y es
+  una sala que llega a los cuatro bordes; la ficha de lo elegido flota en el lado contrario. Como los caminos son más largos,
+  `BASE_SPEED` sube de 1,35 a 1,45: probado con el jugador automático, cada nivel queda igual de difícil que antes.
+- **Los enemigos de la Defensa salen por puertas** en la pared, que se abren al empezar la oleada y se cierran al acabar; las de
+  las rutas selladas, cerradas. En sus primeras casillas se dibujan viniendo de dentro (`enemyPos`); la lógica no cambia.
+- **Paredes** (`roomWalls.ts`, puestas por `wallSet.ts`): tiras que casan a lo largo, esquinas y salientes de cada bioma (árboles,
+  peñascos con cristales, arrecife, basalto con lava, sillares góticos, fachadas, ventisqueros, manglar y cristal entre nubes).
+  Lo que crece asoma por el suelo. Valen para salas normales, grandes, en L, con entrantes y para la Defensa. Antes era la
+  misma pared de ladrillo con otro color.
+- **Puertas** (`doorArt.ts`, `doors.ts`): pilares, dintel y hojas de lo que hay en cada bioma, con la luz y el medallón de adónde
+  llevan. La del jefe es de hierro, con cuernos y fuego en todos. La de arriba sale un poco hacia la sala para verse entera.
+- **Suelos** (`floorArt.ts`): cueva, volcán, torre, ciudad y cumbre se pintan ya como los demás. Fuera las baldosas viejas de
+  `tiles.ts` y los adornos sueltos de `wallArt.ts`.
+- **Detalles de suelo** (`groundArt.ts`), uno o dos por sala y solo de adorno: macizos de flores, corros de setas, fósiles, ceniza
+  con ascuas, rayuela, toalla de playa, huellas en la nieve y constelaciones grabadas. Si les cae un muro encima no se dibujan.
+- **Sala del jefe** (`arenaRing.ts`): un ruedo de piedra del color del bioma alrededor del emblema.
+- **Salas en L**: la sombra del suelo sigue la pared también al dar la vuelta (`shadePixels` con `ShadeCell`; antes eran franjas
+  rectas con un cuadrado claro en la esquina) y el adorno del saliente va en la punta, no en medio de la pared.
+- **Paredes agrietadas de las salas secretas** (`crackArt.ts`), que pidió Roberto. Cada bioma tapa el paso con su muro (piedra con
+  musgo, peñascos, basalto, arrecife, hielo, cristal, sillares, ladrillo con tablones) roto en pedazos desde un golpe. Por las
+  rajas se cuela la luz morada de detrás, que late. Caen chinas y, si te acercas, cruje y tiembla. Con la bomba salta en trozos de
+  su piedra y los cascotes se quedan en el suelo. La pared nace ya con el hueco, así que la puerta sale limpia.
+- **Suelos y paredes nítidos** (`addTiled` en `pixTexture.ts`): Phaser suavizaba lo que se repite y salía borroso al lado de lo
+  demás; en el borde de las paredes quedaba una raya de un píxel. Ahora todo se ve con el mismo píxel.
+- **Defensa en el móvil**: las filas de botones saltan las puertas de los lados para que se vean (`rowsAround` en `touchTd.ts`).
+- Un aviso que ya está en pantalla no se repite debajo: dura un poco más (`toast.ts`).
+- La placa del combo crece con las ventajas (con «Imparable» el texto se salía encima del cuarto poder).
+- Capturas nuevas en el README, con una de la Defensa de torres.
+- Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
+- Sin dependencias nuevas.

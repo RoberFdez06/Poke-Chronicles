@@ -6,18 +6,20 @@ import { classifyRarity, RARITY_LABEL } from '../data/gacha';
 import { countByRegion, filterCollection, type CollectionEntry } from '../data/regions';
 import { loadDarkSeen, loadDarks, loadShinies, loadUnlocked } from '../data/save';
 import { drawDarkMark } from '../ui/art/darkFx';
-import { loadCollectionIndex, loadSpeciesIndex } from '../data/speciesIndex';
+import { loadCollectionIndex } from '../data/speciesIndex';
 import { typeNameEs } from '../data/types';
 import { cry } from '../ui/audio';
 import { addBackButton } from '../ui/cards';
 import { bookTexture } from '../ui/art/synergyArt';
 import { FilterBar } from '../ui/collection';
 import { NavInput, PadButtons } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, hex, HEX, RARITY_COLORS, shorten, strokePixelFrame } from '../ui/theme';
+import { addTitle, COLORS, drawBox, fadeIn, FONT, goTo, hex, HEX, RARITY_COLORS, shorten, strokePixelFrame } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
-import { addTwinkles, DexCard, drawDexTile } from '../ui/art/dexCard';
+import { addDexTile, addTwinkles, DexCard, dexGround } from '../ui/art/dexCard';
+import { standOnFeet, visibleHeight } from '../ui/art/shadow';
 import { fetchPokemonCard } from '../data/pokeapi';
 import { sfx } from '../ui/audio';
+import { addIcon } from '../ui/art/icons';
 
 const COLS = 7;
 const ROWS = 3;
@@ -54,7 +56,7 @@ export class PokedexScene extends Phaser.Scene {
   private pad!: PadButtons;
   private keys!: Record<'Q' | 'E' | 'R' | 'T' | 'F' | 'G', Key>;
   private grid?: Phaser.GameObjects.Container;
-  private tiles: { box: Phaser.GameObjects.Container; glow: Phaser.GameObjects.Graphics; sprite: Phaser.GameObjects.GameObject & { y: number } }[] = [];
+  private tiles: { box: Phaser.GameObjects.Container; glow: Phaser.GameObjects.Graphics; sprite: Phaser.GameObjects.GameObject & { y: number }; rest: number }[] = [];
   /** Ficha grande abierta (Enter, A o clic sobre un Pokémon). */
   private card?: DexCard;
   private page = -1;
@@ -131,8 +133,8 @@ export class PokedexScene extends Phaser.Scene {
     const header = (y: number, s: string, px: number) => fitTextLine(this.add.text(480, y, s, { fontFamily: FONT, fontSize: `${px}px`, color: '#ffffff' }).setOrigin(0.5), HEADER_W, 11);
     if (this.pickFor) header(40, `Elige un Pokémon para mejorar · Tienes ${have.length}`, 30);
     else {
-      header(26, 'Pokédex', 26);
-      header(52, `Tienes ${have.length} de ${all.length} · ★ ${shinies.size} shiny${darkSeen ? ` · ${darks.size} oscuros (${darkSeen} descubiertos)` : ''}`, 16);
+      addTitle(this, 25, 'Pokédex', 30);
+      header(52, `Tienes ${have.length} de ${all.length} · ${shinies.size} shiny${darkSeen ? ` · ${darks.size} oscuros (${darkSeen} descubiertos)` : ''}`, 16);
     }
     this.filters = new FilterBar(this, {
       tabsY: 92,
@@ -262,24 +264,26 @@ export class PokedexScene extends Phaser.Scene {
 
   private buildTile(e: DexEntry, x: number, y: number) {
     const { w, h } = TILE;
-    const bg = drawDexTile(this.add.graphics(), w, h, { owned: e.owned, rarity: e.rarity, type: e.types?.[0] ?? 'normal' });
+    const bg = addDexTile(this, w, h, { owned: e.owned, rarity: e.rarity, type: e.types?.[0] ?? 'normal' });
     const glow = this.add.graphics();
     strokePixelFrame(glow, -w / 2 - 6, -h / 2 - 6, w + 12, h + 12, COLORS.gold, 4).setVisible(false);
     const key = dexKey(e);
     const sprite = this.textures.exists(key)
-      ? this.add.image(0, -8, key).setDisplaySize(84, 84)
-      : this.add.text(0, -8, '?', { fontFamily: FONT, fontSize: '40px', color: e.owned ? HEX.text : '#5a6488' }).setOrigin(0.5);
+      ? standOnFeet(this.add.image(0, dexGround(h), key)).setDisplaySize(84, 84)
+      : this.add.text(0, -8, '?', { fontFamily: FONT, fontSize: '40px', color: e.owned ? HEX.text : HEX.muted }).setOrigin(0.5);
+    // De pie en el suelo de su ventana, sin salirse por arriba los más altos
+    if (sprite instanceof Phaser.GameObjects.Image) sprite.setScale(sprite.scale * Math.min(1, 58 / visibleHeight(sprite)));
     // Los que no tienes, en silueta oscura
-    if (!e.owned && sprite instanceof Phaser.GameObjects.Image) sprite.setTintFill(0x161d33).setAlpha(0.9);
-    const num = this.add.text(-w / 2 + 8, -h / 2 + 5, `#${String(e.id).padStart(4, '0')}`, { fontFamily: FONT, fontSize: '11px', color: e.owned ? HEX.textSoft : '#8a94b8' });
+    if (!e.owned && sprite instanceof Phaser.GameObjects.Image) sprite.setTintFill(0x070a18);
+    const num = this.add.text(-w / 2 + 8, -h / 2 + 5, `#${String(e.id).padStart(4, '0')}`, { fontFamily: FONT, fontSize: '11px', color: e.owned ? HEX.textSoft : HEX.muted });
     const name = this.add
-      .text(0, h / 2 - 15, shorten(e.name, 12), { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: e.owned ? HEX.text : '#aab4d0' })
+      .text(0, h / 2 - 15, shorten(e.name, 12), { fontFamily: FONT, fontSize: '13px', fontStyle: 'bold', color: e.owned ? HEX.text : HEX.muted })
       .setOrigin(0.5);
     // En móvil la letra crece: el nombre no se sale de su casilla (se encoge lo justo)
     fitTextLine(name, w - 10, 10);
-    const parts: Phaser.GameObjects.GameObject[] = [bg, glow, sprite, num, name];
+    const parts: Phaser.GameObjects.GameObject[] = [...bg, glow, sprite, num, name];
     if (e.shiny) {
-      parts.push(this.add.text(w / 2 - 16, h / 2 - 40, '★', { fontFamily: FONT, fontSize: '18px', color: '#ffd34d' }).setOrigin(0.5).setStroke('#8a6d1a', 3));
+      parts.push(addIcon(this, w / 2 - 16, h / 2 - 40, 'star', 1.25));
     }
     // Oscuro: llama morada pixel arriba a la izquierda
     if (e.dark) {
@@ -292,7 +296,7 @@ export class PokedexScene extends Phaser.Scene {
     const box = this.add.container(x, y, parts).setSize(w, h);
     box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h) /* Phaser la centra solo */, Phaser.Geom.Rectangle.Contains);
     box.input!.cursor = 'pointer';
-    return { box, glow, sprite };
+    return { box, glow, sprite, rest: sprite.y };
   }
 
   private highlight() {
@@ -302,8 +306,8 @@ export class PokedexScene extends Phaser.Scene {
       t.box.setScale(k === local ? 1.08 : 1).setDepth(k === local ? 1 : 0);
       // El elegido da saltitos
       this.tweens.killTweensOf(t.sprite);
-      t.sprite.y = -8;
-      if (k === local) this.tweens.add({ targets: t.sprite, y: -16, duration: 260, yoyo: true, repeat: -1, repeatDelay: 220, ease: 'Quad.easeOut' });
+      t.sprite.y = t.rest;
+      if (k === local) this.tweens.add({ targets: t.sprite, y: t.rest - 8, duration: 260, yoyo: true, repeat: -1, repeatDelay: 220, ease: 'Quad.easeOut' });
     });
     const e = this.view[this.selected];
     if (!e) return;

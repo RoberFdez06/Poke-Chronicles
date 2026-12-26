@@ -45,9 +45,10 @@ export const RUN_SLOTS = 3;
  * v26: bayas del huerto que llevas en la partida (T85). Los v25 no llevan ninguna.
  * v28: niveles de mejora de la forja por objeto (`itemLevels`) y tipo Tera elegido a mano (`teraPick`, null = automático).
  * v29: si juegas con tu inicial en su variante oscura (`dark`, darkMon.ts). Los v28 juegan con el normal.
+ * v31: salas de 22 casillas de ancho (antes 20): lo que hay en el suelo se recoloca. Nada más cambia.
  * v30: poderes fusionados (`fusion` dentro de cada poder, data/fusion.ts) y piso en que se fusionó (`fusionFloor`, 0 = nunca).
  */
-export const RUN_VERSION = 30;
+export const RUN_VERSION = 31;
 export const runKey = (slot: number) => `pokeisaac.run.${slot}`;
 
 /** Objeto en el suelo. Los pasivos se guardan por id (sus efectos están en items.ts); monedas y bayas, en loot.ts. */
@@ -372,6 +373,12 @@ function migrateV29(d: RunSave): RunSave {
   return { ...d, version: 30, fusionFloor: 0 };
 }
 
+/** Las casillas del piso medían 960 de ancho y ahora 1040 (la sala, 880 en vez de 800): cada cosa sigue igual de lejos del centro de su sala. */
+export function migrateV30(d: RunSave): RunSave {
+  const move = (it: FloorItemSave): FloorItemSave => ({ ...it, x: it.x + Math.floor(it.x / 960) * 80 + 40 });
+  return { ...d, version: 31, floorItems: Array.isArray(d.floorItems) ? d.floorItems.map(move) : d.floorItems };
+}
+
 const isSeedRun = (s: unknown): s is SeedRun => {
   const o = s as SeedRun;
   return !!o && typeof o === 'object' && isInt(o.seed) && o.seed >= 0 && o.seed <= 0x7fffffff && typeof o.fromCode === 'boolean';
@@ -426,6 +433,7 @@ export function parseRun(raw: string | null): RunSave | null {
   if (d.version === 27) d = migrateV27(d);
   if (d.version === 28) d = migrateV28(d);
   if (d.version === 29) d = migrateV29(d);
+  if (d.version === 30) d = migrateV30(d);
   if (d.version !== RUN_VERSION) return null;
   const reactions = cleanReactions(d.reactionsFound);
   if (!reactions) return null;

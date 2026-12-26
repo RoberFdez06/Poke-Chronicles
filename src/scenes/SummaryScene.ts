@@ -4,12 +4,13 @@ import { addHelpBar } from '../ui/helpBar';
 import { COVER_H, COVER_W, DCX, DCY, fitDesign } from '../ui/layout';
 import { fetchPokemonCard } from '../data/pokeapi';
 import { addIcon, bakeIcons, iconKey, type IconName } from '../ui/art/icons';
+import { standOnFeet } from '../ui/art/shadow';
 import { addPixelText } from '../ui/art/pixel';
 import { MODE_LABEL, progressText } from '../data/modes';
 import { formatDuration, type RunRecord } from '../data/runHistory';
 import { COMBO_LEVELS, comboLevel } from '../data/combo';
 import { MenuList, NavInput } from '../ui/nav';
-import { drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { drawBox, fadeIn, FONT, goTo, HEX, pixOval, pixRound } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
 import { HIDDEN_ITEMS, PASSIVE_ITEMS } from '../data/items';
@@ -80,12 +81,14 @@ export class SummaryScene extends Phaser.Scene {
 
     // Retrato: el Pokémon sobre un pedestal (tumbado y gris si ha caído)
     const ped = this.add.graphics();
-    ped.fillStyle(0x8fa0c0, 1).fillEllipse(124, 228, 132, 34);
-    ped.fillStyle(0xc8d4ea, 1).fillEllipse(124, 222, 124, 26);
+    pixOval(ped.fillStyle(0x283068, 1), 124, 229, 140, 40, 4);
+    pixOval(ped.fillStyle(0x8fa0c0, 1), 124, 228, 132, 32, 4);
+    pixOval(ped.fillStyle(0xc8d4ea, 1), 124, 224, 132, 32, 4);
+    pixOval(ped.fillStyle(0xe6edf8, 1), 124, 222, 100, 16, 4);
     void this.portrait(r.starterId, r.won);
     t(208, 134, r.starterName, 28, HEX.text, true);
     t(208, 172, MODE_LABEL[r.mode], 17, HEX.textSoft);
-    t(208, 196, r.won ? 'Completada' : `Hasta ${progressText(r.mode, r.floor).toLowerCase()}`, 17, r.won ? '#2f8a3a' : '#c0392b', true);
+    t(208, 196, r.won ? 'Completada' : `Hasta ${progressText(r.mode, r.floor).toLowerCase()}`, 17, r.won ? HEX.good : HEX.bad, true);
 
     // Cifras con icono; los números suben desde 0
     const rows: [IconName, string, number, (n: number) => string][] = [
@@ -109,13 +112,13 @@ export class SummaryScene extends Phaser.Scene {
     if (r.newRecord) {
       const stamp = this.add.container(500, 160).setAngle(-8).setScale(0);
       const g = this.add.graphics();
-      g.fillStyle(0x101828, 1).fillRoundedRect(-92, -24, 184, 48, 8);
-      g.fillStyle(0xffd34d, 1).fillRoundedRect(-88, -20, 176, 40, 6);
+      pixRound(g.fillStyle(0x101828, 1), -92, -24, 184, 48, 8);
+      pixRound(g.fillStyle(0xffd34d, 1), -88, -20, 176, 40, 6);
       const star = this.add.image(-66, 0, iconKey('star')).setScale(2);
       const label = this.add.text(12, 0, '¡NUEVO RÉCORD!', { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: '#283068' }).setOrigin(0.5);
       stamp.add([g, star, label]);
       this.tweens.add({ targets: stamp, scale: 1, duration: 320, delay: 900, ease: 'Back.easeOut', onStart: () => this.time.delayedCall(900, () => sfx('record')), onComplete: () => this.cameras.main.flash(180, 255, 235, 150) });
-      this.tweens.add({ targets: star, angle: 360, duration: 2400, repeat: -1 });
+      this.tweens.add({ targets: star, y: -4, duration: 260, yoyo: true, repeat: -1, repeatDelay: 500, ease: 'Quad.easeOut' });
     }
 
     // Objetos: cada uno con su dibujo (y "x2" si lo llevabas repetido)
@@ -149,7 +152,7 @@ export class SummaryScene extends Phaser.Scene {
   private seedLine(r: RunRecord) {
     // Línea del código: billete dorado con brillo detrás (ui/art/seedArt.ts)
     const plate = r.seedCode ? this.add.graphics() : undefined;
-    const style = { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: r.seedCode ? '#8a5a00' : HEX.textSoft };
+    const style = { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: r.seedCode ? HEX.prize : HEX.textSoft };
     const line = this.add.text(r.seedCode ? 570 : 580, 462, r.seedCode ? `Código: ${r.seedCode}` : 'Sin código de semilla', style).setOrigin(1, 0);
     if (plate) addCodeTicket(this, 570 - line.width / 2, 462 + line.height / 2, line.width + 24, line.height + 10, plate);
     if (r.fromCode && r.seedCode) {
@@ -172,7 +175,7 @@ export class SummaryScene extends Phaser.Scene {
     if (routes.length === 0) return;
     // Las últimas 3 (en Infinito pueden ser muchas)
     const text = routes.slice(-3).map((x, k) => `${routes.length - Math.min(3, routes.length) + k + 1}. ${x}`).join('\n');
-    this.add.text(654, 444, `Rutas: ${routes.length}\n${text}`, { fontFamily: FONT, fontSize: '12px', color: HEX.text, lineSpacing: 2 }).setOrigin(0, 1);
+    this.add.text(654, 446, `Rutas: ${routes.length}\n${text}`, { fontFamily: FONT, fontSize: '13px', color: '#ffffff', lineSpacing: 0 }).setOrigin(0, 1).setStroke('#1d2848', 4);
   }
 
   /** Cuadro de la derecha: combo máximo y su nivel, parrys, objetos cogidos, sala más rápida y tiempo de cada piso. */
@@ -185,11 +188,11 @@ export class SummaryScene extends Phaser.Scene {
     };
     // Combo máximo con el nombre del nivel alcanzado (de su color) y sello si es récord de todas las partidas
     const lvl = r.comboLevel !== undefined && r.comboLevel >= 0 ? COMBO_LEVELS[r.comboLevel] : comboLevel(r.bestCombo ?? 0);
-    const combo = line(472, 'Combo máximo', `x${r.bestCombo ?? 0}${lvl ? ` · ${lvl.name}` : ''}`, lvl?.hex === '#ffd34d' ? '#b8860b' : (lvl?.hex ?? HEX.text));
+    const combo = line(472, 'Combo máximo', `x${r.bestCombo ?? 0}${lvl ? ` · ${lvl.name}` : ''}`, lvl?.hex === '#ffd34d' ? HEX.prize : (lvl?.hex ?? HEX.text));
     combo.setStroke(lvl ? '#1d2848' : '#00000000', lvl ? 3 : 0);
     if (r.comboRecord) {
       const st = this.add.image(combo.x - combo.width - 14, 472, iconKey('star')).setScale(1.4);
-      this.tweens.add({ targets: st, angle: 360, duration: 2400, repeat: -1 });
+      this.tweens.add({ targets: st, y: 469, duration: 260, yoyo: true, repeat: -1, repeatDelay: 500, ease: 'Quad.easeOut' });
     }
     const perf = r.perfectParries ?? 0;
     line(494, 'Parrys acertados', `${r.parries ?? 0}${perf > 0 ? ` (${perf} perf.)` : ''}`);
@@ -222,10 +225,10 @@ export class SummaryScene extends Phaser.Scene {
     this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
     // Cabe en una caja de 112 × 100 con los pies en el pedestal: ningún Pokémon grande o ancho (Lunala, Regidrago…)
     // se sale hacia las filas de abajo
-    const img = this.add.image(124, 232, key).setOrigin(0.5, 1);
+    const img = standOnFeet(this.add.image(124, 226, key));
     img.setScale(Math.min(112 / Math.max(img.width, 1), 100 / Math.max(img.height, 1)));
     if (won) {
-      this.tweens.add({ targets: img, y: 222, duration: 380, yoyo: true, repeat: -1, repeatDelay: 500, ease: 'Quad.easeOut' });
+      this.tweens.add({ targets: img, y: 214, duration: 380, yoyo: true, repeat: -1, repeatDelay: 500, ease: 'Quad.easeOut' });
     } else {
       // Debilitado: tumbado y apagado
       img.setTint(0x8890a8).setAngle(90).setOrigin(0.5, 0.5).setY(208);
@@ -241,10 +244,12 @@ export class SummaryScene extends Phaser.Scene {
       loop: true,
       callback: () => {
         const x = left + Math.random() * COVER_W;
-        const p = this.add.rectangle(x, DCY - COVER_H / 2 - 10, 8, 12, Phaser.Utils.Array.GetRandom(colors)).setDepth(-1).setAngle(Math.random() * 90);
+        const p = this.add.rectangle(x, DCY - COVER_H / 2 - 10, 10, 10, Phaser.Utils.Array.GetRandom(colors)).setDepth(-1);
+        // El papelillo da vueltas estrechándose y ensanchándose, sin girar los píxeles
+        this.tweens.add({ targets: p, scaleX: 0.2, duration: Phaser.Math.Between(160, 320), yoyo: true, repeat: -1 });
         this.tweens.add({
-          targets: p, y: DCY + COVER_H / 2 + 10, x: x + Phaser.Math.Between(-80, 80), angle: p.angle + Phaser.Math.Between(180, 540),
-          duration: Phaser.Math.Between(2600, 4200), onComplete: () => p.destroy(),
+          targets: p, y: DCY + COVER_H / 2 + 10, x: x + Phaser.Math.Between(-80, 80),
+          duration: Phaser.Math.Between(2600, 4200), onComplete: () => { this.tweens.killTweensOf(p); p.destroy(); },
         });
       },
     });

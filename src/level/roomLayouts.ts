@@ -1,10 +1,10 @@
 // Diseños de sala con obstáculos (como en Isaac): rocas, columnas, hierba alta, agujeros y charcos.
-// La sala se divide en casillas de 40 px (20 × 12). Lógica pura, sin Phaser, para poder testearla.
+// La sala se divide en casillas de 40 px (22 × 12): con sus paredes llena una pantalla de 16:9. Lógica pura, sin Phaser, para poder testearla.
 // Con extensión .ts para que los tests (node --test) puedan importarlo sin bundler
 import { mulberry32, type Dir, type RoomKind } from './floorGen.ts';
 
 export const TILE = 40;
-export const COLS = 20;
+export const COLS = 22;
 export const ROWS = 12;
 
 /**
@@ -20,18 +20,18 @@ export const blocksShots = (c: Cell): boolean => c === 'R' || c === 'P' || c ===
 
 /** Casillas por las que se entra desde cada puerta (las puertas van centradas en cada pared). */
 export const DOOR_TILES: Record<Dir, [number, number][]> = {
-  up: [[9, 0], [10, 0]],
-  down: [[9, ROWS - 1], [10, ROWS - 1]],
+  up: [[10, 0], [11, 0]],
+  down: [[10, ROWS - 1], [11, ROWS - 1]],
   left: [[0, 5], [0, 6]],
   right: [[COLS - 1, 5], [COLS - 1, 6]],
 };
 
 /** Centro de la sala: ahí caen objetos, monedas y la trampilla, así que siempre está libre. */
 export const CENTER_TILES: [number, number][] = [
-  [8, 4], [9, 4], [10, 4], [11, 4],
-  [8, 5], [9, 5], [10, 5], [11, 5],
-  [8, 6], [9, 6], [10, 6], [11, 6],
-  [8, 7], [9, 7], [10, 7], [11, 7],
+  [9, 4], [10, 4], [11, 4], [12, 4],
+  [9, 5], [10, 5], [11, 5], [12, 5],
+  [9, 6], [10, 6], [11, 6], [12, 6],
+  [9, 7], [10, 7], [11, 7], [12, 7],
 ];
 
 /**
@@ -41,8 +41,8 @@ export const CENTER_TILES: [number, number][] = [
  */
 export const SPAWN_TILES: [number, number][] = [
   ...[0, 1, 2].flatMap((d): [number, number][] => [
-    [9, d], [10, d],
-    [9, ROWS - 1 - d], [10, ROWS - 1 - d],
+    [10, d], [11, d],
+    [10, ROWS - 1 - d], [11, ROWS - 1 - d],
     [d, 5], [d, 6],
     [COLS - 1 - d, 5], [COLS - 1 - d, 6],
   ]),
@@ -54,7 +54,7 @@ export function clearSpawnZones(grid: Grid): Grid {
   return grid;
 }
 
-/** Plantillas de 20 × 12. Todas dejan libres las entradas de las puertas y el centro (lo comprueban los tests). */
+/** Plantillas, dibujadas a 20 × 12 y ensanchadas a 22 al usarlas (`parseTemplate`). Todas dejan libres las entradas de las puertas y el centro (lo comprueban los tests). */
 export const TEMPLATES: Readonly<Record<string, readonly string[]>> = {
   rocasEsquinas: [
     '....................',
@@ -340,7 +340,8 @@ export const TEMPLATES: Readonly<Record<string, readonly string[]>> = {
 
 export const TEMPLATE_NAMES = Object.keys(TEMPLATES);
 
-export const parseTemplate = (rows: readonly string[]): Grid => rows.map((r) => r.split('') as Cell[]);
+/** De plantilla a cuadrícula: se repite una columna a cada lado (la 5.ª y la 16.ª), así que sigue igual de simétrica. */
+export const parseTemplate = (rows: readonly string[]): Grid => rows.map((r) => [...r.slice(0, 5), r[4], ...r.slice(5, 15), r[15], ...r.slice(15)] as Cell[]);
 
 export const emptyGrid = (): Grid => Array.from({ length: ROWS }, () => Array<Cell>(COLS).fill('.'));
 
@@ -431,5 +432,5 @@ export function nearestWalkable(grid: Grid, x: number, y: number): [number, numb
       }
     }
   }
-  return [9, 5];
+  return [10, 5];
 }

@@ -16,7 +16,7 @@ export const ARENA_WARN_MS = 1500;
 /** Margen entre dos sucesos del jefe (fase de arena y megaevolución) para que se aprecien por separado, ms. */
 export const EVENT_GAP_MS = 1000;
 /** Derrumbe de la fase 2: temblor, fundido a negro, cambio de arena y vuelta (todo dentro de FALL_TOTAL_MS). */
-export const FALL_SHAKE_MS = 1500;
+export const FALL_SHAKE_MS = 1800;
 export const FALL_FADE_MS = 400;
 export const FALL_HOLD_MS = 300;
 export const FALL_TOTAL_MS = FALL_SHAKE_MS + FALL_FADE_MS * 2 + FALL_HOLD_MS;
@@ -279,12 +279,6 @@ export const FALL_LANDING: Readonly<Record<FallTheme, string>> = {
   arcoiris: '¡Habéis caído a la torre del fuego sagrado! Sus llamas queman',
   tormenta: '¡Habéis caído en plena tormenta! Los rayos caen sin parar',
   psique: '¡Habéis caído a un espacio psíquico! El suelo flota y resbala',
-};
-/** Tinte del suelo nuevo (debajo va el fondo animado de cada tema). */
-export const FALL_TINT: Readonly<Record<FallTheme, number>> = {
-  lava: 0x5a1a0a, inundada: 0x1a4a7a, hielo: 0xbfe6ff, raices: 0x2e4a1e, ruinas: 0x5a5048,
-  tiempo: 0x1c3048, espacio: 0x120a28, distorsion: 0x1e1a24, cielo: 0x6fb4e8, mar: 0x0e3a6a, magma: 0x2a0c06,
-  creacion: 0xe8dcb4, arcoiris: 0x7a3a1a, tormenta: 0x2a3038, psique: 0x3a1a4a,
 };
 /** Color de luz de cada tema (grietas del derrumbe, aterrizaje). */
 export const FALL_GLOW: Readonly<Record<FallTheme, number>> = {

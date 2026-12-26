@@ -91,7 +91,7 @@ test('altar, cofre trampa y premio del Pokémon raro', () => {
   for (let i = 0; i < 2000; i++) if (trapChestOutcome(rng) === 'monster') monsters++;
   assert.ok(Math.abs(monsters / 2000 - TRAP_CHANCE) < 0.04);
   assert.ok(runawayTickets(4) > runawayTickets(2));
-  assert.equal(runawayTickets(0), 4);
+  assert.equal(runawayTickets(0), 10);
 });
 
 // --- T48 ---

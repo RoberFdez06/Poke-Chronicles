@@ -6,6 +6,9 @@ import { STAT_KEYS, STAT_LABEL, statBar, type BaseStats } from '../data/pokeStat
 import { mobileUi, touchPad, viewportCssPerPx } from './uiScale';
 import { U } from './layout';
 import { setHitRect } from './hitArea';
+import { addIcon } from './art/icons';
+import { addHabitat } from './art/habitat';
+import { standOnFeet, visibleHeight } from './art/shadow';
 
 export const CARD_SIZE = { w: 200, h: 270 };
 
@@ -101,12 +104,12 @@ export function buildPokemonCard(scene: Phaser.Scene, card: PokemonCard, x: numb
   const h = CARD_SIZE.h + (opts.stats ? STATS_EXTRA_H : 0);
   // Todo se sube lo que crece la tarjeta, para que siga centrada en (x, y)
   const dy = (CARD_SIZE.h - h) / 2;
-  const accent = typeColor(card.types[0] ?? 'normal');
 
-  // Cuadro con borde doble y una franja del color del tipo detrás del sprite
+  // Cuadro con el paisaje de su tipo detrás del sprite
   const bg = scene.add.graphics();
-  drawBox(bg, -w / 2, -h / 2, w, h, { radius: 18 });
-  bg.fillStyle(accent, 0.35).fillRoundedRect(-w / 2 + 12, -h / 2 + 12, w - 24, 140, 10);
+  drawBox(bg, -w / 2, -h / 2, w, h);
+  const [vw, vh] = [w - 20, 146];
+  const view = addHabitat(scene, 0, -h / 2 + 10 + vh / 2, vw, vh, card.types[0] ?? 'normal');
 
   const glow = scene.add.graphics();
   strokePixelFrame(glow, -w / 2 - 8, -h / 2 - 8, w + 16, h + 16, COLORS.gold, 6);
@@ -114,8 +117,10 @@ export function buildPokemonCard(scene: Phaser.Scene, card: PokemonCard, x: numb
 
   const key = starterKey(card.id, 'front', !!opts.shiny && scene.textures.exists(starterKey(card.id, 'front', true)));
   const sprite = scene.textures.exists(key)
-    ? scene.add.image(0, -50 + dy, key).setDisplaySize(150, 150)
+    ? standOnFeet(scene.add.image(0, -h / 2 + 10 + vh * 0.86, key)).setDisplaySize(150, 150)
     : scene.add.text(0, -50 + dy, '?', textStyle(64)).setOrigin(0.5);
+  // De pie en su paisaje, sin salirse por arriba los más altos
+  if (sprite instanceof Phaser.GameObjects.Image) sprite.setScale(sprite.scale * Math.min(1, (vh * 0.86 - 6) / visibleHeight(sprite)));
   const name = scene.add.text(0, 46 + dy, capitalize(card.name), textStyle(24, HEX.text, { fontStyle: 'bold' })).setOrigin(0.5);
 
   // Una etiqueta por tipo, centradas
@@ -128,15 +133,10 @@ export function buildPokemonCard(scene: Phaser.Scene, card: PokemonCard, x: numb
     : [];
   if (opts.stats) extra.push(...statBars(scene, opts.stats, -w / 2 + 16, 132 + dy, w - 32));
   if (opts.shiny) {
-    extra.push(
-      scene.add
-        .text(w / 2 - 22, -h / 2 + 22, '★', textStyle(26, '#ffd34d', { fontStyle: 'bold' }))
-        .setOrigin(0.5)
-        .setStroke('#8a6d1a', 4),
-    );
+    extra.push(addIcon(scene, w / 2 - 22, -h / 2 + 22, 'star', 2));
   }
 
-  const box = scene.add.container(x, y, [bg, glow, sprite, name, ...chips, ...extra]).setScale(opts.scale ?? 1);
+  const box = scene.add.container(x, y, [bg, ...view, glow, sprite, name, ...chips, ...extra]).setScale(opts.scale ?? 1);
   box.setSize(w, h);
   // En un contenedor con tamaño, Phaser ya desplaza el área al centro: va de (0,0) a (w,h)
   box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, h), Phaser.Geom.Rectangle.Contains);

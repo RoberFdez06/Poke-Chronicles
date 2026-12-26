@@ -1,9 +1,10 @@
 // Defensa de torres en táctil (rama `tdmovil`): disposición, casilla más cercana, zoom, lupa, gestos y menús.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { touchLogicalWidth } from '../src/data/touchLayout.ts';
 import {
   MapGesture, TD_TOUCH_CSS, canvasToDesign, clampCenter, cssPerUnit, designToCanvas, designView, fitZoom, infoSide, inside, layoutButtons, loupeRect, maxZoom,
-  nearestCell, overlaps, ringRadius, sheetSlots, snapRadius, tdTouchLayout, tdTouchWidth, tdWidthStillNeeded, zoomAbout, type GestureOut, type Rect,
+  nearestCell, overlaps, ringRadius, rowsAround, sheetSlots, snapRadius, tdTouchLayout, zoomAbout, type GestureOut, type Rect,
 } from '../src/data/towerDefense/touchTd.ts';
 import { fitGrid, gridCell, levelsLayout, mapsLayout, menuFrame, teamLayout } from '../src/data/towerDefense/touchMenu.ts';
 
@@ -26,25 +27,10 @@ const BOXES: [string, number, number][] = [
 ];
 
 const setup = (w: number, h: number) => {
-  const lw = tdTouchWidth(w, h);
+  const lw = touchLogicalWidth(w, h);
   const k = cssPerUnit(w, h, lw);
   return { lw, k, view: designView(lw) };
 };
-
-test('tdTouchWidth: llena la caja hasta 3:1, par y nunca menos de 1920', () => {
-  assert.equal(tdTouchWidth(667, 375), 1920);
-  assert.equal(tdTouchWidth(1133, 744), 1920);
-  const w = tdTouchWidth(667, 258);
-  assert.equal(w % 2, 0);
-  assert.ok(w > 2700 && w <= 2792, String(w));
-  assert.equal(tdTouchWidth(840, 240), 3240);
-  assert.equal(tdTouchWidth(0, 0), 1920);
-  for (const [, bw, bh] of BOXES) {
-    const lw = tdTouchWidth(bw, bh);
-    // El lienzo nunca se sale de la caja (Scale.FIT): su ancho en CSS ≤ caja
-    assert.ok((lw * Math.min(bw / lw, bh / 1080)) <= bw + 0.01);
-  }
-});
 
 test('diseño ↔ lienzo: ida y vuelta', () => {
   for (const lw of [1920, 2400, 3240]) {
@@ -80,6 +66,30 @@ for (const [name, bw, bh] of BOXES) {
     }
   });
 }
+
+test('los botones dejan ver las puertas de los enemigos de los lados', () => {
+  assert.deepEqual(rowsAround(0, 100, 3, 20, 5, []), [0, 25, 50]);
+  assert.equal(rowsAround(0, 100, 3, 20, 5, [[18, 40]]), undefined, 'no caben');
+  assert.deepEqual(rowsAround(0, 120, 3, 20, 5, [[30, 50]]), [0, 50, 75]);
+  assert.deepEqual(rowsAround(0, 200, 3, 20, 5, [[90, 110], [30, 50]]), [0, 50, 110]);
+  for (const [name, bw, bh] of BOXES) {
+    const { k, view } = setup(bw, bh);
+    const free = tdTouchLayout(view, k, 6);
+    // Una puerta a cualquier altura en cada lado
+    for (let q = 0.12; q < 0.9; q += 0.06) {
+      const d: [number, number] = [view.h * q - 28, view.h * q + 28];
+      const L = tdTouchLayout(view, k, 6, 4, { left: [d], right: [d] });
+      const all = layoutButtons(L);
+      for (const r of all) assert.ok(inside(r, view) && r.w * k >= TD_TOUCH_CSS - 0.5, `${name}: ${q}`);
+      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!overlaps(all[i], all[j]), `${name}: solape ${i}/${j} con la puerta en ${q}`);
+      const side = [L.pause, L.speed, L.wave, ...L.abilities];
+      const hides = side.some((r) => r.y < d[1] - 0.01 && r.y + r.h > d[0] + 0.01);
+      // Con una fila de sobra, siempre se ve
+      if (L.rows * (L.btn + L.gap) - 4 * (L.btn + L.gap) >= 56 + L.btn) assert.ok(!hides, `${name}: tapa la puerta en ${q}`);
+      assert.deepEqual([L.map, L.strip, L.left, L.right], [free.map, free.strip, free.left, free.right]);
+    }
+  }
+});
 
 test('caja extrema 840×240: los botones encogen lo justo (y lo dice)', () => {
   const { k, view } = setup(840, 240);
@@ -277,12 +287,3 @@ for (const [name, bw, bh] of BOXES) {
     assert.ok(t.warn.h * k >= 40, `${name}: aviso de ${(t.warn.h * k).toFixed(0)} px CSS`);
   });
 }
-
-test('cambio de escena: el lienzo ancho se suelta solo cuando no queda ninguna pantalla de torres', () => {
-  // PENDING 0, INIT 1, … RUNNING 5, PAUSED 6, SLEEPING 7, SHUTDOWN 8
-  assert.equal(tdWidthStillNeeded([8, 0]), false);
-  assert.equal(tdWidthStillNeeded([8, 1]), true);
-  assert.equal(tdWidthStillNeeded([5, 8]), true);
-  assert.equal(tdWidthStillNeeded([6]), true);
-  assert.equal(tdWidthStillNeeded([]), false);
-});

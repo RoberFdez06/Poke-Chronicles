@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FAMOUS_IDS, TYPE_STYLES, BASIC_SHOTS, FOE_STYLES, normName, styleByName, type Pattern } from '../src/data/movePatterns.ts';
 import {
-  allStyles, COMBO_MOTIF, LAYOUT_OF, legacyGroups, MOTIF_IDS, MOTIFS, motifFor, motifTone, STYLE_MOTIF, TYPE_MOTIF, visualKey,
+  allStyles, COMBO_MOTIF, LAYOUT_OF, legacyGroups, MOTIF_IDS, MOTIFS, motifFor, motifTone, STYLE_MOTIF, THROWN, TYPE_MOTIF, visualKey,
 } from '../src/data/moveSignatures.ts';
 import { ALL_PAIR_KEYS, recipeFor, COMBO_IDS, FUSION_COMBOS, FUSION_IMPACTS, FUSION_MOTIONS, FUSION_SHAPES, FUSION_TRAILS, FUSION_TYPES, fusePowers, fusionParts, patternLabel, recipeByKey } from '../src/data/fusion.ts';
 import { toMovePower } from '../src/data/items.ts';
@@ -79,6 +79,7 @@ test('sin ids duplicados (ni dentro de un tipo ni entre tipos) y sin huérfanos'
   }
   // Excepciones de motivo de estilos que ya no existen
   for (const k of Object.keys(STYLE_MOTIF)) assert.ok(seen.has(normName(k)), `motivo huérfano: ${k}`);
+  for (const k of Object.keys(THROWN)) assert.ok(seen.has(normName(k)), `dibujo de disparo huérfano: ${k}`);
 });
 
 test('motivos pixel: mapas 7×7 con caracteres válidos, nombres en español y tono acotado', () => {

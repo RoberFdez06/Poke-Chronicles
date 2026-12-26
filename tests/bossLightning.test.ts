@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FRENZY_LABEL, FRENZY_MIN_WARN, aimStrike, lightningPlan, lightningSpec, pickFrenzy, strikeHits, strikeMaxLive, strikesLiveAt, type Strike,
+  FRENZY_LABEL, FRENZY_MIN_WARN, aimStrike, frenzyChance, lightningPlan, lightningSpec, pickFrenzy, strikeHits, strikeMaxLive, strikesLiveAt, type Strike,
 } from '../src/data/bossFrenzy.ts';
 import { BOSS_ATTACK_LABEL } from '../src/data/bossPatterns.ts';
 import { mulberry32 } from '../src/level/floorGen.ts';
@@ -20,20 +20,20 @@ test('rayos: nombre en español y elegido a menudo en las dos fases', () => {
   for (const ph of [1, 2] as const) {
     const rng = mulberry32(ph);
     let n = 0;
-    for (let i = 0; i < 2000; i++) if (pickFrenzy(ph, 'normal', rng) === 'lightning') n++;
-    assert.ok(n > 2000 * (ph === 2 ? 0.8 : 0.6) * 0.22, `fase ${ph}: ${n}`);
+    for (let i = 0; i < 2000; i++) if (pickFrenzy(ph, 1, rng) === 'lightning') n++;
+    assert.ok(n > 2000 * frenzyChance(ph) * 0.22, `fase ${ph}: ${n}`);
   }
   // Nunca dos seguidos
   const rng = mulberry32(8);
-  for (let i = 0; i < 300; i++) assert.notEqual(pickFrenzy(2, 'normal', rng, 'lightning'), 'lightning');
+  for (let i = 0; i < 300; i++) assert.notEqual(pickFrenzy(2, 1, rng, 'lightning'), 'lightning');
 });
 
-test('rayos: specs (fase 1 6-10, fase 2 más y más seguidos, radio 90-130, aviso mínimo, Fácil más suave)', () => {
+test('rayos: specs (fase 1 4-10, fase 2 más y más seguidos, radio 90-130, aviso mínimo, el primer jefe y Fácil más suaves)', () => {
   for (const diff of DIFFS)
     for (const floor of [1, 3, 6, 10]) {
       const a = lightningSpec(floor, 1, diff);
       const c = lightningSpec(floor, 2, diff);
-      assert.ok(a.strikes >= 6 && a.strikes <= 10, `${a.strikes}`);
+      assert.ok(a.strikes >= 4 && a.strikes <= 10, `${a.strikes}`);
       assert.ok(c.strikes > a.strikes);
       assert.ok(c.staggerMs < a.staggerMs, 'fase 2 más seguidos');
       for (const s of [a, c]) {
@@ -42,6 +42,7 @@ test('rayos: specs (fase 1 6-10, fase 2 más y más seguidos, radio 90-130, avis
         assert.ok(s.cover < 0.5);
       }
     }
+  assert.ok(lightningSpec(1, 1).strikes < lightningSpec(5, 1).strikes && lightningSpec(1, 1).warnMs > lightningSpec(5, 1).warnMs + 250);
   assert.ok(lightningSpec(6, 2, 'easy').warnMs > lightningSpec(6, 2).warnMs);
   assert.ok(lightningSpec(6, 2, 'easy').staggerMs > lightningSpec(6, 2).staggerMs);
   assert.ok(lightningSpec(6, 2, 'easy').strikes < lightningSpec(6, 2, 'hard').strikes);

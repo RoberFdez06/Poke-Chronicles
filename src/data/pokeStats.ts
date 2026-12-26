@@ -78,8 +78,28 @@ export const PLAYER_LIMITS = {
   damageTaken: [0.65, 1.3],
 } as const;
 
+/**
+ * Equilibrio entre Pokémon: a los que están por debajo de la media se les suben todas las estadísticas a la vez (su
+ * reparto no cambia: el rápido sigue siendo el rápido). Los iniciales, que son con los que empieza todo el mundo, andan
+ * por 52 de media: iban un 25 % por debajo del Pokémon de referencia y el juego se les hacía el doble de duro. A los de
+ * la media o más no se les toca, y a los demás no se les iguala del todo, así que evolucionar sigue notándose.
+ */
+export const UNDERDOG_POWER = 0.6;
+export function underdogMul(b: BaseStats): number {
+  const avg = statTotal(b) / STAT_KEYS.length;
+  return avg > 0 ? Math.max(1, (AVERAGE_STAT / avg) ** UNDERDOG_POWER) : 1;
+}
+
+/**
+ * De qué sale la fuerza de los poderes: el At. Esp. o, en los que pegan de cerca (Machamp, Eevee), el 90 % de su Ataque.
+ * Antes solo contaba el At. Esp. y los físicos iban cojos, porque los poderes son la mayor parte del daño.
+ */
+export const powerStat = (b: BaseStats): number => Math.max(b.spAttack, b.attack * 0.9);
+
 /** Estadísticas base del jugador según su Pokémon (los objetos pasivos se aplican después, con computeStats). */
-export function playerBaseStats(b: BaseStats): PlayerStats {
+export function playerBaseStats(raw: BaseStats): PlayerStats {
+  const up = underdogMul(raw);
+  const b = Object.fromEntries(STAT_KEYS.map((k) => [k, raw[k] * up])) as unknown as BaseStats;
   const L = PLAYER_LIMITS;
   const def = (b.defense + b.spDefense) / 2;
   const speed = statScale(b.speed, AVERAGE_STAT, 0.35, L.speed[0], L.speed[1]);
@@ -87,7 +107,7 @@ export function playerBaseStats(b: BaseStats): PlayerStats {
     ...BASE_STATS,
     maxHp: Math.round(BASE_STATS.maxHp * statScale(b.hp, AVERAGE_STAT, 0.5, L.hp[0], L.hp[1])),
     damage: BASE_STATS.damage * statScale(b.attack, AVERAGE_STAT, 0.5, L.attack[0], L.attack[1]),
-    powerMul: statScale(b.spAttack, AVERAGE_STAT, 0.5, L.spAttack[0], L.spAttack[1]),
+    powerMul: statScale(powerStat(b), AVERAGE_STAT, 0.5, L.spAttack[0], L.spAttack[1]),
     damageTaken: statScale(def, AVERAGE_STAT, -0.4, L.damageTaken[0], L.damageTaken[1]),
     speed: BASE_STATS.speed * speed,
     // Los rápidos también disparan antes (menos espera entre disparos)
@@ -112,12 +132,20 @@ export function shapeEnemyStats(st: EnemyStats, b: BaseStats): EnemyStats {
   };
 }
 
-export const BOSS_BASE = { hp: 1300, damage: 26 } as const;
+// 23/12: antes 1300 y 26; con 26, el primer jefe del juego te vencía en tres golpes
+export const BOSS_BASE = { hp: 1150, damage: 17 } as const;
+/**
+ * Cuánto puede mover la vida del jefe su reparto de estadísticas. Sin esto, un jefe con pocos PS (Deoxys) se quedaba en
+ * ×0,75 y el minijefe del mismo piso aguantaba más que él; y uno con muchos (Regidrago) duraba el doble que otro.
+ */
+export const BOSS_HP_RANGE = [0.9, 1.25] as const;
 
 /** Jefe: base fija por piso (como antes) repartida según sus estadísticas. */
 export function bossStats(b: BaseStats, d: FloorDifficulty): EnemyStats {
   // T32: bastante más vida y daño (antes 500 y 20): un jefe del piso 1 dura ~30-60 s sin mejoras
-  return shapeEnemyStats({ hp: Math.round(BOSS_BASE.hp * d.hp), damage: Math.round(BOSS_BASE.damage * d.damage), speed: Math.round(70 * d.speed) }, b);
+  const base = Math.round(BOSS_BASE.hp * d.hp);
+  const st = shapeEnemyStats({ hp: base, damage: Math.round(BOSS_BASE.damage * d.damage), speed: Math.round(70 * d.speed) }, b);
+  return { ...st, hp: Math.round(clamp(st.hp, base * BOSS_HP_RANGE[0], base * BOSS_HP_RANGE[1])) };
 }
 
 /** Para mostrar en barras: fracción sobre un máximo razonable (255 es el tope de los juegos). */

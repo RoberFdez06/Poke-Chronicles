@@ -4,13 +4,13 @@ import { startWithStarter } from './runLaunch';
 import { fitDesign } from '../ui/layout';
 import { fetchPokemonCard, PokemonCard } from '../data/pokeapi';
 import { loadDarks, loadShinies, loadUnlocked } from '../data/save';
-import { loadCollectionIndex, loadSpeciesIndex } from '../data/speciesIndex';
+import { loadCollectionIndex } from '../data/speciesIndex';
 import { classifyRarity, RARITY_LABEL } from '../data/gacha';
 import { filterCollection, CollectionEntry } from '../data/regions';
 import { NavInput, PadButtons, UI } from '../ui/nav';
 import { FilterBar } from '../ui/collection';
 import { addBackButton, buildPokemonCard, loadCardTextures, STATS_EXTRA_H } from '../ui/cards';
-import { fadeIn, goTo, hex, RARITY_COLORS } from '../ui/theme';
+import { addTitle, fadeIn, goTo, hex, RARITY_COLORS } from '../ui/theme';
 import { cry } from '../ui/audio';
 import { addMenuBackdrop } from '../ui/art/landscape';
 
@@ -121,7 +121,7 @@ export class StarterScene extends Phaser.Scene {
 
   private buildMenu() {
     const style = { fontFamily: UI.FONT, color: '#ffffff' };
-    this.add.text(480, 40, 'Elige tu Pokémon', { ...style, fontSize: '32px' }).setOrigin(0.5);
+    addTitle(this, 40, 'Elige tu Pokémon', 36);
 
     // Pestañas de región (con cuántos tienes de cada una), búsqueda por nombre y rareza
     this.filters = new FilterBar(this, {

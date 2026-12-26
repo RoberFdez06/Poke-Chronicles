@@ -1,26 +1,18 @@
-// Arte de las reacciones elementales (supervisor): cada una con su efecto (descarga que salta, cristales de
-// ultrafrío, nube de vapor, explosión tóxica, deshielo, añicos de hielo, toma de tierra y pesadilla) y el estallido de
-// rayos del jefe megaevolucionado. Píxel gordo y redibujado a saltos; con pocos efectos, solo un anillo corto.
+// Arte de las reacciones elementales: cada una con su efecto (descarga que salta, cristales de ultrafrío, nube de vapor,
+// explosión tóxica, deshielo, añicos de hielo, toma de tierra y pesadilla) y el estallido de rayos del jefe
+// megaevolucionado. Con pocos efectos, solo un anillo corto.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
 import { starBurst } from './combatFx';
-import { PX, animate, darkOf, drawPixBeam, lightOf, mixColor, pixBlast, pixBolt, pixCracks, pixDebris, pixFlash, pixRing, pixSpokes } from './pixelFx';
+import { burst, shock } from './burstArt';
+import { boltLine, cloud, GPen, type Pt, type Puff, rnd, slim, strip, TAU, TPen } from './cel';
+import { lick } from './beamArt';
+import { drawMotif } from './motifArt';
+import { rampFor, type Ramp, RAMPS } from './pixelPalette';
+import { animate, drawPixBeam, pixBolt, pixCracks, pixDebris, pixFlash, pixRing, pixSpokes } from './pixelFx';
 
-const OUT = 0x18202c;
-const snap = (v: number) => Math.round(v / PX) * PX;
-const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) =>
-  g.fillStyle(c, a).fillRect(snap(x) - s / 2, snap(y) - s / 2, s, s);
-
-/** Esquirla de hielo (rombo alargado orientado). */
-function shard(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, c: number, a = 1) {
-  const ux = Math.cos(ang);
-  const uy = Math.sin(ang);
-  for (let d = -len / 2; d <= len / 2; d += PX * 0.8) {
-    const w = (1 - Math.abs(d) / (len / 2)) * PX * 1.5;
-    px(g, x + ux * d, y + uy * d, OUT, a * 0.7, PX + 2 + w);
-    px(g, x + ux * d, y + uy * d, d < 0 ? 0xffffff : c, a, PX + w * 0.5);
-  }
-}
+const WHITE = 0xffffff;
+const { Cubic, Back } = Phaser.Math.Easing;
 
 /** Efecto de una reacción sobre el enemigo en (x, y). `radius` para las de área. */
 export function reactionFx(scene: Phaser.Scene, id: string, x: number, y: number, color: number, radius = 0, depth = 9) {
@@ -28,136 +20,121 @@ export function reactionFx(scene: Phaser.Scene, id: string, x: number, y: number
     pixRing(scene, x, y, Math.max(50, radius), color, 300, depth);
     return;
   }
-  const light = lightOf(color);
+  const seed = Math.floor(Math.random() * 60);
   switch (id) {
     case 'descarga': {
-      // el enemigo empapado chisporrotea: arcos cortos que saltan a su alrededor
-      animate(scene, depth, 420, (g, k, t) => {
-        const fr = Math.floor(t / 60);
-        for (let i = 0; i < 5; i++) {
-          let ax = x;
-          let ay = y;
-          const ang = i * 1.26 + fr * 0.7;
-          for (let s = 0; s < 5; s++) {
-            const bx = ax + Math.cos(ang + ((fr + s * i) % 3 - 1) * 0.6) * 9;
-            const by = ay + Math.sin(ang + ((fr + s) % 3 - 1) * 0.6) * 9;
-            px(g, bx, by, s % 2 ? 0xffffff : color, 1 - k);
-            ax = bx;
-            ay = by;
-          }
-        }
-        // gotas de agua que saltan
-        for (let i = 0; i < 6; i++) px(g, x + Math.cos(i * 1.05) * (14 + k * 40), y + Math.sin(i * 1.05) * (10 + k * 26) - k * 10, 0x6ab8ff, 1 - k);
-      }, 50);
-      pixFlash(scene, x, y, 34, color, 200, depth);
+      // El enemigo empapado chisporrotea: arcos que lo rodean y gotas que saltan
+      const V = RAMPS.voltio;
+      animate(scene, depth, 460, (g, k, t) => {
+        const p = new GPen(g);
+        const s = seed + Math.floor(t / 55) * 9;
+        const arcs = Array.from({ length: 7 }, (_, i) => { const a = (i / 7) * TAU + rnd(s + i); const b = a + 0.9; const r = 30 + 14 * k; return boltLine(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.85, x + Math.cos(b) * r, y + Math.sin(b) * r * 0.85, 7, s + i * 5, 3 * (1 - k) + 0.6, 0.6); });
+        for (const [w, c] of [[2, V[2]], [1.2, V[4]], [0.5, WHITE]] as const) for (const b of arcs) strip(p, slim(b, w), c);
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + rnd(seed + i); const d = 14 + 44 * Cubic.Out(k); drawMotif(p, 'gotas', 'water', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.7 - Math.sin(k * Math.PI) * 22, 5.5 * (1 - k * 0.7), a, 0, i); }
+      });
+      pixFlash(scene, x, y, 34, 0xffc81e, 200, depth);
       break;
     }
     case 'ultrafrio': {
-      // cristales de hielo que se cierran sobre el enemigo y lo encierran
-      animate(scene, depth, 620, (g, k) => {
-        const close = Math.min(1, k * 2.5);
-        for (let i = 0; i < 8; i++) {
-          const ang = (i / 8) * 6.283 + 0.2;
-          const d = 22 + (1 - close) * 40;
-          shard(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.85, ang, 18 + (i % 2) * 8, color, k > 0.75 ? (1 - k) * 4 : 1);
-        }
-        if (k > 0.35) for (let i = 0; i < 10; i++) px(g, x + Math.cos(i * 2.3) * (k * 50), y + Math.sin(i * 2.3) * (k * 40), 0xffffff, 1 - k);
-      }, 50);
-      scene.time.delayedCall(250, () => starBurst(scene, x, y, color, 6, 1, depth + 1));
+      // Cristales que se cierran sobre el enemigo, lo encierran y revientan
+      const I = RAMPS.hielo;
+      animate(scene, depth, 640, (g, k) => {
+        const p = new GPen(g);
+        if (k < 0.7) {
+          const close = Back.Out(Math.min(1, k * 2.6));
+          for (const i of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+            const a = (i / 10) * TAU + 0.2;
+            const d = 24 + (1 - close) * 46;
+            drawMotif(p, 'rombo', 'ice', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.85, 13 + (i % 2) * 5, a + Math.PI, i, i, I);
+          }
+        } else burst(new TPen(p, x, y), 'ice', (k - 0.7) / 0.3, 58, seed, I);
+      });
       break;
     }
     case 'vapor': {
-      // nube de vapor que sube y se ensancha, con siseo de gotas
-      const puffs = Array.from({ length: 9 }, (_, i) => ({ ox: (i - 4) * 9 + Phaser.Math.Between(-4, 4), d: i * 0.05, s: 2 + (i % 3) }));
+      // Nube de vapor que sube, se ensancha y se rompe, con gotas al principio
+      const S: Ramp = [0x5a6a8c, 0x98aac8, 0xc8d6ea, 0xe8f0fa, 0xffffff, 0xffffff];
       animate(scene, depth, 900, (g, k) => {
-        for (const p of puffs) {
-          const kk = Math.max(0, Math.min(1, (k - p.d) / 0.8));
-          if (kk <= 0) continue;
-          const cx = x + p.ox * (1 + kk);
-          const cy = y - 6 - kk * 60;
-          const sz = PX * (p.s + 1 + kk * 4);
-          const a = (1 - kk) * 0.85;
-          px(g, cx, cy, 0x9aa6b8, a * 0.7, sz + 4);
-          px(g, cx - 2, cy - 2, color, a, sz);
-          px(g, cx - sz * 0.25, cy - sz * 0.25, 0xffffff, a, sz * 0.45);
-        }
-        if (k < 0.4) for (let i = 0; i < 6; i++) px(g, x + (i - 2.5) * 10, y + k * 40, 0x6ab8ff, 1 - k * 2.5);
-      }, 60);
+        const p = new GPen(g);
+        const puffs: Puff[] = Array.from({ length: 13 }, (_, i) => {
+          const u = Math.max(0, Math.min(1, (k - rnd(seed + i) * 0.28) / 0.72));
+          return { x: x + (rnd(seed + i * 3) - 0.5) * (46 + 60 * u), y: y + 14 - u * (54 + rnd(seed + i * 5) * 40), r: u <= 0 ? 0 : (12 + rnd(seed + i * 7) * 11) * Math.min(1, u * 5) * (1 - Math.max(0, u - 0.45) / 0.55), h: 0.95 - u * 0.7 };
+        }).filter((q) => q.r > 1.5);
+        cloud(p, puffs, S, -0.35, -0.6);
+        if (k < 0.5) for (let i = 0; i < 8; i++) { const a = -Math.PI * (0.06 + (0.88 * i) / 7) + (rnd(seed + i) - 0.5) * 0.3; const d = 16 + (40 + rnd(seed + i * 9) * 22) * Cubic.Out(k * 1.6 > 1 ? 1 : k * 1.6); drawMotif(p, 'gotas', 'water', x + Math.cos(a) * d, y + 8 + Math.sin(a) * d * 0.8 + k * k * 120, 6 * (1 - k * 1.5), a, 0, i); }
+      });
       break;
     }
     case 'toxica': {
-      // explosión de gas venenoso: estallido morado, burbujas que revientan y un charco que se extiende
-      pixBlast(scene, x, y, Math.max(50, radius * 0.6), color, depth);
-      pixRing(scene, x, y, radius || 100, color, 420, depth);
-      const bubbles = Array.from({ length: 12 }, (_, i) => ({ a: i * 0.52 + Math.random() * 0.4, d: 0.3 + Math.random() * 0.7, s: 1 + (i % 3) }));
-      animate(scene, depth - 0.5, 900, (g, k) => {
-        const R = (radius || 100) * Math.min(1, k * 2);
-        for (const b of bubbles) {
-          const bx = x + Math.cos(b.a) * R * b.d;
-          const by = y + Math.sin(b.a) * R * b.d * 0.6 - k * 30 * b.s;
-          const pop = k > 0.55 + b.d * 0.3;
-          if (pop) {
-            for (let j = 0; j < 4; j++) px(g, bx + Math.cos(j * 1.57) * PX * 1.5, by + Math.sin(j * 1.57) * PX * 1.5, light, 1 - k);
-          } else {
-            px(g, bx, by, OUT, 0.7, PX * b.s + 4);
-            px(g, bx, by, j2(color, b.s), 0.95, PX * b.s);
-            px(g, bx - 2, by - 2, 0xffffff, 0.9, PX - 2);
-          }
+      // Explosión de gas venenoso: estallido, onda y burbujas que suben y revientan por toda la zona
+      const R0 = radius || 100;
+      const V = rampFor(color);
+      animate(scene, depth, 620, (g, k) => { const p = new TPen(new GPen(g), x, y); shock(p, k, R0, V, 0.7, 1.5); burst(p, 'poison', k, Math.max(50, R0 * 0.6), seed, V); });
+      animate(scene, depth - 0.5, 950, (g, k, t) => {
+        const p = new GPen(g);
+        p.ball(x, y, R0 * Math.min(1, k * 3) * (1 - Math.max(0, k - 0.7)), R0 * 0.62 * Math.min(1, k * 3) * (1 - Math.max(0, k - 0.7)), V[2], 0.34);
+        for (let i = 0; i < 12; i++) {
+          const a = i * 0.52 + rnd(seed + i);
+          const d = R0 * Math.min(1, k * 2.4) * (0.3 + rnd(seed + i * 3) * 0.65);
+          const pop = 0.55 + rnd(seed + i * 5) * 0.4;
+          const s = 5 + rnd(seed + i * 7) * 7;
+          const [bx, by] = [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.62 - k * 34];
+          if (k < pop) drawMotif(p, 'burbujas', 'poison', bx, by, s, 0, Math.floor(t / 80) + i, i, i % 3 ? V : RAMPS.lima);
+          else if (k < pop + 0.1) for (let j = 0; j < 6; j++) { const b = (j / 6) * TAU; strip(p, [[bx + Math.cos(b) * s * 0.9, by + Math.sin(b) * s * 0.9, 1.5], [bx + Math.cos(b) * s * 1.6, by + Math.sin(b) * s * 1.6, 0.3]], V[5]); }
         }
-      }, 60);
+      });
       break;
     }
     case 'deshielo': {
-      // el hielo se derrite: esquirlas azules que caen volviéndose gotas naranjas, con vaho y llamita
-      animate(scene, depth, 700, (g, k) => {
-        for (let i = 0; i < 7; i++) {
-          const ang = -Math.PI / 2 + (i - 3) * 0.45;
-          const d = 14 + k * 30;
-          const fx = x + Math.cos(ang) * d;
-          const fy = y + Math.sin(ang) * d + k * k * 60;
-          const c = mixColor(0x9be7ff, color, Math.min(1, k * 1.6));
-          if (k < 0.5) shard(g, fx, fy, ang + k * 3, 14, c, 1);
-          else px(g, fx, fy, c, (1 - k) * 2, PX + 2);
+      // El hielo se derrite: carámbanos que caen y se vuelven gotas, con llamas debajo
+      animate(scene, depth, 720, (g, k, t) => {
+        const p = new GPen(g);
+        for (let i = 0; i < 6; i++) lick(p, x + (i - 2.5) * 11, y + 24, -Math.PI / 2 + (i - 2.5) * 0.12, 38 * Math.sin(Math.min(1, k * 1.2) * Math.PI) * (0.8 + rnd(i) * 0.4), 7, RAMPS.fuego, t * 0.02 + i, 5);
+        for (let i = 0; i < 8; i++) {
+          const a = -Math.PI / 2 + (i - 3.5) * 0.42;
+          const d = 16 + 36 * Cubic.Out(k);
+          const [fx, fy] = [x + Math.cos(a) * d, y + Math.sin(a) * d + k * k * 74];
+          if (k < 0.45) drawMotif(p, 'rombo', 'ice', fx, fy, 11 * (1 - k * 0.8), a + k * 3, i, i);
+          else drawMotif(p, 'gotas', 'water', fx, fy, 6 * (1 - k * 0.7), Math.PI / 2, 0, i);
         }
-        for (let i = 0; i < 4; i++) px(g, x + (i - 1.5) * 12, y - 20 - k * 40, 0xe0e8f0, (1 - k) * 0.6, PX * 2);
-      }, 50);
+      });
       pixFlash(scene, x, y, 40, color, 260, depth);
       break;
     }
     case 'anicos': {
-      // el bloque de hielo revienta en esquirlas que salen disparadas
-      const shards = Array.from({ length: 12 }, (_, i) => ({ a: (i / 12) * 6.283 + Math.random() * 0.3, sp: 0.6 + Math.random() * 0.5, l: 12 + Math.random() * 12 }));
-      animate(scene, depth, 560, (g, k) => {
-        const R = (radius || 70) * Phaser.Math.Easing.Cubic.Out(k);
-        for (const s of shards) shard(g, x + Math.cos(s.a) * R * s.sp, y + Math.sin(s.a) * R * s.sp * 0.8, s.a + k * 4, s.l, 0x9be7ff, 1 - k * 0.8);
-      }, 50);
-      pixRing(scene, x, y, radius || 70, 0xffffff, 300, depth);
+      // El bloque de hielo revienta en esquirlas
+      const r = radius || 70;
+      animate(scene, depth, 600, (g, k) => burst(new TPen(new GPen(g), x, y), 'ice', k, r, seed, RAMPS.hielo));
+      pixRing(scene, x, y, r * 1.1, color, 320, depth - 0.5);
       pixDebris(scene, x, y, color, 8, 1, depth);
       break;
     }
     case 'tomaTierra': {
-      // la electricidad baja a tierra: rayo al suelo, grietas y polvo
-      pixBolt(scene, x, y - 70, x, y + 16, 0xffe14d, depth + 1);
-      pixCracks(scene, x, y + 16, 46, color, 600, 1.6);
-      pixSpokes(scene, x, y + 16, 10, 44, 8, color, 300, depth);
+      // La electricidad baja a tierra: rayo al suelo, grietas y polvo
+      pixBolt(scene, x, y - 90, x, y + 16, 0xffc81e, depth + 1);
+      pixCracks(scene, x, y + 16, 56, color, 600, 1.6);
+      pixSpokes(scene, x, y + 16, 10, 50, 8, color, 300, depth);
+      pixDebris(scene, x, y + 14, color, 7, 0.8, depth);
       break;
     }
     case 'pesadilla': {
-      // remolino oscuro con dos ojos rojos que se abren y parpadean
-      animate(scene, depth, 900, (g, k, t) => {
-        const a = k < 0.8 ? 1 : (1 - k) * 5;
-        for (let arm = 0; arm < 3; arm++) {
-          for (let d = 4; d < 54; d += PX * 0.8) {
-            const ang = arm * 2.094 + d * 0.09 - t * 0.008;
-            px(g, x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.75, d > 34 ? darkOf(color) : color, a * (1 - d / 60));
-          }
+      // Remolino de sombra con dos ojos rojos que se abren y parpadean
+      const N = RAMPS.noche;
+      animate(scene, depth, 950, (g, k, t) => {
+        const p = new GPen(g);
+        const s = Math.min(1, k * 5) * (k > 0.8 ? (1 - k) * 5 : 1);
+        const arm = (i: number, w: number): Pt[] => Array.from({ length: 13 }, (_, j) => { const d = 6 + j * 4.6 * s; const a = (i / 5) * TAU + d * 0.05 - t * 0.007; return [x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, w * (1 - j / 13) * s + 0.4]; });
+        for (const [w, c] of [[12, N[1]], [8.5, N[2]], [4.4, N[3]]] as const) for (let i = 0; i < 5; i++) strip(p, arm(i, w), c);
+        p.ball(x, y, 24 * s, 20 * s, N[1]);
+        p.ball(x, y, 19 * s, 15 * s, N[0]);
+        const open = Math.min(1, k * 4) * (Math.floor(t / 110) % 7 === 0 ? 0.15 : 1);
+        for (const sx of [-1, 1]) {
+          const e: Pt[] = [[x + sx * 3, y - 1, 0.6], [x + sx * 9, y - 3, 4.4 * open * s], [x + sx * 15, y - 7, 0.4]];
+          strip(p, slim(e, 1.5), RAMPS.sangre[1]);
+          strip(p, e, RAMPS.sangre[3]);
+          p.ball(x + sx * 9, y - 3, 1.7 * s, 2.6 * open * s, RAMPS.fuego[5]);
         }
-        const open = Math.min(1, k * 4) * (Math.floor(t / 120) % 6 === 0 ? 0.3 : 1);
-        for (const sx of [-10, 10]) {
-          px(g, x + sx, y - 8, OUT, a, PX * 2 + 2);
-          g.fillStyle(0xff3048, a).fillRect(snap(x + sx) - PX, snap(y - 8) - (PX * open) / 2, PX * 2, Math.max(2, PX * open));
-        }
-      }, 60);
+      });
       break;
     }
     default:
@@ -166,18 +143,12 @@ export function reactionFx(scene: Phaser.Scene, id: string, x: number, y: number
   }
 }
 
-/** Color de una burbuja: alterna el del tipo y uno verdoso de veneno. */
-function j2(color: number, s: number) {
-  return s % 2 ? color : mixColor(color, 0x7ad84a, 0.45);
-}
-
 /** La descarga salta de enemigo en enemigo: rayos encadenados desde (x, y). */
 export function reactionChain(scene: Phaser.Scene, x: number, y: number, targets: { x: number; y: number }[], color: number, depth = 10) {
   let fx = x;
   let fy = y;
   targets.forEach((p, i) => {
-    const sx = fx;
-    const sy = fy;
+    const [sx, sy] = [fx, fy];
     scene.time.delayedCall(i * 70, () => {
       pixBolt(scene, sx, sy, p.x, p.y, color, depth);
       if (!lowFx()) pixFlash(scene, p.x, p.y, 26, color, 180, depth);
@@ -188,23 +159,18 @@ export function reactionChain(scene: Phaser.Scene, x: number, y: number, targets
 }
 
 /**
- * Estallido de rayos del jefe megaevolucionado: rayos gruesos que salen del centro y se estrechan, destello y anillo
- * en el centro y chispas al final de cada rayo. Con pocos efectos, los rayos quietos un momento.
+ * Estallido de rayos del jefe megaevolucionado: rayos gruesos que salen del centro y se estrechan, destello y anillo en
+ * el centro y estrellas al final de cada rayo. Con pocos efectos, sin estrellas.
  */
 export function megaBlastFx(scene: Phaser.Scene, cx: number, cy: number, angles: readonly number[], length: number, width: number, color: number, depth = 12, lenOf: (a: number) => number = () => length) {
-  if (lowFx()) {
-    const g = scene.add.graphics().setDepth(depth);
-    for (const a of angles) drawPixBeam(g, cx, cy, cx + Math.cos(a) * lenOf(a), cy + Math.sin(a) * lenOf(a), width * 2, color, 0);
-    scene.time.delayedCall(260, () => g.destroy());
-    return;
-  }
   animate(scene, depth, 380, (g, k, t) => {
-    const w = width * 2.4 * (1 - k * 0.85);
+    const w = width * 2.2 * (1 - k * 0.85);
     for (const a of angles) {
-      const len = lenOf(a) * Math.min(1, k * 5);
-      drawPixBeam(g, cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len, Math.max(PX, w), color, t);
+      const len = lenOf(a) * Math.min(1, 0.3 + k * 5);
+      drawPixBeam(g, cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len, Math.max(5, w), color, t);
     }
-  }, 40);
+  }, 32);
+  if (lowFx()) return;
   pixFlash(scene, cx, cy, 60, color, 300, depth + 1);
   pixRing(scene, cx, cy, 120, color, 380, depth);
   scene.time.delayedCall(80, () => {

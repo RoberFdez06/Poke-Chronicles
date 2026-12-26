@@ -3,7 +3,7 @@ import { shrinkTo } from '../data/columns';
 import { addHelpBar } from '../ui/helpBar';
 import { COVER_H, COVER_W, DCX, DCY, fitDesign } from '../ui/layout';
 import { NavInput } from '../ui/nav';
-import { drawBox, fadeIn, FONT, goTo, HEX, lowFx, shorten } from '../ui/theme';
+import { COLORS, drawBox, fadeIn, FONT, goTo, HEX, lowFx, shorten } from '../ui/theme';
 import { addBackButton } from '../ui/cards';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { addPixelText } from '../ui/art/pixel';
@@ -77,8 +77,8 @@ export class SynergyBookScene extends Phaser.Scene {
       const y = LIST.y + i * LIST.rowH;
       const bg = this.add.graphics();
       const badge = this.add.image(LIST.x + 22, y + LIST.rowH / 2 - 2, badgeTexture(this)).setScale(2.2);
-      const name = this.add.text(LIST.x + 46, y + 6, '', { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: HEX.text });
-      const info = this.add.text(LIST.x + 46, y + 25, '', { fontFamily: FONT, fontSize: '12px', color: HEX.textSoft });
+      const name = this.add.text(LIST.x + 46, y + 4, '', { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: HEX.text });
+      const info = this.add.text(LIST.x + 46, y + 22, '', { fontFamily: FONT, fontSize: '12px', color: HEX.textSoft });
       const zone = this.add.zone(LIST.x + LIST.w / 2, y + LIST.rowH / 2 - 2, LIST.w, LIST.rowH - 4).setInteractive({ useHandCursor: true });
       zone.on('pointerover', () => this.select(this.page * PER_PAGE + i));
       zone.on('pointerdown', () => this.select(this.page * PER_PAGE + i, true));
@@ -91,7 +91,7 @@ export class SynergyBookScene extends Phaser.Scene {
       badge: this.add.image(CARD.x + 40, CARD.y + 30, badgeTexture(this)).setScale(4),
       title: this.add.text(CARD.x + 80, CARD.y + 8, '', { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: HEX.text, wordWrap: { width: CARD.w - 100 } }),
       tag: this.add.text(CARD.x + 80, CARD.y + 40, '', { fontFamily: FONT, fontSize: '14px', color: HEX.textSoft }),
-      recipe: this.add.text(CARD.x + 24, CARD.y + 84, '', { fontFamily: FONT, fontSize: '16px', color: '#8a5a00', fontStyle: 'bold', wordWrap: { width: CARD.w - 48 }, lineSpacing: 4 }),
+      recipe: this.add.text(CARD.x + 24, CARD.y + 84, '', { fontFamily: FONT, fontSize: '16px', color: HEX.prize, fontStyle: 'bold', wordWrap: { width: CARD.w - 48 }, lineSpacing: 4 }),
       desc: this.add.text(CARD.x + 24, CARD.y + 170, '', { fontFamily: FONT, fontSize: '16px', color: HEX.text, wordWrap: { width: CARD.w - 48 }, lineSpacing: 4 }),
     };
     if (!lowFx()) this.tweens.add({ targets: this.card.badge, angle: { from: -6, to: 6 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -100,7 +100,7 @@ export class SynergyBookScene extends Phaser.Scene {
     const near = this.args.near ?? [];
     if (near.length > 0) {
       this.add.text(CARD.x + 24, CARD.y + 300, 'Cerca en esta partida:', { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: HEX.text });
-      this.add.text(CARD.x + 24, CARD.y + 320, near.slice(0, 4).map((n) => '· ' + shorten(n, 46)).join('\n'), { fontFamily: FONT, fontSize: '13px', color: '#8a5a00', lineSpacing: 3 });
+      this.add.text(CARD.x + 24, CARD.y + 320, near.slice(0, 4).map((n) => '· ' + shorten(n, 46)).join('\n'), { fontFamily: FONT, fontSize: '13px', color: HEX.prize, lineSpacing: 3 });
     }
 
     this.pageLabel = this.add.text(LIST.x + LIST.w / 2, 548, '', { fontFamily: FONT, fontSize: '15px', color: '#ffffff' }).setOrigin(0.5);
@@ -147,22 +147,22 @@ export class SynergyBookScene extends Phaser.Scene {
       r.badge.setVisible(vis);
       if (!e) return;
       const y = LIST.y + k * LIST.rowH;
-      if (i === this.selected) drawBox(r.bg, LIST.x, y, LIST.w, LIST.rowH - 4, { radius: 8, selected: true });
-      r.name.setText(e.name + (active.has(e.id) ? '  · activa' : '')).setColor(e.found ? (e.transform ? '#7a3ab8' : HEX.text) : '#8a93a6');
+      drawBox(r.bg, LIST.x, y, LIST.w, LIST.rowH - 4, i === this.selected ? { selected: true } : { fill: COLORS.well, border: 0x4a5c9c });
+      r.name.setText(e.name + (active.has(e.id) ? '  · activa' : '')).setColor(e.found ? (e.transform ? '#d49cff' : HEX.text) : HEX.muted);
       r.info.setText(`${e.transform ? 'Transformación' : 'Sinergia'} · ${e.pieces} piezas`);
       // En móvil las letras crecen: que el nombre no se salga de la fila
       for (const tx of [r.name, r.info]) tx.setScale(1).setScale(shrinkTo(tx.width, LIST.w - 56));
-      r.badge.setAlpha(e.found ? 1 : 0.25).setTint(e.found ? 0xffffff : 0x808080);
+      r.badge.setAlpha(e.found ? 1 : 0.45).setTint(e.found ? 0xffffff : 0x8088b0);
     });
     this.pageLabel.setText(`Página ${this.page + 1} de ${this.pages()}`);
     const e = this.entries[this.selected];
     if (!e) return;
     const c = this.card;
-    c.title.setText(e.name).setColor(e.found ? (e.transform ? '#7a3ab8' : HEX.text) : '#8a93a6');
+    c.title.setText(e.name).setColor(e.found ? (e.transform ? '#d49cff' : HEX.text) : HEX.muted);
     c.tag.setText(`${e.transform ? 'Transformación (muy rara)' : 'Sinergia'} · ${e.pieces} piezas${active.has(e.id) ? ' · activa ahora' : ''}`);
     c.recipe.setText(e.found ? `Receta: ${e.recipe}` : e.recipe);
     c.desc.setText(e.description);
-    c.badge.setAlpha(e.found ? 1 : 0.3).setTint(e.found ? 0xffffff : 0x808080);
+    c.badge.setAlpha(e.found ? 1 : 0.5).setTint(e.found ? 0xffffff : 0x8088b0);
   }
 
   private back() {

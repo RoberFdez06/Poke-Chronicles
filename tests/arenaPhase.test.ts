@@ -1,7 +1,7 @@
 // Ejecutar con `npm test`. T78: arenas de jefe que cambian de fase (desperfectos al 67 %, caída a otra arena al 34 %).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_AT, arenaFall, arenaPhase, arenaStage, EVENT_GAP_MS, fallTheme, FALL_GLOW, FALL_HAZARD, FALL_LANDING, FALL_PLAN, FALL_THEMES, FALL_TINT, FALL_TOTAL_MS, SPECIES_THEME, nextBossEvent, type BossEventState } from '../src/level/arenaPhase.ts';
+import { ARENA_AT, arenaFall, arenaPhase, arenaStage, EVENT_GAP_MS, fallTheme, FALL_GLOW, FALL_HAZARD, FALL_LANDING, FALL_PLAN, FALL_THEMES, FALL_TOTAL_MS, SPECIES_THEME, nextBossEvent, type BossEventState } from '../src/level/arenaPhase.ts';
 import { allConnected, CENTER_TILES, emptyGrid, parseTemplate, SPAWN_TILES, TEMPLATES, type Grid } from '../src/level/roomLayouts.ts';
 import { MEGA_AT } from '../src/data/megaBoss.ts';
 
@@ -172,7 +172,6 @@ test('fase 2: cada tema tiene plan, texto, tinte, luz y al menos 10 conceptos di
   for (const t of FALL_THEMES) {
     assert.ok(FALL_PLAN[t].length > 0, t);
     assert.ok(FALL_LANDING[t].startsWith('¡'), t);
-    assert.equal(typeof FALL_TINT[t], 'number');
     assert.equal(typeof FALL_GLOW[t], 'number');
     assert.ok(t in FALL_HAZARD);
   }

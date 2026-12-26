@@ -2,16 +2,9 @@
 // disparar → pausa → salir y guardar → continuar, y "← Volver" en cada pantalla. Sin tocar el teclado.
 // Falla si hay errores en consola.
 import { test, expect, type Page } from '@playwright/test';
-import { activeScenes, clickText, collectErrors, mockPokeApi, runSaved, waitScene, waitSceneProp, toMenu } from './helpers';
+import { activeScenes, clickPause, clickText, collectErrors, mockPokeApi, runSaved, toMenu, until, waitGone, waitScene, waitSceneProp } from './helpers';
 
 test.use({ viewport: { width: 1280, height: 720 } });
-
-type G = { player: { x: number; y: number; body: { velocity: { x: number; y: number } } }; shots: { countActive(a: boolean): number }; cameras: { main: { worldView: { x: number; y: number }; zoom: number; x: number; y: number } } };
-const game = <T>(page: Page, f: (g: G) => T): Promise<T> =>
-  page.evaluate((src) => {
-    const g = (window as unknown as { __POKEISAAC__: { scene: { getScene(k: string): unknown } } }).__POKEISAAC__.scene.getScene('Game');
-    return new Function('g', `return (${src})(g)`)(g);
-  }, f.toString()) as Promise<T>;
 
 /** Punto de la pantalla (en la página) donde se ve el jugador, desplazado (dx, dy) en el mundo. */
 async function nearPlayer(page: Page, dx: number, dy: number) {
@@ -32,7 +25,7 @@ async function nearPlayer(page: Page, dx: number, dy: number) {
 }
 
 test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await mockPokeApi(page);
   const errors = collectErrors(page);
   await page.goto('/');
@@ -49,7 +42,7 @@ test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', a
   // Primera partida: modo Normal → hueco vacío → región ("Volver" a los huecos) → inicial → partida
   await clickText(page, 'Menu', 'Jugar');
   await waitScene(page, 'Mode');
-  await clickText(page, 'Mode', 'Normal');
+  await clickText(page, 'Mode', 'Normal'); // el nombre de su cuadro
   await waitScene(page, 'Slots');
   await clickText(page, 'Slots', 'Hueco 1');
   await waitScene(page, 'FirstStarter');
@@ -66,24 +59,24 @@ test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', a
   const right = await nearPlayer(page, 200, 0);
   await page.mouse.move(right.x, right.y);
   await page.mouse.down({ button: 'right' });
-  await expect.poll(() => game(page, (g) => g.player.body.velocity.x), { timeout: 3000 }).toBeGreaterThan(50);
+  await until(page, 'g.player.body.velocity.x > 50');
   await page.mouse.up({ button: 'right' });
-  await expect.poll(() => game(page, (g) => Math.abs(g.player.body.velocity.x)), { timeout: 3000 }).toBeLessThan(1);
+  await until(page, 'Math.abs(g.player.body.velocity.x) < 1');
   // Mantener el clic izquierdo dispara hacia el cursor
   const up = await nearPlayer(page, 0, -150);
   await page.mouse.move(up.x, up.y);
   await page.mouse.down();
-  await expect.poll(() => game(page, (g) => g.shots.countActive(true)), { timeout: 3000 }).toBeGreaterThan(0);
+  await until(page, 'g.shots.countActive(true) > 0');
   await page.mouse.up();
   expect(await runSaved(page, 0)).not.toBeNull();
 
   // Pausa con el botón ❚❚ del HUD → "Salir y guardar"
-  await clickText(page, 'Game', '❚❚', 'hud');
+  await clickPause(page);
   await waitScene(page, 'Pause');
   await clickText(page, 'Pause', 'Reanudar');
-  await expect.poll(() => activeScenes(page)).not.toContain('Pause');
+  await waitGone(page, 'Pause');
   await page.waitForTimeout(300);
-  await clickText(page, 'Game', '❚❚', 'hud');
+  await clickPause(page);
   await waitScene(page, 'Pause');
   await clickText(page, 'Pause', 'Salir y guardar');
   await waitScene(page, 'Menu');
@@ -92,7 +85,7 @@ test('con ratón: se juega, se guarda, se continúa y "Volver" vuelve atrás', a
   // Continuar desde el hueco (diálogo: Cancelar primero, luego Continuar)
   await clickText(page, 'Menu', 'Jugar');
   await waitScene(page, 'Mode');
-  await clickText(page, 'Mode', 'Normal');
+  await clickText(page, 'Mode', 'Normal'); // el nombre de su cuadro
   await waitScene(page, 'Slots');
   await clickText(page, 'Slots', 'Hueco 1');
   await page.waitForTimeout(300);

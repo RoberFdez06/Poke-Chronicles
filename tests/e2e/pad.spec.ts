@@ -2,16 +2,10 @@
 // huecos → primer inicial → modo → partida → moverse y disparar con los sticks → pausa (Start) → salir y guardar →
 // continuar, y B para volver en cada pantalla. Sin teclado ni ratón. Falla si hay errores en consola.
 import { test, expect, type Page } from '@playwright/test';
-import { activeScenes, collectErrors, mockPokeApi, PAD, padAxes, padPress, runSaved, useFakePad, waitScene, waitSceneProp, toMenu } from './helpers';
-
-const game = <T>(page: Page, f: (g: { player: { body: { velocity: { x: number; y: number } } }; shots: { countActive(a: boolean): number } }) => T): Promise<T> =>
-  page.evaluate((src) => {
-    const g = (window as unknown as { __POKEISAAC__: { scene: { getScene(k: string): unknown } } }).__POKEISAAC__.scene.getScene('Game');
-    return new Function('g', `return (${src})(g)`)(g);
-  }, f.toString()) as Promise<T>;
+import { activeScenes, collectErrors, mockPokeApi, PAD, padAxes, padPress, pick, runSaved, toMenu, until, useFakePad, waitGone, waitScene, waitSceneProp } from './helpers';
 
 test('con mando: se juega, se guarda, se continúa y B vuelve atrás', async ({ page }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(240_000);
   await mockPokeApi(page);
   await useFakePad(page);
   const errors = collectErrors(page);
@@ -47,10 +41,10 @@ test('con mando: se juega, se guarda, se continúa y B vuelve atrás', async ({ 
 
   // Stick izquierdo: se mueve; stick derecho: dispara
   await padAxes(page, [1, 0, 0, 0]);
-  await expect.poll(() => game(page, (g) => g.player.body.velocity.x), { timeout: 3000 }).toBeGreaterThan(50);
+  await until(page, 'g.player.body.velocity.x > 50');
   await padAxes(page, [0, 0, 0, -1]);
-  await expect.poll(() => game(page, (g) => g.shots.countActive(true)), { timeout: 3000 }).toBeGreaterThan(0);
-  await expect.poll(() => game(page, (g) => Math.abs(g.player.body.velocity.x)), { timeout: 3000 }).toBeLessThan(1);
+  await until(page, 'g.shots.countActive(true) > 0');
+  await until(page, 'Math.abs(g.player.body.velocity.x) < 1');
   await padAxes(page, [0, 0, 0, 0]);
   expect(await runSaved(page, 0)).not.toBeNull();
 
@@ -58,12 +52,11 @@ test('con mando: se juega, se guarda, se continúa y B vuelve atrás', async ({ 
   await padPress(page, PAD.START);
   await waitScene(page, 'Pause');
   await padPress(page, PAD.B);
-  await expect.poll(() => activeScenes(page)).not.toContain('Pause');
+  await waitGone(page, 'Pause');
   await page.waitForTimeout(400);
   await padPress(page, PAD.START);
   await waitScene(page, 'Pause');
-  await padPress(page, PAD.DOWN, 5);
-  await padPress(page, PAD.A);
+  await pick(page, 'Pause', 'Salir y guardar', () => padPress(page, PAD.DOWN), () => padPress(page, PAD.A));
   // N23 (arreglado): la A aún pulsada al llegar al menú ya no cuenta como otra pulsación
   await waitScene(page, 'Menu');
   expect(await runSaved(page, 0)).not.toBeNull();

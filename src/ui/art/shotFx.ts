@@ -1,130 +1,112 @@
-// Arte del ataque cargado (supervisor): el brillo de carga (orbe del tipo que crece delante del jugador y absorbe
-// chispas) y el disparo cargado (halo de energía, cola de cometa y, con fuego, un rastro de llamas que arde un
-// momento). Mismo listón que los ataques de vórtice y rayo: píxel gordo, color del tipo, claro, oscuro y blanco.
+// Ataque cargado: la bola de energía de su tipo que crece delante del jugador mientras carga y, al soltarla, la proa, la
+// cola de cometa y, si es de fuego, las llamas que deja ardiendo un momento por donde pasa.
 import Phaser from 'phaser';
 import { lowFx } from '../theme';
-import { PX, animate, drawPixJet, drawPixOrb, lightOf, pixMuzzle, pixRing } from './pixelFx';
+import { arc, glint, GPen, strip, TAU, TPen } from './cel';
+import { blaze, prow } from './fieldArt';
+import { drawTrail } from './flowFx';
+import { drawMotif } from './motifArt';
+import { rampFor, RAMPS, typeOfColor } from './pixelPalette';
+import { animate, drawPixOrb, FRAME, pixMuzzle, pixRing } from './pixelFx';
+import { stageGraphics } from './pixelStage';
 
-const OUT = 0x18202c;
-const snap = (v: number) => Math.round(v / PX) * PX;
-const px = (g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, s = PX) =>
-  g.fillStyle(c, a).fillRect(snap(x) - s / 2, snap(y) - s / 2, s, s);
-
+const WHITE = 0xffffff;
 const glows = new WeakMap<Phaser.Scene, Phaser.GameObjects.Graphics>();
 
 /**
- * Brillo de carga; se llama cada fotograma con el mayor progreso (0-1). El orbe del tipo crece delante del jugador
- * (hacia `ang`), las chispas convergen en él y, completo, late en blanco con una estrella que gira. Con pocos efectos,
- * solo el orbe estático que crece.
+ * Brillo de carga; se llama cada fotograma con el mayor progreso (0-1). La bola crece delante del jugador (hacia
+ * `ang`), la materia de su tipo cae hacia ella y un aro marca cuánto falta; completa, late y suelta destellos. Con pocos
+ * efectos, solo la bola.
  */
 export function chargeGlow(scene: Phaser.Scene, x: number, y: number, ang: number, progress: number, color: number, depth = 6) {
   let g = glows.get(scene);
-  if (!g || !g.scene) {
-    g = scene.add.graphics();
+  if (!g?.scene) {
+    if (progress <= 0) return;
+    g = stageGraphics(scene, depth);
     glows.set(scene, g);
   }
-  g.clear().setDepth(depth);
+  g.clear();
   if (progress <= 0) return;
-  const t = scene.time.now;
-  const ox = x + Math.cos(ang) * 30;
-  const oy = y + Math.sin(ang) * 30 - 4;
+  const t = Math.floor(scene.time.now / FRAME) * FRAME;
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? 'normal';
   const full = progress >= 1;
-  const r = 5 + progress * 11;
-  if (lowFx()) {
-    drawPixOrb(g, ox, oy, r, full ? 0xffffff : color, 0, 0.9);
-    return;
-  }
-  // chispas que caen hacia el orbe (más cuanto más carga)
-  const n = 4 + Math.round(progress * 8);
+  const r = (6 + progress * 11) * (full ? 1 + 0.1 * Math.sin(t * 0.03) : 1);
+  const [ox, oy] = [x + Math.cos(ang) * 32, y + Math.sin(ang) * 32 - 4];
+  if (lowFx()) return drawPixOrb(g, ox, oy, r, color, 0);
+  const p = new TPen(new GPen(g), ox, oy);
+  // Lo de su tipo cae en espiral hacia la bola: cada vez más y más deprisa
+  const n = 5 + Math.round(progress * 7);
   for (let i = 0; i < n; i++) {
-    const ph = ((t * 0.0022 + i * 0.173) % 1);
-    const a0 = i * 2.4 + Math.floor(i / 3);
-    const d = (1 - ph) * (60 - progress * 10) + r;
-    const sx = ox + Math.cos(a0 + ph * 1.5) * d;
-    const sy = oy + Math.sin(a0 + ph * 1.5) * d * 0.8;
-    px(g, sx, sy, OUT, 0.5 * ph, PX + 4);
-    px(g, sx, sy, i % 3 ? lightOf(color) : 0xffffff, ph);
+    const u = (t * (0.0014 + progress * 0.001) + i * 0.173) % 1;
+    const at = (q: number) => { const d = (1 - q) * (74 - progress * 8) + r * 0.6; const b = i * 2.4 + q * 2.2; return [Math.cos(b) * d, Math.sin(b) * d * 0.85] as const; };
+    const [px, py] = at(u);
+    strip(p, [[...at(Math.max(0, u - 0.16)), 0.2], [px, py, 2.2 * u + 0.6]], R[4]);
+    if (i % 2) drawMotif(p, undefined, type, px, py, 6.5 * (0.35 + 0.65 * Math.sin(u * Math.PI)), i * 2.4 + u * 2.2 + Math.PI, Math.floor(t / FRAME) + i, i, R);
   }
-  // aro de progreso alrededor del orbe
-  const m = 16;
-  for (let i = 0; i < m; i++) {
-    if (i / m > progress) break;
-    const aa = -Math.PI / 2 + (i / m) * 6.283;
-    px(g, ox + Math.cos(aa) * (r + 12), oy + Math.sin(aa) * (r + 12), i % 2 ? color : lightOf(color), 0.9, PX - 2);
-  }
+  // Aro de progreso
+  const rr = r + 14;
+  arc(p, 0, 0, rr, rr, 3.4, R[0]);
+  arc(p, 0, 0, rr, rr, 2, full ? WHITE : R[4], -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, progress));
   drawPixOrb(g, ox, oy, r, color, t);
   if (full) {
-    // listo: late en blanco y una estrella de cuatro puntas gira
-    const blink = Math.floor(t / 90) % 2 === 0;
-    if (blink) drawPixOrb(g, ox, oy, r * 0.7, 0xffffff, t, 0.8);
-    const sp = t * 0.006;
-    for (let k = 0; k < 4; k++) {
-      const aa = sp + (k * Math.PI) / 2;
-      for (let d = r; d < r + 22; d += PX) px(g, ox + Math.cos(aa) * d, oy + Math.sin(aa) * d, d > r + 12 ? lightOf(color) : 0xffffff, 1 - (d - r) / 26);
-    }
+    glint(p, 0, 0, r * 2.5, WHITE, t * 0.004, 0.09);
+    glint(p, 0, 0, r * 1.7, R[5], t * 0.004 + Math.PI / 4, 0.1);
   }
 }
 
-/** Llama del rastro de fuego: lenguas que parpadean, encogen y sueltan humo (unos 700 ms). */
+/** Llama que se queda ardiendo en el suelo y se consume (unos 760 ms). */
 function flamePatch(scene: Phaser.Scene, x: number, y: number, size: number, depth: number) {
-  const seed = Math.floor(Math.random() * 1000);
-  animate(scene, depth, 700, (g, k, t) => {
-    const fr = Math.floor(t / 70);
-    const s = (1 - k * 0.7) * size;
-    for (let i = -2; i <= 2; i++) {
-      const hgt = s * (1.4 - Math.abs(i) * 0.3) * (0.8 + 0.25 * (((fr + i * 3 + seed) % 4) / 3));
-      for (let d = 0; d < hgt; d += PX) {
-        const f = d / hgt;
-        const c = f < 0.3 ? 0xd8302a : f < 0.65 ? 0xff7f27 : f < 0.9 ? 0xffd34d : 0xfff6c0;
-        px(g, x + i * PX + Math.sin(d * 0.2 + fr + i) * 2, y - d, c, 1 - k * 0.6);
-      }
-    }
-    // brasas y humo
-    if (k > 0.4) px(g, x + ((seed + fr) % 5 - 2) * PX, y - s * 1.8 - k * 20, 0x5a5a66, (1 - k) * 0.7, PX + 2);
-    px(g, x + ((fr * 7 + seed) % 7 - 3) * PX, y - s - k * 30, 0xffe066, 1 - k);
-  }, 70);
+  const seed = Math.random() * 40;
+  animate(scene, depth, 760, (g, k, t) => {
+    const p = new GPen(g);
+    const s = size * (k < 0.15 ? 0.5 + k * 3.3 : 1 - ((k - 0.15) / 0.85) ** 1.7);
+    p.ball(x, y, size * 0.9, size * 0.4, RAMPS.fuego[4], k < 0.6 ? 0.32 : 0.14);
+    if (s < 3) return;
+    for (const [dx, q] of [[-0.55, 0.7], [0.55, 0.75], [0, 1.15]] as const) blaze(p, x + dx * size * 0.8, y + (dx ? 0 : 3), s * 1.7 * q, s * 0.34, RAMPS.fuego, t, seed + dx * 5);
+  });
 }
 
 /**
- * Aspecto del disparo cargado: fogonazo y anillo al salir; mientras vuela, halo de energía que late, cola de cometa
- * hacia atrás y dos chispas que lo orbitan. `fireTrail` (el fuego): deja llamas que arden un momento por donde pasa.
- * Con pocos efectos, solo el fogonazo.
+ * Aspecto del disparo cargado: fogonazo y aro al salir y, mientras vuela, proa de energía delante, cola de cometa detrás
+ * y dos motas que lo rodean. `fireTrail` (el fuego): deja llamas por donde pasa. Con pocos efectos, solo el fogonazo.
  */
 export function chargedShotFx(scene: Phaser.Scene, shot: Phaser.Physics.Arcade.Sprite, color: number, fireTrail: boolean, depth = 4) {
   const ang0 = Math.atan2(shot.body?.velocity.y ?? 0, shot.body?.velocity.x ?? 1);
   pixMuzzle(scene, shot.x, shot.y, ang0, color, 1.8, depth + 2);
   if (lowFx()) return;
-  pixRing(scene, shot.x, shot.y, 46, color, 280, depth + 1, 1);
-  const g = scene.add.graphics().setDepth(depth - 0.1);
+  pixRing(scene, shot.x, shot.y, 54, color, 320, depth + 1, 1);
+  const g = stageGraphics(scene, depth - 0.1);
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? 'normal';
+  const past: [number, number][] = [];
   let lastFlame = 0;
-  const ev = scene.time.addEvent({
-    delay: 50,
-    loop: true,
-    callback: () => {
-      if (!shot.active) {
-        ev.remove();
-        g.destroy();
-        return;
-      }
-      const t = scene.time.now;
-      const v = shot.body?.velocity;
-      const ang = v && (v.x || v.y) ? Math.atan2(v.y, v.x) : ang0;
-      const r = Math.max(12, shot.displayWidth * 0.55);
-      g.clear();
-      // cola de cometa hacia atrás (se estrecha y se rompe al final)
-      drawPixJet(g, shot.x, shot.y, ang + Math.PI, r * 5, r * 2.2, PX * 2, fireTrail ? 0xff7f27 : color, t, 0.85);
-      drawPixOrb(g, shot.x, shot.y, r, color, t, 0.75);
-      // dos chispas que orbitan el proyectil
-      for (let k = 0; k < 2; k++) {
-        const a = t * 0.015 + k * Math.PI;
-        px(g, shot.x + Math.cos(a) * (r + 8), shot.y + Math.sin(a) * (r + 8), OUT, 0.6, PX + 4);
-        px(g, shot.x + Math.cos(a) * (r + 8), shot.y + Math.sin(a) * (r + 8), k ? 0xffffff : lightOf(color), 1);
-      }
-      if (fireTrail && t - lastFlame > 90) {
-        lastFlame = t;
-        flamePatch(scene, shot.x - Math.cos(ang) * r, shot.y - Math.sin(ang) * r + r * 0.5, Math.max(PX * 3, r * 1.5), Math.max(1.7, depth - 1));
-      }
-    },
-  });
+  const draw = () => {
+    if (!shot.active) {
+      scene.events.off(Phaser.Scenes.Events.UPDATE, draw);
+      g.destroy();
+      return;
+    }
+    const t = Math.floor(scene.time.now / FRAME) * FRAME;
+    const v = shot.body?.velocity;
+    const ang = v && (v.x || v.y) ? Math.atan2(v.y, v.x) : ang0;
+    const r = Math.max(13, shot.displayWidth * 0.55);
+    past.unshift([shot.x, shot.y]);
+    if (past.length > 16) past.pop();
+    g.clear();
+    drawTrail(g, past, r * 0.62, color, t);
+    const p = new TPen(new GPen(g), shot.x, shot.y, ang);
+    prow(p, type, r * 1.12, t);
+    for (let k = 0; k < 2; k++) {
+      const a = t * 0.015 + k * Math.PI;
+      drawMotif(p, undefined, type, Math.cos(a) * r * 1.1, Math.sin(a) * r * 1.5, 6, a + Math.PI / 2, Math.floor(t / FRAME) + k, k, R);
+    }
+    if (fireTrail && t - lastFlame > 90) {
+      lastFlame = t;
+      flamePatch(scene, shot.x - Math.cos(ang) * r, shot.y - Math.sin(ang) * r + r * 0.5, Math.max(15, r * 1.1), Math.max(1.7, depth - 1));
+    }
+  };
+  scene.events.on(Phaser.Scenes.Events.UPDATE, draw);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.events.off(Phaser.Scenes.Events.UPDATE, draw));
+  draw();
 }
-

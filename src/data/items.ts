@@ -20,7 +20,7 @@ export interface PlayerStats {
   bounces: number;
   /** PS que recuperas al limpiar una sala. */
   healOnClear: number;
-  /** Multiplicador del daño de los poderes (sale del Ataque Especial del Pokémon). */
+  /** Multiplicador del daño de los poderes (sale del Ataque Especial del Pokémon, o del Ataque si es mucho mejor). */
   powerMul: number;
   /** Multiplicador del daño que recibes (sale de la Defensa y la Defensa Especial). */
   damageTaken: number;

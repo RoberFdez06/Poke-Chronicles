@@ -3,7 +3,8 @@
 // Teclado (flechas/Tab, Enter, Esc), ratón y mando (cruceta, A, B). El guardado no se toca.
 import Phaser from 'phaser';
 import { errorDetails, isBenignError, isOpaqueScriptError, shortMessage } from '../data/errorReport';
-import { COLORS, FONT, hex } from './theme';
+import { FONT } from './theme';
+import { applyCss, buttonCss, PANEL_CSS } from './boxCss';
 
 let open = false;
 
@@ -55,15 +56,13 @@ function backToMenu(game: Phaser.Game) {
 
 export function showErrorScreen(game: Phaser.Game, message: string, details: string) {
   open = true;
-  const navy = hex(COLORS.navy);
   const overlay = document.createElement('div');
   overlay.setAttribute('role', 'alertdialog');
   overlay.setAttribute('aria-label', 'Algo ha fallado');
   overlay.style.cssText = `position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;
     background:rgba(13,20,37,.82);font-family:${FONT},monospace;padding:16px;box-sizing:border-box;`;
   const box = document.createElement('div');
-  box.style.cssText = `background:${hex(COLORS.panel)};color:${navy};border:6px solid ${navy};outline:4px solid ${hex(COLORS.frame)};
-    outline-offset:-10px;border-radius:6px;max-width:640px;width:100%;padding:28px 32px;box-sizing:border-box;text-align:center;`;
+  box.style.cssText = `${PANEL_CSS}max-width:640px;width:100%;padding:28px 32px;box-sizing:border-box;text-align:center;`;
   const title = document.createElement('div');
   title.textContent = 'Algo ha fallado';
   title.style.cssText = 'font-size:32px;font-weight:bold;margin-bottom:12px;';
@@ -78,8 +77,7 @@ export function showErrorScreen(game: Phaser.Game, message: string, details: str
   const button = (label: string) => {
     const b = document.createElement('button');
     b.textContent = label;
-    b.style.cssText = `font-family:inherit;font-size:18px;font-weight:bold;padding:12px 22px;border:4px solid ${navy};
-      background:${hex(COLORS.panel)};color:${navy};border-radius:4px;cursor:pointer;min-width:200px;`;
+    b.style.cssText = `font-family:inherit;font-size:18px;font-weight:bold;padding:12px 22px;cursor:pointer;min-width:200px;${buttonCss(false)}`;
     return b;
   };
   const menuBtn = button('Volver al menú');
@@ -96,7 +94,7 @@ export function showErrorScreen(game: Phaser.Game, message: string, details: str
   let focus = 0;
   const paint = () =>
     buttons.forEach((b, k) => {
-      b.style.background = k === focus ? hex(COLORS.gold) : hex(COLORS.panel);
+      applyCss(b, buttonCss(k === focus));
       if (k === focus) b.focus({ preventScroll: true });
     });
   const move = (d: number) => {

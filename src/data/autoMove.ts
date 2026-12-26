@@ -5,6 +5,7 @@
 //  - enemigos cuerpo a cuerpo: se mantiene una distancia; los que disparan, una algo menor,
 //  - paredes y obstáculos (`walkable`): direcciones que chocan casi descartadas,
 //  - objetos y monedas cercanos: atracción suave cuando no hay amenaza cerca,
+//  - si todos los enemigos quedan lejos o tapados (`seek`), se va hacia ellos,
 //  - y un poco de inercia (la dirección anterior) para no temblar.
 
 export interface P {
@@ -44,6 +45,8 @@ export interface AutoMoveInput {
   center?: P;
   /** Dirección del fotograma anterior (inercia). */
   prev?: P;
+  /** Hacia dónde ir (unitaria) cuando los enemigos quedan lejos o tapados: el primer paso del camino hasta el más cercano. */
+  seek?: P;
 }
 
 export const AUTO_DIRS = 16;
@@ -54,6 +57,8 @@ export const MELEE_KEEP = 210;
 export const RANGED_KEEP = 150;
 /** Hasta dónde se va a por un objeto o moneda (px). */
 export const PICKUP_RANGE = 360;
+/** Con el enemigo más cercano a más de esto (px) se va hacia él: desde ahí casi todos los disparos se pierden. */
+export const SEEK_FROM = 430;
 /** Instantes simulados (s). */
 const HORIZON = [0.08, 0.18, 0.3, 0.45, 0.6];
 
@@ -135,7 +140,8 @@ export function scoreDir(o: AutoMoveInput, d: P): number {
     best = Math.min(best, Math.hypot(end.x - it.x, end.y - it.y) - d0);
   }
   if (best < Infinity) s += best * 0.25;
-  if (o.center) s += Math.hypot(end.x - o.center.x, end.y - o.center.y) * 0.01;
+  if (o.seek) s -= ((end.x - p.x) * o.seek.x + (end.y - p.y) * o.seek.y) * 0.25;
+  else if (o.center) s += Math.hypot(end.x - o.center.x, end.y - o.center.y) * 0.01;
   if (o.prev && (o.prev.x !== 0 || o.prev.y !== 0)) s -= (d.x * o.prev.x + d.y * o.prev.y) * 3;
   return s;
 }

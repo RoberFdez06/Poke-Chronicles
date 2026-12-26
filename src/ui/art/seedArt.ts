@@ -2,7 +2,7 @@
 // flecha que bota, teclas con relieve (se hunden al pasar el ratón), panel de la partida con cinta de color según el
 // estado y el «billete» del código (Pausa y Resumen) con un brillo que lo recorre. Solo dibujo.
 import type Phaser from 'phaser';
-import { COLORS } from '../theme';
+import { COLORS, drawBox } from '../theme';
 import { darkOf, lightOf } from './pixelFx';
 import { OUT, live, twinkle } from './menuArt';
 
@@ -12,16 +12,11 @@ export function drawCodeSlot(g: Phaser.GameObjects.Graphics, x: number, y: numbe
   const t = y - h / 2;
   const tabs = [0x3b82d6, 0xe0533a, 0x45b36b];
   g.fillStyle(0x000000, 0.35).fillRect(l + 3, t + 5, w, h);
-  g.fillStyle(OUT, 1).fillRect(l, t + 4, w, h - 8).fillRect(l + 4, t, w - 8, h);
-  g.fillStyle(o.cursor ? 0xc99a1e : 0x8fa6d8, 1).fillRect(l + 4, t + 4, w - 8, h - 8);
-  const fill = o.bad ? 0xf6c9c4 : o.cursor ? COLORS.goldSoft : o.filled ? COLORS.panel : 0xdfe4ee;
-  g.fillStyle(fill, 1).fillRect(l + 8, t + 8, w - 16, h - 16);
-  // Hundido: sombra arriba, brillo abajo
-  g.fillStyle(darkOf(fill), 1).fillRect(l + 8, t + 8, w - 16, 4);
-  g.fillStyle(0xffffff, 0.8).fillRect(l + 8, t + h - 12, w - 16, 2);
+  const fill = o.bad ? 0x5c2436 : o.cursor ? COLORS.goldSoft : o.filled ? COLORS.panel : COLORS.well;
+  drawBox(g, l, t, w, h, { fill, border: o.bad ? 0xe8604c : o.cursor ? COLORS.gold : undefined });
   // Pestaña del grupo
   g.fillStyle(tabs[o.group % tabs.length], 1).fillRect(x - 8, t - 2, 16, 4);
-  if (!o.filled) g.fillStyle(0x9aa5b1, 1).fillRect(x - 6, y + 8, 12, 4);
+  if (!o.filled) g.fillStyle(o.cursor ? COLORS.gold : COLORS.rule, 1).fillRect(x - 6, y + 8, 12, 4);
 }
 
 /** Cursor vivo: flecha que bota bajo la casilla y borde que parpadea. `move` lo cambia de sitio. */
@@ -54,7 +49,7 @@ export function addCodeCursor(scene: Phaser.Scene, w: number, h: number) {
 
 /** Tecla con relieve (x, y = centro). `down`: hundida (ratón encima). `kind` cambia el color de las de acción. */
 export function drawKeyCap(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, down: boolean, kind: 'letter' | 'erase' | 'paste' | 'play' = 'letter') {
-  const face = kind === 'play' ? 0x6fd27f : kind === 'erase' ? 0xf0a090 : kind === 'paste' ? 0x9fc4f0 : COLORS.panel;
+  const face = kind === 'play' ? 0x2f9450 : kind === 'erase' ? 0xb0403c : kind === 'paste' ? 0x3a68b8 : 0x34437c;
   const l = x - w / 2;
   const t = y - h / 2;
   const lift = down ? 2 : 6;
@@ -74,19 +69,16 @@ export function drawCodePanel(g: Phaser.GameObjects.Graphics, x: number, y: numb
   const band = state === 'ok' ? 0x45b36b : state === 'error' ? 0xe0533a : 0x8fa6d8;
   g.clear();
   g.fillStyle(0x000000, 0.3).fillRect(x + 4, y + 6, w, h);
-  g.fillStyle(OUT, 1).fillRect(x + 4, y, w - 8, h).fillRect(x, y + 4, w, h - 8);
-  g.fillStyle(band, 1).fillRect(x + 4, y + 4, w - 8, h - 8);
-  g.fillStyle(COLORS.panel, 1).fillRect(x + 8, y + 16, w - 16, h - 24);
-  g.fillStyle(lightOf(band), 1).fillRect(x + 8, y + 6, w - 16, 2);
+  drawBox(g, x, y, w, h, { border: state === 'empty' ? undefined : band });
   // Muescas del billete
   for (const sx of [x, x + w]) {
     g.fillStyle(OUT, 1).fillRect(sx - 8, y + h / 2 - 12, 16, 24);
     g.fillStyle(COLORS.bg, 1).fillRect(sx - 6, y + h / 2 - 10, 12, 20);
   }
   // Línea de puntos (troquel)
-  for (let yy = y + 22; yy < y + h - 14; yy += 10) g.fillStyle(0xc9cfdb, 1).fillRect(x + w - 52, yy, 2, 5);
+  for (let yy = y + 22; yy < y + h - 14; yy += 10) g.fillStyle(COLORS.rule, 1).fillRect(x + w - 58, yy, 2, 5);
   // Sello del estado en el talón
-  const sx = x + w - 28;
+  const sx = x + w - 34;
   const sy = y + h / 2;
   g.fillStyle(OUT, 1).fillRect(sx - 14, sy - 14, 28, 28);
   g.fillStyle(band, 1).fillRect(sx - 12, sy - 12, 24, 24);
@@ -104,7 +96,8 @@ export function addCodeTicket(scene: Phaser.Scene, x: number, y: number, w: numb
     g.fillStyle(0x000000, 0.25).fillRect(l + 3, t + 4, w, h);
     g.fillStyle(OUT, 1).fillRect(l, t, w, h);
     g.fillStyle(0xc99a1e, 1).fillRect(l + 2, t + 2, w - 4, h - 4);
-    g.fillStyle(0xfff1b8, 1).fillRect(l + 5, t + 5, w - 10, h - 10);
+    g.fillStyle(COLORS.goldSoft, 1).fillRect(l + 5, t + 5, w - 10, h - 10);
+    g.fillStyle(0x7c6434, 1).fillRect(l + 5, t + 5, w - 10, 2);
     // Muescas
     for (const sx of [l, l + w]) {
       g.fillStyle(OUT, 1).fillRect(sx - 4, y - 6, 8, 12);
@@ -114,8 +107,8 @@ export function addCodeTicket(scene: Phaser.Scene, x: number, y: number, w: numb
     const k = ((time / 2400) % 1) * 1.6 - 0.3;
     const bx = l + k * w;
     if (bx > l + 6 && bx < l + w - 16) {
-      g.fillStyle(0xffffff, 0.7).fillRect(Math.round(bx / 2) * 2, t + 5, 6, h - 10);
-      g.fillStyle(0xffffff, 0.4).fillRect(Math.round(bx / 2) * 2 + 8, t + 5, 3, h - 10);
+      g.fillStyle(0xfff0b0, 0.3).fillRect(Math.round(bx / 2) * 2, t + 5, 6, h - 10);
+      g.fillStyle(0xfff0b0, 0.18).fillRect(Math.round(bx / 2) * 2 + 8, t + 5, 4, h - 10);
     }
     if (k > 1.1) twinkle(g, l + w - 10, t + 6, 0xffd34d, 1, 2);
   }, 70);

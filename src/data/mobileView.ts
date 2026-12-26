@@ -1,5 +1,5 @@
 // Ajustes de vista en móvil: «Zoom de la sala» (acerca la cámara de la partida) y «Tamaño de la interfaz» (agranda
-// HUD y botones táctiles). 100, 125 o 150 %. Lógica pura y guardado en localStorage (con try/catch).
+// la letra de la partida; los botones ya van lo más grandes que caben). 100, 125 o 150 %. Lógica pura y guardado en localStorage (con try/catch).
 
 export const VIEW_STEPS = [100, 125, 150] as const;
 export type ViewPct = (typeof VIEW_STEPS)[number];
@@ -64,12 +64,8 @@ export function saveMobileView(v: MobileView, store: Store | undefined = default
   }
 }
 
-/** Minimapa en móvil: ×1,6 del de PC (1,5 → 2,4), con píxel entero y como mucho este alto (px de lienzo) para que no
- * llegue a Parry y Esquiva ni a los avisos (tests/autoMode.test.ts lo comprueba con padButtons). */
-export const MOBILE_MAP = { scale: 2.4, maxH: 380, top: 16 } as const;
+/** Minimapa en móvil: ×1,5 del de PC, con píxel entero (el sitio lo pone data/hudBig.ts). */
+export const MOBILE_MAP = { scale: 2.4 } as const;
 
 /** Evento (en game.events) que lanza Ajustes al cambiar zoom o interfaz; la partida lo aplica en el acto. */
 export const MOBILE_VIEW_CHANGED = 'mobile-view-changed';
-
-/** Letra del HUD tras cambiar «Tamaño de la interfaz»: la base (sin factor) por el nuevo factor, entera y ≥ 1. */
-export const hudRescaledPx = (base: number, ui: number): number => Math.max(1, Math.round(base * (ui > 0 ? ui : 1)));

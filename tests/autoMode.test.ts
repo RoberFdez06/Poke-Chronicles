@@ -62,17 +62,3 @@ test('poder automático: recarga, alcance y separación', () => {
   assert.equal(pickAutoCast({ ...base, readyAt: [2000, 2000, 0] }), -1);
 });
 
-test('minimapa de móvil: no llega a los botones táctiles con ningún tamaño de interfaz', async () => {
-  const { MOBILE_MAP } = await import('../src/data/mobileView.ts');
-  const { padButtons, padRect } = await import('../src/data/touchPad.ts');
-  // Medidas de src/ui/layout.ts (1920×1080, franjas de 240 px) y de GameScene.slotY(0)
-  const left = { x: 0, w: 240 };
-  const right = { x: 1680, w: 240 };
-  const slotsTop = 1080 - 16 - 4 * 74;
-  const mapBottom = MOBILE_MAP.top + MOBILE_MAP.maxH;
-  for (const k of [1, 1.25, 1.5]) {
-    const b = padButtons(left, right, 1080, 16, slotsTop, k);
-    for (const id of ['parry', 'dash'] as const) assert.ok(padRect(b[id]).y > mapBottom + 100, `${id} con ${k}`);
-  }
-  assert.ok(MOBILE_MAP.scale / 1.5 >= 1.6 - 1e-9);
-});

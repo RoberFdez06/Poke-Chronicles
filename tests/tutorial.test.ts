@@ -42,7 +42,6 @@ import { tipButtons, tipText } from '../src/data/tutorial.ts';
 
 test('en táctil los consejos no hablan de teclas ni del mando', () => {
   for (const id of TIP_IDS) {
-    if (id.startsWith('td_')) continue;
     const t = tipText(id, true);
     assert.ok(!/W A S D|\bstick\b|\bLT\b|\bRT\b|\bLB\b|\bRB\b|Esc|Enter|Espacio|clic/.test(t), `${id}: ${t}`);
   }

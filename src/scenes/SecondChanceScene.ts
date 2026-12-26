@@ -81,7 +81,7 @@ export class SecondChanceScene extends Phaser.Scene {
     const c = OPTIONS[i];
     if (c !== 'giveUp' && this.args.balances[c] < this.args.costs[c]) {
       // Sin saldo: no se cierra, para que pueda elegir la otra moneda o terminar
-      this.message.setText(`No tienes ${LABEL[c]} suficientes`).setColor('#e53935');
+      this.message.setText(`No tienes ${LABEL[c]} suficientes`).setColor(HEX.bad);
       sfx('hurt');
       return;
     }

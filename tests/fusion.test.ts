@@ -6,7 +6,7 @@ import {
   FUSION_TYPES, isFusionTag, moveHasType, NAMED_RECIPES, powerTypes, recipeFor, styleSignature,
 } from '../src/data/fusion.ts';
 import { toMovePower, type MovePower } from '../src/data/items.ts';
-import { parseRun, RUN_VERSION } from '../src/data/runSave.ts';
+import { migrateV30, parseRun, RUN_VERSION } from '../src/data/runSave.ts';
 
 const mv = (id: number, name: string, type: string, power: number): MovePower => toMovePower({ id, name, type, power });
 
@@ -105,13 +105,14 @@ test('reglas: una por piso, no fusionar fusionados, ranuras vacías y la misma',
 });
 
 test('guardado: v30 conserva los poderes fusionados y el piso de la fusión; v29 migra', () => {
-  assert.equal(RUN_VERSION, 30);
+  assert.ok(RUN_VERSION >= 30);
   const f = fusePowers(mv(1, 'a', 'fire', 60), mv(2, 'b', 'ice', 50));
   assert.ok(isFusionTag(f.fusion));
   assert.ok(!isFusionTag({ recipe: 'x', types: ['fire', 'nada'], from: ['a', 'b'] }));
   const base = JSON.parse(minimalRun());
   const v30 = parseRun(JSON.stringify({ ...base, version: 30, slots: [f, null, null, null], fusionFloor: 2 }));
   assert.ok(v30);
+  assert.equal(v30.version, RUN_VERSION);
   assert.equal(v30!.fusionFloor, 2);
   assert.equal(v30!.slots[0]!.fusion!.recipe, f.fusion!.recipe);
   const v29 = parseRun(JSON.stringify({ ...base, version: 29 }));
@@ -168,4 +169,13 @@ test('fusión al recoger un 5.º poder: 4 sueltos, 3 fusiones + 1 suelto, reempl
   assert.equal(canFuseOnPickup(all, nu), false);
   assert.ok(replaceLosesFusion(all, 3));
   assert.equal(applyPickupFusion(four, nu, 1, 1), null);
+});
+
+test('guardado: v30 → v31, las salas se ensanchan y lo que había en el suelo sigue en su sala', () => {
+  const base = JSON.parse(minimalRun());
+  const at = (roomId: number, x: number) => ({ roomId, x, y: 300, drop: { kind: 'coins', amount: 1 } });
+  // El centro de una sala vieja (960 de ancho) es el centro de la nueva (1040)
+  const m = migrateV30({ ...base, version: 30, floorItems: [at(0, 480), at(1, 960 + 480), at(2, 1920 + 100)] });
+  assert.equal(m.version, 31);
+  assert.deepEqual(m.floorItems.map((f: { x: number }) => f.x), [520, 1040 + 520, 2080 + 140]);
 });

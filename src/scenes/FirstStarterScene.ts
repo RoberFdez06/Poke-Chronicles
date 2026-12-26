@@ -4,10 +4,10 @@ import { startWithStarter } from './runLaunch';
 import { fitDesign } from '../ui/layout';
 import { fetchPokemonCard, PokemonCard } from '../data/pokeapi';
 import { REGIONS, Region } from '../data/regions';
-import { unlockPokemon } from '../data/save';
+import { claimFirstStarter, WELCOME_TICKETS } from '../data/save';
 import { MenuList, NavInput, UI } from '../ui/nav';
 import { addBackButton, buildPokemonCard, loadCardTextures } from '../ui/cards';
-import { fadeIn, goTo } from '../ui/theme';
+import { addTitle, fadeIn, goTo } from '../ui/theme';
 import { cry } from '../ui/audio';
 import { addMenuBackdrop } from '../ui/art/landscape';
 
@@ -16,7 +16,7 @@ const INPUT_DELAY_MS = 350;
 
 /**
  * Primera partida (aún no tienes ningún Pokémon): eliges región y luego uno de sus 3 iniciales.
- * Ese Pokémon queda desbloqueado para siempre.
+ * Ese Pokémon queda desbloqueado para siempre y, de regalo, tienes tickets para una tirada de 10 en el Gacha.
  */
 export class FirstStarterScene extends Phaser.Scene {
   private slot = 0;
@@ -64,7 +64,7 @@ export class FirstStarterScene extends Phaser.Scene {
   private showRegions(selected = 0) {
     this.clear();
     this.step = 'region';
-    const title = this.add.text(480, 40, '¿De qué región es tu primer Pokémon?', { fontFamily: UI.FONT, fontSize: '30px', color: '#ffffff' }).setOrigin(0.5);
+    const title = addTitle(this, 40, '¿De qué región es tu primer Pokémon?', 32);
     const hint = addHelpBar(this, 480, 616, 'Flechas o ratón para elegir · Enter o clic para seguir · Esc o "Volver" para salir', {
         fontFamily: UI.FONT,
         fontSize: '15px',
@@ -107,7 +107,11 @@ export class FirstStarterScene extends Phaser.Scene {
     this.clear();
     this.step = 'starter';
     const parts: Phaser.GameObjects.GameObject[] = [
-      this.add.text(480, 40, `Iniciales de ${this.region!.name}`, { fontFamily: UI.FONT, fontSize: '34px', color: '#ffffff' }).setOrigin(0.5),
+      addTitle(this, 40, `Iniciales de ${this.region!.name}`, 36),
+      this.add
+        .text(480, 80, `De regalo, ${WELCOME_TICKETS} tickets: una tirada de 10 en el Gacha`, { fontFamily: UI.FONT, fontSize: '19px', fontStyle: 'bold', color: '#ffd34d' })
+        .setOrigin(0.5)
+        .setShadow(1, 1, '#101828', 0),
       addHelpBar(this, 480, 616, 'Flechas o ratón para elegir · Enter o clic para empezar · Esc o "Volver" para cambiar de región', {
           fontFamily: UI.FONT,
           fontSize: '15px',
@@ -140,7 +144,7 @@ export class FirstStarterScene extends Phaser.Scene {
     if (this.leaving || this.step !== 'starter' || this.time.now < this.readyAt) return;
     this.leaving = true;
     const id = this.cards[i].id;
-    unlockPokemon(id);
+    claimFirstStarter(id);
     void cry(id);
     startWithStarter(this, this.slot, id);
   }

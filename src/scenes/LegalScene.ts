@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { fitDesign } from '../ui/layout';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons } from '../ui/nav';
-import { drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { drawBox, fadeIn, FONT, goTo, HEX, pixRound } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { sfx } from '../ui/audio';
 import { clampScroll, docParagraphs, LEGAL_DOCS, stepTab } from '../data/legal';
@@ -88,7 +88,7 @@ export class LegalScene extends Phaser.Scene {
     this.tabBtns.forEach((b, k) => {
       b.bg.clear();
       drawBox(b.bg, -b.w / 2, -16, b.w, 32, { radius: 6, selected: k === i });
-      b.label.setColor(k === i ? '#2850b0' : HEX.text);
+      b.label.setColor(k === i ? HEX.gold : HEX.text);
     });
     this.content?.destroy();
     const items = docParagraphs(LEGAL_DOCS[i]);
@@ -99,7 +99,7 @@ export class LegalScene extends Phaser.Scene {
       if (title) y += 10;
       const t = this.add.text(0, y, it.text, {
         fontFamily: FONT, fontSize: title ? '22px' : '17px', fontStyle: title ? 'bold' : 'normal',
-        color: title ? '#2850b0' : HEX.text, wordWrap: { width: VIEW.w - 30 }, lineSpacing: 4,
+        color: title ? HEX.gold : HEX.text, wordWrap: { width: VIEW.w - 30 }, lineSpacing: 4,
       });
       this.content.add(t);
       y += t.height + (title ? 6 : 12);
@@ -123,7 +123,7 @@ export class LegalScene extends Phaser.Scene {
     const trackH = VIEW.h - 50;
     const thumbH = Math.max(24, (VIEW.h / this.contentH) * trackH);
     const top = VIEW.y + 25 + (this.scrollY / (this.contentH - VIEW.h)) * (trackH - thumbH);
-    this.bar.fillStyle(0x2b3a67, 0.35).fillRoundedRect(906, top, 6, thumbH, 3);
+    pixRound(this.bar.fillStyle(0x2b3a67, 0.35), 906, top, 6, thumbH, 3);
   }
 
   private switchTab(d: number) {

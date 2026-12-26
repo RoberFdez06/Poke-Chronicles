@@ -98,7 +98,7 @@ export function tdHelp(d: TdDevice, c: TdHelpContext): [string, string] {
     if (c.kind === 'placing')
       return [`${clic} una casilla libre: colocar ${c.name} (${c.cost} $)`, d === 'touch' ? cancel : `Rueda: otro Pokémon · ${cancel}`];
     if (c.kind === 'tower')
-      return [`${clic} una acción del panel de la derecha`, d === 'touch' ? 'Toca fuera de la torre: cerrar' : 'Clic derecho o fuera: cerrar'];
+      return [`${clic} una acción de su ficha`, d === 'touch' ? 'Toca fuera de la torre: cerrar' : 'Clic derecho o fuera: cerrar'];
     return [`${clic} un Pokémon del equipo y luego en una casilla`, `${clic} una torre (mejorar, mover, vender) o el camino (trampas)`];
   }
   if (c.kind === 'placing')

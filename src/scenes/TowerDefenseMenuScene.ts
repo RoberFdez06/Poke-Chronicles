@@ -7,14 +7,13 @@ import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
 import { playTdMenuMusic, releaseMusic } from '../ui/audio';
 import { fitDesign } from '../ui/layout';
-import { touchOnlyDevice } from '../data/controls';
 import { gridCell, levelsLayout, mapsLayout, menuFrame, menuUnits, teamLayout, type GridFit, type TeamTouchLayout } from '../data/towerDefense/touchMenu';
 import type { Rect } from '../data/towerDefense/touchTd';
-import { fitTextIn, tdTouchView, useTdTouchWidth } from '../ui/tdTouchScene';
+import { fitTextIn, tdTouchView, useTdTouch } from '../ui/tdTouchScene';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons, UI, type PadButton } from '../ui/nav';
-import { drawBox, fadeIn, goTo, RARITY_COLORS, shorten } from '../ui/theme';
+import { COLORS, addTitle, drawBox, fadeIn, goTo, RARITY_COLORS, shorten } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { ToastStack } from '../ui/toast';
 import { bakeTdArt, drawMapThumb, tdIcon, tdIconKey } from '../ui/art/tdArt';
@@ -44,6 +43,7 @@ import { classifyRarity, RARITY_LABEL, type Rarity, type SpeciesFact } from '../
 import { typeNameEs } from '../data/types';
 import { activeStorage } from '../data/storage';
 import { accountInfo } from '../net/cloud';
+import { addIcon } from '../ui/art/icons';
 
 /** Lo que se pasa a la partida de cada Pokémon del equipo (las estadísticas se piden allí). */
 export interface TdPick {
@@ -60,6 +60,8 @@ export interface TowerDefenseData {
   team: TdPick[];
   /** El equipo de prueba (no viene de la colección). */
   trial?: boolean;
+  /** Partida de prácticas con Nora (towerDefense/lessons.ts): sin premios, y al acabar vuelve a la pantalla de modos. */
+  tutorial?: boolean;
 }
 
 const TEAM_KEY = 'pokeisaac.towerdef.team';
@@ -67,10 +69,9 @@ export const TEAM_MAX = 6;
 export const TEAM_MIN = 1;
 const spriteUrl = (id: number) => `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
 export const tdMonKey = (id: number) => `tdmon-${id}`;
-const NAVY = '#2b3a67';
+const NAVY = UI.text;
 const COLS = 6;
 const ROWS = 4;
-const PER_PAGE = COLS * ROWS;
 const GRID = { cols: COLS, rows: ROWS };
 /** Lado del sprite en la casilla y lo máximo que crece al enfocarlo (sin salirse de la baldosa de 72). */
 const SPRITE_BOX = 50;
@@ -160,7 +161,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
     this.mapGrid = null;
     this.levelCols = 0;
     this.grid = GRID;
-    if (useTdTouchWidth(this)) {
+    if (useTdTouch(this)) {
       fitDesign(this);
       this.tv = tdTouchView();
     }
@@ -219,7 +220,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
     drawBox(g, 90, 60, 780, 520, { radius: 16 });
     const head = this.add.text(480, 92, '', { fontFamily: UI.FONT, fontSize: '28px', fontStyle: 'bold', color: NAVY }).setOrigin(0.5);
     const body = this.add.text(130, 140, '', { fontFamily: UI.FONT, fontSize: '19px', color: NAVY, wordWrap: { width: 700 }, lineSpacing: 10 });
-    const foot = this.add.text(480, 556, '', { fontFamily: UI.FONT, fontSize: '15px', color: '#4a5578' }).setOrigin(0.5);
+    const foot = this.add.text(480, 556, '', { fontFamily: UI.FONT, fontSize: '15px', color: UI.textSoft }).setOrigin(0.5);
     const mk = (x: number, label: string, d: number) => {
       const b = this.add.text(x, 92, label, { fontFamily: UI.FONT, fontSize: '28px', fontStyle: 'bold', color: NAVY }).setOrigin(0.5).setPadding(10, 4).setInteractive({ useHandCursor: true });
       b.on('pointerdown', () => this.helpPage(d));
@@ -279,7 +280,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       }
       return;
     }
-    const t = this.add.text(480, 50, text, { fontFamily: UI.FONT, fontSize: '32px', color: '#ffffff' }).setOrigin(0.5).setStroke('#18202c', 6);
+    const t = addTitle(this, 50, text, 34);
     this.layer.add(t);
     if (sub) this.layer.add(this.add.text(480, 80, sub, { fontFamily: UI.FONT, fontSize: '16px', color: '#ffe9a8' }).setOrigin(0.5).setStroke('#18202c', 4));
   }
@@ -319,7 +320,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       const name = this.add.text(cx + 12, cy + (compact ? 7 : 10), `${i + 1}. ${m.name}`, { fontFamily: UI.FONT, fontSize: compact ? '15px' : '16px', fontStyle: 'bold', color: NAVY });
       const cleared = levelsCleared(this.progress, m.id);
       const info = this.add.text(cx + (compact ? 86 : 100), cy + (compact ? 28 : 32), open ? `Niveles ${cleared}/${m.levels}\n${mapStars(this.progress, m.id)}/${m.levels * 3}` : `Supera ${levelsNeeded(TD_MAPS[i - 1]?.levels ?? 0)}\nniveles del\nmapa ${i}`, {
-        fontFamily: UI.FONT, fontSize: compact ? '12px' : '13px', color: open ? NAVY : '#6a7080', lineSpacing: compact ? 0 : 2,
+        fontFamily: UI.FONT, fontSize: compact ? '12px' : '13px', color: open ? NAVY : UI.muted, lineSpacing: compact ? 0 : 2,
       });
       const ix = cx + (compact ? 86 : 100);
       const parts: Phaser.GameObjects.GameObject[] = [g, thumb, name, info];
@@ -344,7 +345,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
         bar.fillStyle(0x18202c, 1).fillRect(ix, cy + L.bar, bw, 8);
         bar.fillStyle(cleared >= m.levels ? 0xffd34d : 0x2ecc71, 1).fillRect(ix + 1, cy + L.bar + 1, ((bw - 2) * cleared) / m.levels, 6);
         parts.push(bar);
-        if (isEndlessUnlocked(this.progress, m.id)) parts.push(capH(this.add.text(ix, cy + L.inf, '∞ abierto', { fontFamily: UI.FONT, fontSize: '12px', color: '#b8860b' }), ch - 7 - L.inf));
+        if (isEndlessUnlocked(this.progress, m.id)) parts.push(capH(this.add.text(ix, cy + L.inf, '∞ abierto', { fontFamily: UI.FONT, fontSize: '12px', color: UI.prize }), ch - 7 - L.inf));
       } else {
         parts.push(tdIcon(this, cx + (compact ? 44 : 52), cy + L.lock, 'lock', compact ? 2.4 : 3));
       }
@@ -363,7 +364,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
         g.clear();
         const cx = x0 + (i % 4) * cw;
         const cy = y0 + Math.floor(i / 4) * (ch + 4);
-        drawBox(g, cx, cy, cw - 8, ch, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : 0xc8ccd4 });
+        drawBox(g, cx, cy, cw - 8, ch, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : COLORS.locked });
       }
     };
     this.redraw();
@@ -405,10 +406,10 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
         const sy = t.y + t.height + u.fontMin * 0.6;
         parts.push(t, tdIcon(this, ix + 8 * k, sy, 'star', 1.8 * k));
         parts.push(this.add.text(ix + 20 * k, sy, `${mapStars(this.progress, m.id)}/${m.levels * 3}`, { fontFamily: UI.FONT, fontSize: `${u.fontMin}px`, color: NAVY }).setOrigin(0, 0.5));
-        if (isEndlessUnlocked(this.progress, m.id)) parts.push(this.add.text(ix, sy + u.fontMin * 0.8, 'Infinito abierto', { fontFamily: UI.FONT, fontSize: `${u.fontMin}px`, color: '#b8860b' }));
+        if (isEndlessUnlocked(this.progress, m.id)) parts.push(this.add.text(ix, sy + u.fontMin * 0.8, 'Infinito abierto', { fontFamily: UI.FONT, fontSize: `${u.fontMin}px`, color: UI.prize }));
       } else {
         parts.push(tdIcon(this, ix + 12 * k, top + 14 * k, 'lock', 2.4 * k));
-        const t = this.add.text(ix, top + 30 * k, `Supera ${levelsNeeded(TD_MAPS[i - 1]?.levels ?? 0)} niveles del mapa ${i}`, { fontFamily: UI.FONT, fontSize: `${u.fontMin}px`, color: '#6a7080' });
+        const t = this.add.text(ix, top + 30 * k, `Supera ${levelsNeeded(TD_MAPS[i - 1]?.levels ?? 0)} niveles del mapa ${i}`, { fontFamily: UI.FONT, fontSize: `${u.fontMin}px`, color: UI.muted });
         fitTextIn(t, iw, r.y + r.h - pad - (top + 30 * k), u.fontMin, u.fontMin * 0.75);
         parts.push(t);
       }
@@ -443,7 +444,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
     this.redraw = () => {
       for (const { g, i, r } of cards) {
         g.clear();
-        drawBox(g, r.x, r.y, r.w, r.h, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : 0xc8ccd4 });
+        drawBox(g, r.x, r.y, r.w, r.h, { selected: i === this.mapSel, fill: isMapUnlocked(this.progress, i) ? undefined : COLORS.locked });
       }
     };
     this.redraw();
@@ -476,7 +477,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       const g = this.add.graphics();
       const parts: Phaser.GameObjects.GameObject[] = [g];
       const mid = x + (bw - 10) / 2;
-      parts.push(this.add.text(mid, y + 15, `Nivel ${i + 1}`, { fontFamily: UI.FONT, fontSize: '17px', fontStyle: 'bold', color: open ? NAVY : '#6a7080' }).setOrigin(0.5));
+      parts.push(this.add.text(mid, y + 15, `Nivel ${i + 1}`, { fontFamily: UI.FONT, fontSize: '17px', fontStyle: 'bold', color: open ? NAVY : UI.muted }).setOrigin(0.5));
       // Tipo tema del nivel (themes.ts): su insignia arriba a la izquierda
       parts.push(typeIcon(this, x + 16, y + 15, levelTheme(m, i + 1), 1.8).setAlpha(open ? 1 : 0.55));
       if (open) {
@@ -504,7 +505,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
     this.layer.add(
       this.add
         .text(ex + ew / 2, ey + 30, endlessOpen ? `Modo infinito · Récord: oleada ${mp.endless}` : `Modo infinito · supera los ${L} niveles para abrirlo`, {
-          fontFamily: UI.FONT, fontSize: '20px', fontStyle: 'bold', color: endlessOpen ? NAVY : '#6a7080',
+          fontFamily: UI.FONT, fontSize: '20px', fontStyle: 'bold', color: endlessOpen ? NAVY : UI.muted,
         })
         .setOrigin(0.5),
     );
@@ -528,7 +529,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       for (const b of boxes) {
         b.g.clear();
         const open = b.i === L ? endlessOpen : isLevelUnlocked(this.progress, this.mapSel, b.i + 1);
-        drawBox(b.g, b.x, b.y, b.w, b.h, { selected: b.i === this.levelSel, fill: open ? undefined : 0xc8ccd4 });
+        drawBox(b.g, b.x, b.y, b.w, b.h, { selected: b.i === this.levelSel, fill: open ? undefined : COLORS.locked });
       }
       const i = this.levelSel;
       info.setText(
@@ -563,7 +564,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       const g = this.add.graphics();
       const parts: Phaser.GameObjects.GameObject[] = [g];
       const mid = r.x + r.w / 2;
-      const head = this.add.text(mid, r.y + r.h * 0.22, endless ? 'Infinito' : `Nivel ${i + 1}`, { fontFamily: UI.FONT, fontSize: `${u.font}px`, fontStyle: 'bold', color: open ? NAVY : '#6a7080' }).setOrigin(0.5);
+      const head = this.add.text(mid, r.y + r.h * 0.22, endless ? 'Infinito' : `Nivel ${i + 1}`, { fontFamily: UI.FONT, fontSize: `${u.font}px`, fontStyle: 'bold', color: open ? NAVY : UI.muted }).setOrigin(0.5);
       fitTextIn(head, r.w - u.pad, r.h * 0.4, u.font, u.fontMin);
       parts.push(head);
       if (!endless) parts.push(typeIcon(this, r.x + 14 * k, r.y + 14 * k, levelTheme(m, i + 1), 1.6 * k).setAlpha(open ? 1 : 0.55));
@@ -598,7 +599,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       for (const b of boxes) {
         b.g.clear();
         const open = b.i === L ? endlessOpen : isLevelUnlocked(this.progress, this.mapSel, b.i + 1);
-        drawBox(b.g, b.r.x, b.r.y, b.r.w, b.r.h, { selected: b.i === this.levelSel, fill: open ? undefined : 0xc8ccd4 });
+        drawBox(b.g, b.r.x, b.r.y, b.r.w, b.r.h, { selected: b.i === this.levelSel, fill: open ? undefined : COLORS.locked });
       }
       const i = this.levelSel;
       info.setText(
@@ -869,7 +870,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
         const parts: Phaser.GameObjects.GameObject[] = [g, img, icon];
         if (canHitAir(p)) parts.push(this.add.image(x + 24 * ck, y + 7 * ck, classIconKey('air')).setOrigin(0).setScale(1.5 * ck));
         parts.push(this.add.text(x + inner / 2, y + inner - 9 * ck, `${towerCost(p)} $`, { fontFamily: UI.FONT, fontSize: `${u ? u.fontMin : 12}px`, fontStyle: 'bold', color: '#ffe082' }).setOrigin(0.5, 1).setStroke('#18202c', 3));
-        if (inTeam) parts.push(this.add.text(x + inner - 4 * ck, y + 3 * ck, '✓', { fontFamily: UI.FONT, fontSize: `${Math.round(16 * ck)}px`, color: '#7cf07a' }).setOrigin(1, 0).setStroke('#18202c', 3));
+        if (inTeam) parts.push(addIcon(this, x + inner - 11 * ck, y + 11 * ck, 'check', 1.1 * ck));
         const z = this.add.zone(x, y, inner, inner).setOrigin(0).setInteractive({ useHandCursor: true });
         z.on('pointerover', () => {
           this.zone = 'grid';
@@ -909,7 +910,7 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
       sel.clear();
       // Barra de filtro y orden
       barG.clear();
-      bars.forEach((b, i) => drawBox(barG, b.x, b.y, b.w, b.h, { radius: 6, selected: this.zone === 'bar' && this.barSel === i, fill: this.trial ? 0xc8ccd4 : undefined }));
+      bars.forEach((b, i) => drawBox(barG, b.x, b.y, b.w, b.h, { radius: 6, selected: this.zone === 'bar' && this.barSel === i, fill: this.trial ? COLORS.locked : undefined }));
       if (u) bars.forEach((b, i) => fitTextIn(barTexts[i], b.w - u.pad, b.h - u.pad, u.font, u.fontMin));
       const short = (t: string) => (t.length > 13 ? `${t.slice(0, 12)}.` : t);
       barTexts[BAR_CLASS].setText(`Clase: ${short(filterLabel(this.filters.cls))}`);
@@ -1013,13 +1014,13 @@ export class TowerDefenseMenuScene extends Phaser.Scene {
             g.lineStyle(3, 0x18202c, 1).strokeRect(sx - 2, sy - 2, 144, 94);
             g.lineStyle(2, 0xffd34d, 1).strokeRect(sx, sy, 140, 90);
           }
-        } else slotImgs.push(this.add.text(sx + slotW / 2, sy + slotH / 2, 'vacío', { fontFamily: UI.FONT, fontSize: `${u ? u.fontMin : 14}px`, color: '#8a90a0' }).setOrigin(0.5));
+        } else slotImgs.push(this.add.text(sx + slotW / 2, sy + slotH / 2, 'vacío', { fontFamily: UI.FONT, fontSize: `${u ? u.fontMin : 14}px`, color: UI.muted }).setOrigin(0.5));
       }
       slotImgs.forEach((o) => side.add(o));
       side.bringToTop(startText);
       side.bringToTop(trialText);
       side.list.filter((o) => o instanceof Phaser.GameObjects.Zone).forEach((o) => side.bringToTop(o));
-      drawBox(sideG, startBtn.x, startBtn.y, startBtn.w, startBtn.h, { selected: this.zone === 'panel' && this.panelSel === START_FOCUS, fill: teamNow.length >= TEAM_MIN ? undefined : 0xc8ccd4 });
+      drawBox(sideG, startBtn.x, startBtn.y, startBtn.w, startBtn.h, { selected: this.zone === 'panel' && this.panelSel === START_FOCUS, fill: teamNow.length >= TEAM_MIN ? undefined : COLORS.locked });
       drawBox(sideG, trialBtn.x, trialBtn.y, trialBtn.w, trialBtn.h, { selected: this.zone === 'panel' && this.panelSel === TRIAL_FOCUS });
       trialText.setText(this.trial ? (this.owned.length ? 'Usar mi colección' : 'Sin Pokémon: equipo de prueba') : 'Usar equipo de prueba');
       if (u) fitTextIn(trialText, trialBtn.w - u.pad, trialBtn.h - u.pad, u.fontMin, Math.round(u.fontMin * 0.75));

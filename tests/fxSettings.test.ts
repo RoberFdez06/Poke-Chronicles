@@ -16,6 +16,8 @@ test('ajustes de efectos: por defecto altos y sin FPS; aguanta datos rotos', () 
   const st = fakeStorage();
   saveFx({ low: true, showFps: true, texts: 'minimal', guideArrows: false }, st);
   assert.deepEqual(loadFx(st), { low: true, showFps: true, texts: 'minimal', guideArrows: false });
+  // Un ajuste que ya no existe (la interfaz clásica) no molesta
+  assert.deepEqual(parseFx(JSON.stringify({ hud: 'classic' })), parseFx(null));
   // Es un ajuste del aparato, como el volumen: no se borra con el progreso
   assert.ok(!PROGRESS_KEYS.includes(FX_KEY));
 });

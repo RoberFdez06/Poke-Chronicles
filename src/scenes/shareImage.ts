@@ -4,6 +4,7 @@ import Phaser from 'phaser';
 import { CARD_H, CARD_W, type ShareCard } from '../data/shareCard';
 import { COLORS, FONT, HEX, hex } from '../ui/theme';
 import { iconKey } from '../ui/art/icons';
+import { standOnFeet } from '../ui/art/shadow';
 import { cardLook, drawCardBase, drawCardTicket } from '../ui/art/cardArt';
 
 /** Dibuja la tarjeta y devuelve el PNG (o null si el navegador no deja sacar la imagen). */
@@ -25,7 +26,7 @@ export function renderShareCard(
   rt.draw(g);
 
   if (opts.portraitKey && scene.textures.exists(opts.portraitKey)) {
-    const img = keep(scene.make.image({ x: 250, y: 196, key: opts.portraitKey }, false)).setOrigin(0.5, 0.9);
+    const img = standOnFeet(keep(scene.make.image({ x: 250, y: 200, key: opts.portraitKey }, false)));
     img.setScale(150 / Math.max(img.width, img.height, 1));
     if (!card.won) img.setTint(0x8890a8);
     rt.draw(img);
@@ -52,7 +53,7 @@ export function renderShareCard(
     if (it.count > 1) parts.push(text(x + 28, 476, `x${it.count}`, 18, HEX.white, true).setOrigin(1, 1).setStroke('#101828', 4));
   });
   if (card.moreItems > 0) parts.push(text(104 + card.items.length * 76 - 20, 432, `+${card.moreItems}`, 24, HEX.gold, true));
-  const seed = text(80, 530, card.seedText, 26, '#8a5a00', true);
+  const seed = text(80, 530, card.seedText, 26, HEX.prize, true);
   const ticket = keep(scene.make.graphics({}, false));
   drawCardTicket(ticket, 80, 530, seed.width, seed.height);
   rt.draw(ticket);

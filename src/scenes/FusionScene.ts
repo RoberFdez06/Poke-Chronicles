@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
 import { COVER_H, COVER_W, DCX, DCY, fitDesign } from '../ui/layout';
 import { MenuList, NavInput } from '../ui/nav';
-import { drawBox, FONT, HEX } from '../ui/theme';
+import { COLORS, drawBox, FONT, HEX } from '../ui/theme';
 import { addPixelText } from '../ui/art/pixel';
 import { sfx } from '../ui/audio';
 import { decimal } from '../data/decimal';
@@ -81,7 +81,7 @@ export class FusionScene extends Phaser.Scene {
       fontFamily: FONT, fontSize: '14px', color: HEX.textSoft, wordWrap: { width: 720 },
     });
     // Avisos abajo a la izquierda (nunca en el centro)
-    this.note = this.add.text(120, 530, '', { fontFamily: FONT, fontSize: '15px', color: '#b03030', wordWrap: { width: 720 } });
+    this.note = this.add.text(120, 530, '', { fontFamily: FONT, fontSize: '15px', color: HEX.bad, wordWrap: { width: 720 } });
     addHelpBar(this, 480, 566, `Flechas o ratón · Enter o clic · 1-${this.args.incoming ? 5 : 4} elige · Esc: atrás`, { fontFamily: FONT, fontSize: '13px', color: HEX.textSoft }).setOrigin(0.5);
     (['ONE', 'TWO', 'THREE', 'FOUR', 'FIVE'] as const).forEach((k, i) => this.input.keyboard?.on(`keydown-${k}`, () => this.pickSlot(i)));
     this.showList();
@@ -94,7 +94,7 @@ export class FusionScene extends Phaser.Scene {
     const s = this.cands;
     const title = this.step === 'first' ? 'Primer poder:' : `${pretty(s[this.first]?.name ?? '')} + ¿cuál?`;
     this.layer = this.add.container(0, 0);
-    this.layer.add(this.add.text(120, 160, title, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }));
+    this.layer.add(this.add.text(140, 162, title, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }));
     const labels = s.map((m, i) => {
       if (!m) return `${i + 1} · vacía`;
       const tag = m.fusion ? ' · fusionado' : '';
@@ -103,7 +103,7 @@ export class FusionScene extends Phaser.Scene {
       return `${i + 1} · ${nu}${pretty(m.name)} (${typesOf(m)}, pot. ${m.power})${tag}${mark}`;
     });
     labels.push(this.step === 'first' ? 'Volver' : 'Atrás');
-    this.menu = new MenuList(this, 480, 196, labels, (i) => (i >= s.length ? this.back() : this.pickSlot(i)), { w: 680, h: s.length > 4 ? 44 : 50, gap: s.length > 4 ? 6 : 10, fontSize: 17 });
+    this.menu = new MenuList(this, 480, s.length > 4 ? 214 : 218, labels, (i) => (i >= s.length ? this.back() : this.pickSlot(i)), { w: 680, h: s.length > 4 ? 44 : 50, gap: s.length > 4 ? 6 : 10, fontSize: 17 });
   }
 
   private pickSlot(i: number) {
@@ -143,12 +143,12 @@ export class FusionScene extends Phaser.Scene {
     g.fillStyle(0xf8d030, 1).fillRect(118, 158, 724, 210);
     g.fillStyle(typeColor(f.types[0]), 0.35).fillRect(122, 162, 358, 202);
     g.fillStyle(typeColor(f.types[1]), 0.35).fillRect(480, 162, 358, 202);
-    g.fillStyle(0xfff8e0, 0.85).fillRect(126, 166, 708, 194);
+    g.fillStyle(COLORS.well, 0.9).fillRect(126, 166, 708, 194);
     L.add(g);
     const t = (x: number, y: number, s: string, size = 16, color: string = HEX.text, bold = false) =>
       L.add(this.add.text(x, y, s, { fontFamily: FONT, fontSize: `${size}px`, color, fontStyle: bold ? 'bold' : 'normal', wordWrap: { width: 380 } }));
     t(140, 172, `${pretty(a.name)} + ${pretty(b.name)}  →`, 15, HEX.textSoft);
-    t(140, 196, r.name, 26, '#8a5a00', true);
+    t(140, 196, r.name, 26, HEX.prize, true);
     const kindLabel = kind === 'named' ? 'Receta descubierta' : kind === 'superior' ? 'Versión Superior' : 'Fusión de tipos';
     t(140, 234, `${kindLabel} · Tipos: ${f.types[0] === f.types[1] ? typeNameEs(f.types[0]) : `${typeNameEs(f.types[0])} + ${typeNameEs(f.types[1])}`}`, 15);
     t(140, 258, `Potencia ${r.power} (antes ${Math.max(a.power, b.power)}) · Recarga ${decimal(r.cooldown / 1000, 1)} s`, 15);

@@ -3,7 +3,7 @@
 // Saltable con teclado, ratón y mando. Con pocos efectos, versión corta sin cámara.
 import Phaser from 'phaser';
 import { FONT } from '../theme';
-import { GAME_VIEW } from '../layout';
+import { cineView } from '../layout';
 import { darkOf, lightOf, pixRing } from './pixelFx';
 import { starBurst } from './combatFx';
 
@@ -50,6 +50,8 @@ export interface BossCinematic {
   hud: <T extends Phaser.GameObjects.GameObject>(o: T) => T;
   /** Zoom normal de la cámara del juego y a quién vuelve a seguir. */
   zoom: number;
+  /** Centro de cámara permitido más cercano (x, y) con ese zoom: que no se vea lo de fuera de la sala. */
+  keep: (x: number, y: number, zoom: number) => { x: number; y: number };
   follow: Phaser.GameObjects.GameObject;
   roar: () => void;
   onDone: () => void;
@@ -66,7 +68,7 @@ export function bossCinematic(sc: Phaser.Scene, o: BossCinematic) {
   const final = !!o.final;
   const low = !!o.low;
   const ms = cinematicMs(final, low);
-  const V = GAME_VIEW;
+  const V = cineView();
   const cam = sc.cameras.main;
   const objs: Phaser.GameObjects.GameObject[] = [];
   const keep = <T extends Phaser.GameObjects.GameObject>(g: T): T => (objs.push(g), o.hud(g));
@@ -131,9 +133,8 @@ export function bossCinematic(sc: Phaser.Scene, o: BossCinematic) {
   // en la sala del jefe esto se lanza desde el final del pan de la transición de puerta y Phaser, al cerrar ese pan,
   // apagaba el nuevo (la cámara hacía zoom pero se quedaba en el jugador, sobre todo con el jefe en otra casilla).
   const focus = o.others && o.others.length ? [o.boss, ...o.others] : [o.boss];
-  const fx = focus.reduce((a, s) => a + s.x, 0) / focus.length;
-  const fy = focus.reduce((a, s) => a + s.y, 0) / focus.length;
   const zTo = o.zoom * (final ? 1.3 : 1.22);
+  const { x: fx, y: fy } = o.keep(focus.reduce((a, s) => a + s.x, 0) / focus.length, focus.reduce((a, s) => a + s.y, 0) / focus.length, zTo);
   cam.stopFollow();
   cam.panEffect.reset();
   cam.zoomEffect.reset();
@@ -196,7 +197,8 @@ export function bossCinematic(sc: Phaser.Scene, o: BossCinematic) {
     done = true;
     ticker.remove();
     off();
-    const f = o.follow as unknown as { x: number; y: number };
+    const who = o.follow as unknown as { x: number; y: number };
+    const f = o.keep(who.x, who.y, o.zoom);
     if (!low) {
       cam.pan(f.x, f.y, 300, 'Sine.easeInOut', true);
       cam.zoomTo(o.zoom, 300, 'Sine.easeInOut', true);

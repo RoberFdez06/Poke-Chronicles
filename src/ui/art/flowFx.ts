@@ -1,303 +1,403 @@
-// Arte de tres ataques especiales (tercera pasada de calidad): chorro ('stream'), minas ('mine') y ola ('wall').
-// Mismo lenguaje que el rayo y el remolino: píxel gordo en rejilla, capas contorno/oscuro/color/claro/blanco, núcleo
-// brillante, estela o espuma, aviso legible del peligro, estallido con partículas y animación continua.
-// Solo dibujo: hitboxes, daño y tiempos los pone attacks.ts. Con lowFx() todo queda en una versión simple y quieta.
+// Arte de los ataques que se redibujan mientras duran: chorro ('stream'), minas ('mine'), ola ('wall'), temblor
+// ('quake'), lluvia, bombas, órbita, erupción, embestida y tornado ('vortex'). El dibujo de cada tipo está en
+// fieldArt.ts y beamArt.ts. Solo dibujo: hitboxes, daño y tiempos los pone attacks.ts.
 import Phaser from 'phaser';
-import { PX, animate, darkOf, drawPixJet, lightOf, mixColor, pixBlast, pixDebris, pixFlash, pixRing } from './pixelFx';
+import { lick } from './beamArt';
+import { arc, boltLine, cloud, GPen, type P2, poly, type Pt, type Puff, rnd, slim, strip, TAU, TPen } from './cel';
+import { mine, prow, tremor, twister, wall } from './fieldArt';
+import type { Look } from '../../data/moveSignatures';
+import { drawMotif } from './motifArt';
+import { dustRamp, rampFor, type Ramp, RAMPS, typeOfColor } from './pixelPalette';
+import { animate, drawPixJet, FRAME, pixBlast, pixDebris, pixFlash, pixRing } from './pixelFx';
+import { stageGraphics } from './pixelStage';
+import { beacon } from './strokes';
 import { lowFx } from '../theme';
 
-const OUT = 0x18202c;
-const snap = (v: number) => Math.round(v / PX) * PX;
-/** Pseudoazar estable (0-1) para que el tramado no tiemble al azar entre fotogramas. */
-const hash = (n: number) => {
-  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
-  return s - Math.floor(s);
-};
+type G = Phaser.GameObjects.Graphics;
+type V = { x: number; y: number };
+const WHITE = 0xffffff;
+const { Cubic } = Phaser.Math.Easing;
+const step = (t: number) => Math.floor(t / FRAME) * FRAME;
 
-function dot(g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, size = PX, outline = false) {
-  const sx = snap(x);
-  const sy = snap(y);
-  if (outline) g.fillStyle(OUT, a).fillRect(sx - size / 2 - 2, sy - size / 2 - 2, size + 4, size + 4);
-  g.fillStyle(c, a).fillRect(sx - size / 2, sy - size / 2, size, size);
-}
+/* ───────────── Chorro ───────────── */
 
-/* ───────────────────────────── Chorro ───────────────────────────── */
-
-/**
- * Chorro completo (se redibuja cada 40 ms en un Graphics que ya existe): halo ancho, cuerpo pixel (drawPixJet), pulsos
- * blancos que viajan de la boca a la punta, gotas/brasas que salen despedidas, corona de salpicadura en la punta y
- * anillos en la boca. `grow` < 1 al arrancar: se pinta además el cono de aviso a lo largo total (telegrafía).
- */
-export function drawJetFx(g: Phaser.GameObjects.Graphics, x: number, y: number, ang: number, len: number, fullLen: number, w0: number, w1: number, color: number, t: number, a = 1, grow = 1) {
-  const light = lightOf(color);
-  const dark = darkOf(color);
-  const ux = Math.cos(ang);
-  const uy = Math.sin(ang);
-  const nx = -uy;
-  const ny = ux;
-  const fr = Math.floor(t / 40);
-  // Aviso: bordes del cono a trazos que avanzan, a todo el largo, mientras el chorro aún crece
+/** Chorro completo. `grow` < 1 al arrancar: se marca además el cono a todo el largo (aviso). */
+export function drawJetFx(g: G, x: number, y: number, ang: number, len: number, fullLen: number, w0: number, w1: number, color: number, t: number, a = 1, grow = 1) {
   if (grow < 1) {
-    const wa = (1 - grow) * 0.85 + 0.15;
-    for (let d = PX * 2; d < fullLen; d += PX) {
-      if ((Math.round(d / PX) + fr) % 4 === 0) continue;
-      const w = (w0 + (w1 - w0) * Math.sqrt(d / fullLen)) / 2 + PX;
-      for (const sg of [-1, 1]) dot(g, x + ux * d + nx * w * sg, y + uy * d + ny * w * sg, (Math.round(d / PX) + fr) % 4 === 1 ? 0xffffff : color, wa * 0.7);
-    }
-  }
-  // Halo ancho y translúcido bajo el cuerpo
-  for (let d = PX * 2; d < len * 0.95; d += PX) {
-    const f = d / len;
-    const w = (w0 + (w1 - w0) * Math.sqrt(f)) * 0.5 + PX * 2;
-    for (let o = -w; o <= w; o += PX) dot(g, x + ux * d + nx * o, y + uy * d + ny * o, color, a * 0.16 * (1 - f * 0.6));
+    const p = new TPen(new GPen(g), x, y, ang);
+    for (const s of [-1, 1]) for (let d = 20; d < fullLen; d += 26) strip(p, [[d, (w0 + (w1 - w0) * (d / fullLen)) * 0.55 * s, 1.4], [d + 13, (w0 + (w1 - w0) * ((d + 13) / fullLen)) * 0.55 * s, 1.4]], rampFor(color)[4]);
   }
   drawPixJet(g, x, y, ang, len, w0, w1, color, t, a);
-  // Pulsos de presión: franjas blancas/claras que corren hacia la punta
-  for (let i = 0; i < 3; i++) {
-    const d = ((t * 0.55 + (i * len) / 3) % (len * 0.8)) + PX * 3;
-    const f = d / len;
-    const w = (w0 + (w1 - w0) * Math.sqrt(f)) * 0.42;
-    for (let o = -w; o <= w; o += PX) {
-      const c = Math.abs(o) < w * 0.5 ? 0xffffff : light;
-      dot(g, x + ux * d + nx * o, y + uy * d + ny * o, c, a * (1 - f * 0.7));
-      dot(g, x + ux * (d - PX) + nx * o, y + uy * (d - PX) + ny * o, light, a * 0.55 * (1 - f));
-    }
-  }
-  // Gotas / brasas despedidas a los lados y más allá de la punta (cada una vive unos fotogramas)
-  for (let i = 0; i < 14; i++) {
-    const life = 6;
-    const age = (fr + i * 3) % life;
-    const seed = Math.floor((fr + i * 3) / life) * 31 + i;
-    const d0 = len * (0.35 + hash(seed) * 0.6);
-    const side = hash(seed + 7) < 0.5 ? -1 : 1;
-    const wHere = (w0 + (w1 - w0) * Math.sqrt(Math.min(1, d0 / Math.max(1, len)))) / 2;
-    const o = side * (wHere + age * PX * (0.6 + hash(seed + 3)));
-    const d = d0 + age * PX * 1.6;
-    const c = age < 2 ? 0xffffff : i % 3 === 0 ? color : light;
-    dot(g, x + ux * d + nx * o, y + uy * d + ny * o, c, a * (1 - age / life), age < 2 && i % 4 === 0 ? PX * 1.5 : PX, i % 2 === 0);
-  }
-  // Corona de salpicadura en la punta
-  if (len > PX * 6) {
-    const tx = x + ux * len;
-    const ty = y + uy * len;
-    for (let i = -3; i <= 3; i++) {
-      const sa = ang + i * 0.38 + Math.sin(fr * 1.7 + i) * 0.12;
-      const rl = PX * (2 + ((fr + i * 5) % 3));
-      dot(g, tx + Math.cos(sa) * rl, ty + Math.sin(sa) * rl, i === 0 ? 0xffffff : i % 2 ? light : color, a * 0.85, PX, true);
-      if (Math.abs(i) <= 1) dot(g, tx + Math.cos(sa) * (rl + PX * 1.5), ty + Math.sin(sa) * (rl + PX * 1.5), light, a * 0.6);
-    }
-  }
-  // Anillo de la boca que se abre y vuelve (latido de presión)
-  const mr = PX * (2.2 + (fr % 3) * 0.6);
-  for (let k = 0; k < 12; k++) {
-    const ra = (k / 12) * Math.PI * 2;
-    const ox = Math.cos(ra) * mr * 0.45;
-    const oy = Math.sin(ra) * mr;
-    dot(g, x + ux * (PX * 2 + ox) + nx * oy, y + uy * (PX * 2 + ox) + ny * oy, k % 3 === 0 ? 0xffffff : dark, a * 0.8);
-  }
 }
 
-/* ───────────────────────────── Minas ───────────────────────────── */
+/* ───────────── Minas ───────────── */
 
 /**
- * Mina en el suelo: cae (gota que aterriza con anillo), se arma y late. Muestra el radio de estallido con un círculo a
- * trazos que gira (aviso) y el de disparo más tenue; núcleo en capas con cuatro púas que giran, luz que parpadea más
- * deprisa cuando se le acaba la vida, chispas que suben. Devuelve el gráfico (destruir al estallar o caducar).
+ * Mina: cae del cielo, se arma y late en el centro de un sello del tamaño del estallido (el peligro). Cuando se le acaba
+ * la vida, gira y late más deprisa. Devuelve el gráfico (destruir al estallar o caducar).
  */
 export function trapFx(sc: Phaser.Scene, x: number, y: number, radius: number, color: number, life = 6000, depth = 1.6) {
-  const light = lightOf(color);
-  const dark = darkOf(color);
-  const g = sc.add.graphics().setDepth(depth);
-  if (lowFx()) {
-    g.fillStyle(0x000000, 0.22).fillEllipse(x, y + 3, radius * 1.4, radius * 0.7);
-    g.lineStyle(2, color, 0.5).strokeEllipse(x, y, radius * 2, radius * 1.2);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2;
-      dot(g, x + Math.cos(a) * radius * 0.4, y + Math.sin(a) * radius * 0.28, i % 2 ? color : light, 1, PX, true);
-    }
-    dot(g, x, y, 0xffffff, 1, PX * 2, true);
-    return g;
-  }
+  const g = stageGraphics(sc, depth);
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? '';
   const t0 = sc.time.now;
-  let t = 0;
-  const sparks: { x: number; y: number; age: number; c: number }[] = [];
+  let landed = lowFx();
   const draw = () => {
     if (!g.active) return ev.remove();
-    t += 1;
-    const el = sc.time.now - t0;
-    g.clear();
-    // Caída: gota que baja con estela y aterriza
-    const land = Math.min(1, t / 4);
-    if (land < 1) {
-      const hy = y - 60 * (1 - land * land);
-      for (let i = 0; i < 4; i++) dot(g, x, hy - i * PX, i === 0 ? 0xffffff : i === 1 ? light : color, 1 - i * 0.22, PX * (i === 0 ? 2 : 1), i === 0);
-      g.fillStyle(0x000000, 0.2 * land).fillEllipse(x, y + 3, radius * land, radius * 0.5 * land);
+    const el = sc.time.now - t0 + (lowFx() ? 320 : 0);
+    const p = new TPen(new GPen(g.clear()), x, y);
+    if (el < 320) {
+      const k = el / 320;
+      p.ball(0, 2, radius * 0.3 * k, radius * 0.13 * k, R[0], 0.6);
+      drawMotif(p, type === 'grass' ? 'terrones' : undefined, type, 0, -110 * (1 - k * k) - 10, radius * 0.24, Math.PI / 2, Math.floor(el / 60), 1, type === 'grass' ? RAMPS.tierra : R);
       return;
     }
-    const left = Math.max(0, 1 - el / Math.max(1, life));
-    const fast = left < 0.25;
-    const beat = Math.sin(t * (fast ? 1.6 : 0.8));
-    // Sombra y charco de luz
-    g.fillStyle(0x000000, 0.24).fillEllipse(x, y + 4, radius * 1.3, radius * 0.6);
-    g.fillStyle(color, 0.1 + 0.08 * Math.max(0, beat)).fillEllipse(x, y, radius * 2, radius * 1.2);
-    // Aviso: radio de estallido a trazos que gira (el peligro, legible)
-    const R = radius;
-    const n = Math.max(20, Math.round((R * 2 * Math.PI) / (PX * 1.6)));
-    for (let i = 0; i < n; i++) {
-      if (((i + t) >> 1) % 3 === 2) continue;
-      const a = (i / n) * Math.PI * 2;
-      dot(g, x + Math.cos(a) * R, y + Math.sin(a) * R * 0.6, (i + t) % 6 === 0 ? 0xffffff : color, 0.45 + 0.25 * Math.max(0, beat));
+    if (!landed) {
+      landed = true;
+      pixRing(sc, x, y, radius * 0.9, color, 300, depth + 0.1);
     }
-    // Radio de disparo (tenue, por dentro)
-    const Ri = radius * 0.7;
-    for (let i = 0; i < 18; i++) {
-      const a = (i / 18) * Math.PI * 2 - t * 0.05;
-      if (i % 3 === 0) continue;
-      dot(g, x + Math.cos(a) * Ri, y + Math.sin(a) * Ri * 0.6, dark, 0.45);
-    }
-    // Cuatro púas que giran
-    const rr = Math.max(PX * 2.5, radius * 0.36) * (1 + 0.1 * beat);
-    for (let k = 0; k < 4; k++) {
-      const a = (k / 4) * Math.PI * 2 + t * 0.12;
-      for (let s = 0; s < 3; s++) {
-        const d = rr + s * PX;
-        dot(g, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.65, s === 2 ? 0xffffff : s === 1 ? light : dark, 1, PX, s === 0);
-      }
-    }
-    // Núcleo en capas (contorno, oscuro, color, claro, blanco)
-    const layers: [number, number, number][] = [[1, OUT, 0], [1, dark, PX * 0.5], [0.8, color, PX * 0.5], [0.55, light, PX], [0.28, 0xffffff, PX]];
-    for (const [f, c, lift] of layers) {
-      const r = rr * f;
-      for (let yy = -r * 0.8; yy <= r * 0.8; yy += PX) {
-        const half = Math.sqrt(Math.max(0, r * r - (yy / 0.8) * (yy / 0.8))) - (c === OUT ? 0 : 2);
-        g.fillStyle(c, 1).fillRect(snap(x - half), snap(y + yy - lift), snap(half * 2) || PX, PX);
-      }
-    }
-    // Luz que parpadea (más deprisa al final de su vida)
-    const on = fast ? t % 2 === 0 : t % 4 < 2;
-    dot(g, x, y - PX, on ? 0xffffff : light, 1, PX * 2);
-    if (on) for (const [ox, oy] of [[PX * 2, 0], [-PX * 2, 0], [0, -PX * 2.5], [0, PX * 0.5]]) dot(g, x + ox, y - PX + oy, light, 0.7);
-    // Chispas que suben
-    if (t % 3 === 0) sparks.push({ x: x + (Math.random() - 0.5) * radius * 0.8, y: y + (Math.random() - 0.5) * radius * 0.3, age: 0, c: Math.random() < 0.5 ? light : color });
-    for (let i = sparks.length - 1; i >= 0; i--) {
-      const sp = sparks[i];
-      sp.age += 1;
-      if (sp.age > 9) {
-        sparks.splice(i, 1);
-        continue;
-      }
-      dot(g, sp.x + Math.sin(sp.age) * 2, sp.y - sp.age * 5, sp.age < 3 ? 0xffffff : sp.c, 1 - sp.age / 10);
-    }
+    mine(p, type, radius, el * (el > life * 0.75 ? 2.4 : 1), Math.min(1, (el - 320) / 160));
   };
-  const ev = sc.time.addEvent({ delay: 90, loop: true, callback: draw });
+  const ev = sc.time.addEvent({ delay: lowFx() ? 120 : 60, loop: true, callback: draw });
   draw();
   return g;
 }
 
-/** Estallido de mina: fogonazo, columna de luz, bola en capas, doble anillo, trozos y quemadura que se apaga. */
+/** Pilar de luz que sube desde el suelo y se deshace en astillas que siguen subiendo. */
+export function lightPillar(sc: Phaser.Scene, x: number, y: number, h: number, w: number, color: number, ms = 380, depth = 8.6) {
+  const R = rampFor(color);
+  animate(sc, depth, ms * 1.25, (g, k, t) => {
+    const p = new TPen(new GPen(g), x, y);
+    const a = k < 0.34 ? 1 : 1 - (k - 0.34) / 0.22;
+    if (a > 0) beacon(g, x, y, h * Cubic.Out(Math.min(1, k * 3.4)), w * 2.1, color, t * 2.4, a);
+    const u = (k - 0.28) / 0.72;
+    if (u > 0) for (const [q, c] of [[1.8, R[2]], [1.1, R[4]], [0.45, WHITE]] as const) for (let i = 0; i < 9; i++) {
+      const o = (rnd(i * 3 + 1) * 2 - 1) * w * (1 + u * 0.5);
+      const yy = -h * (0.08 + 0.7 * ((i + rnd(i * 7)) / 9)) - Cubic.Out(u) * h * (0.25 + 0.3 * rnd(i * 5));
+      const l = h * (0.09 + 0.11 * rnd(i * 11)) * (1 - u);
+      strip(p, [[o, yy + l, 0.1], [o, yy, (w * 0.13 + 0.8) * q * (1 - u)], [o, yy - l, 0.1]], c);
+    }
+  });
+}
+
+/** Quemadura en el suelo que se apaga, con rescoldos. */
+export function scorch(sc: Phaser.Scene, x: number, y: number, radius: number, color: number, ms = 1100) {
+  const R = rampFor(color);
+  const seed = Math.random() * 60;
+  const splat = (q: number, jag: number): P2[] => Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * TAU; const d = radius * q * (1 - jag * rnd(seed + i * 3.7)); return [Math.cos(a) * d, Math.sin(a) * d * 0.58]; });
+  const cracks = Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * TAU + rnd(seed + i); const d = radius * (0.5 + rnd(seed + i * 5) * 0.35); return boltLine(0, 0, Math.cos(a) * d, Math.sin(a) * d * 0.58, 6, seed + i * 9, 2.6, 0.2); });
+  animate(sc, 1.6, ms, (g, k, t) => {
+    const s = 1 - Math.max(0, k - 0.55) / 0.45;
+    if (s < 0.05) return;
+    const p = new TPen(new GPen(g), x, y, 0, s);
+    // Borde a jirones y centro más quemado
+    poly(p, splat(1.12, 0.42), 0x140c10, 0.12);
+    poly(p, splat(0.86, 0.26), 0x140c10, 0.3);
+    // Grietas al rojo que se enfrían
+    const heat = 1 - k * 2.4;
+    if (heat > 0) for (const c of cracks) strip(p, slim(c, 0.35 + heat * 0.65), k < 0.12 ? R[5] : k < 0.24 ? R[4] : R[3]);
+    for (let i = 0; i < 8; i++) {
+      const r = (3 - k * 3.6) * (0.6 + rnd(seed + i));
+      if (r > 0.8 && (Math.floor(t / 130) + i) % 4) p.ball((rnd(seed + i * 3) - 0.5) * radius * 1.35, (rnd(seed + i * 5) - 0.5) * radius * 0.7, r, r * 0.7, R[k < 0.3 ? 4 : 2]);
+    }
+  }, 70);
+}
+
+/** Estallido de mina: explosión, pilar de luz, doble onda y quemadura. */
 export function mineBlastFx(sc: Phaser.Scene, x: number, y: number, radius: number, color: number) {
   pixBlast(sc, x, y, radius, color);
   if (lowFx()) return;
-  const light = lightOf(color);
-  pixFlash(sc, x, y, radius * 0.9, color, 180, 8.5);
-  pixRing(sc, x, y + 4, radius * 1.5, color, 460, 7, 0.55);
-  pixDebris(sc, x, y, color, 10, 1.1, 9);
-  // Columna de luz
-  animate(sc, 8.6, 260, (g, k) => {
-    const h = 90 * Phaser.Math.Easing.Cubic.Out(Math.min(1, k * 2));
-    const w = PX * 3 * (1 - k);
-    for (let yy = 0; yy < h; yy += PX) {
-      const f = yy / Math.max(1, h);
-      for (let o = -w; o <= w; o += PX) dot(g, x + o, y - yy, Math.abs(o) < w * 0.4 ? 0xffffff : light, (1 - k) * (1 - f * 0.7));
-    }
-  }, 40);
-  // Quemadura en el suelo con grietas
-  const cracks = Array.from({ length: 6 }, (_, i) => (i / 6) * Math.PI * 2 + Math.random() * 0.5);
-  animate(sc, 1.4, 900, (g, k) => {
-    const al = k < 0.5 ? 0.5 : 0.5 * (1 - (k - 0.5) / 0.5);
-    g.fillStyle(0x000000, al * 0.7).fillEllipse(x, y + 2, radius * 1.1, radius * 0.55);
-    g.fillStyle(mixColor(color, 0x000000, 0.6), al).fillEllipse(x, y + 2, radius * 0.7, radius * 0.35);
-    for (const a of cracks) for (let d = radius * 0.3; d < radius * 0.75; d += PX) dot(g, x + Math.cos(a) * d, y + 2 + Math.sin(a) * d * 0.5, k < 0.3 ? light : 0x1a120c, al * 1.4);
-  }, 60);
-  sc.cameras.main.shake(60, 0.0025);
+  lightPillar(sc, x, y, 150, radius * 0.3, color, 340, 7.8);
+  scorch(sc, x, y + 2, radius * 0.9, color);
+  sc.cameras.main.shake(90, 0.004);
 }
 
-/* ───────────────────────────── Ola ───────────────────────────── */
+/* ───────────── Ola ───────────── */
 
 export interface WavePoint { x: number; y: number; active: boolean }
 
-/**
- * Ola que une la fila de proyectiles (se redibuja cada 40 ms): estela de agua detrás, cuerpo en capas con burbujas,
- * cresta que se riza (labio de espuma que cae por delante), espuma que salta y rebordes en los extremos.
- * `dir` = hacia dónde avanza; `perp` = a lo largo de la fila.
- */
-export function drawWaveFx(g: Phaser.GameObjects.Graphics, row: WavePoint[], dir: { x: number; y: number }, perp: { x: number; y: number }, tt: number, color: number, al: number) {
-  const wl = lightOf(color);
-  const wd = darkOf(color);
-  const cols = [OUT, wd, wd, wd, color, color, color, wl, wl, 0xffffff, 0xffffff];
-  const fr = Math.floor(tt / 40);
-  const strip = (x: number, y: number, k: number, edge: number) => {
-    const rip = Math.sin(k * 0.5 + tt * 0.015) * PX * 0.8;
-    const hgt = cols.length - Math.round(edge * 4);
-    const at = (back: number, side = 0) => [x + dir.x * (rip - back) + perp.x * side, y + dir.y * (rip - back) + perp.y * side] as const;
-    // Estela: rayas de agua detrás que se deshacen
-    for (let w = 1; w <= 5; w++) {
-      if ((k + w * 2 + fr) % 5 < 2) continue;
-      const [bx, by] = at((cols.length + w * 1.3) * PX);
-      dot(g, bx, by, w < 3 ? color : wd, al * (0.5 - w * 0.08));
-    }
-    for (let r = cols.length - hgt; r < cols.length; r++) {
-      const [bx, by] = at((cols.length - 1 - r) * PX);
-      let c = cols[r];
-      // Burbujas en el cuerpo que parpadean
-      if (r >= 3 && r <= 6 && hash(k * 13 + r + Math.floor(fr / 3)) < 0.1) c = wl;
-      dot(g, bx, by, c, r === 0 ? al * 0.5 : al);
-    }
-    // Labio que se riza: espuma que cae por delante de la cresta (en ondas a lo largo de la fila)
-    const curl = Math.sin(k * 0.45 - tt * 0.012);
-    if (curl > 0.1 && edge === 0) {
-      const [cx, cy] = at(-PX);
-      dot(g, cx, cy, 0xffffff, al);
-      if (curl > 0.6) {
-        const [dx, dy] = at(-PX * 2);
-        dot(g, dx, dy, wl, al * 0.8);
-      }
-    }
-    // Espuma que salta hacia delante y vuelve a caer
-    if ((k * 7 + Math.floor(tt / 80)) % 9 === 0) {
-      const ph = (tt / 40 + k) % 6;
-      const [sx, sy] = at(-PX * (2 + ph * 0.7), PX * Math.sin(k));
-      dot(g, sx, sy, 0xffffff, al * (1 - ph / 7), PX, true);
-    }
-  };
-  let k = 0;
+/** Muro que une la fila de proyectiles: ola con su cresta, llamas, ventisca… según el tipo. */
+export function drawWaveFx(g: G, row: WavePoint[], dir: V, perp: V, tt: number, color: number, al: number) {
+  const type = typeOfColor(color) ?? '';
+  const p = new GPen(g);
   for (let i = 0; i < row.length; i++) {
-    const a = row[i];
-    if (!a.active) continue;
-    const b = row[i + 1];
-    const first = i === 0 || !row[i - 1].active;
-    const span = b?.active ? Math.hypot(b.x - a.x, b.y - a.y) : 0;
-    const n = Math.max(1, Math.round(span / PX));
-    for (let j = first ? -3 : 0; j < (b?.active ? n : 4); j++) {
-      const f = span ? j / n : 0;
-      const out = j < 0 || !span;
-      const x = out ? a.x + perp.x * j * PX : Phaser.Math.Linear(a.x, b.x, f);
-      const y = out ? a.y + perp.y * j * PX : Phaser.Math.Linear(a.y, b.y, f);
-      const edge = j < 0 ? -j / 3 : !span && j > 0 ? j / 3 : 0;
-      strip(x, y, k++, Math.min(1, edge));
-    }
+    if (!row[i].active) continue;
+    let j = i;
+    while (j + 1 < row.length && row[j + 1].active) j++;
+    wall(p, type, [row[i].x - perp.x * 22, row[i].y - perp.y * 22], [row[j].x + perp.x * 22, row[j].y + perp.y * 22], dir.x, dir.y, step(tt), Math.min(1, al * 1.2));
+    i = j;
   }
 }
 
-/** Arranque de la ola: anillo y salpicón a lo largo de la fila. */
-export function waveLaunchFx(sc: Phaser.Scene, x: number, y: number, perp: { x: number; y: number }, span: number, color: number) {
+/** Arranque de la ola: onda y salpicón a lo largo de la fila. */
+export function waveLaunchFx(sc: Phaser.Scene, x: number, y: number, perp: V, span: number, color: number) {
   if (lowFx()) return;
-  pixRing(sc, x, y + 8, Math.max(40, span * 0.6), color, 320, 3.8, 0.45);
-  for (const s of [-0.5, 0, 0.5]) pixDebris(sc, x + perp.x * span * s, y + perp.y * span * s, color, 4, 0.6, 4);
+  pixRing(sc, x, y + 8, Math.max(50, span * 0.7), color, 380, 2.6, 0.45);
+  for (const s of [-0.5, 0, 0.5]) pixDebris(sc, x + perp.x * span * s, y + perp.y * span * s, color, 4, 0.7, 4);
 }
 
-/** Final de la ola: rompe en espuma donde estaba. */
-export function waveBreakFx(sc: Phaser.Scene, pts: { x: number; y: number }[], color: number) {
+/** Final de la ola: rompe donde estaba, en espuma, brasas o polvo. */
+export function waveBreakFx(sc: Phaser.Scene, pts: V[], color: number) {
+  if (lowFx() || !pts.length) return;
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? '';
+  const pale: Ramp = type === 'water' || type === 'ice' ? [R[1], R[3], R[4], R[5], WHITE, WHITE] : R;
+  animate(sc, 4, 440, (g, k) => {
+    const p = new GPen(g);
+    const puffs: Puff[] = pts.flatMap((q, i) => [0, 1, 2, 3].map((j) => {
+      const a = j * 1.57 + i * 2.4;
+      const d = (5 + rnd(i * 5 + j) * 7) * (1 + 1.5 * Cubic.Out(k));
+      return { x: q.x + Math.cos(a) * d, y: q.y + Math.sin(a) * d * 0.7 - k * 14, r: (10 + rnd(i * 3 + j) * 9) * (1 - k ** 1.6), h: 1 - k * 0.8, s: i * 4 + j };
+    }));
+    cloud(p, puffs, pale, -0.3, -0.6);
+  });
+  for (let i = 0; i < pts.length; i += 2) pixDebris(sc, pts[i].x, pts[i].y, color, 4, 0.6, 5);
+}
+
+/* ───────────── Temblor ───────────── */
+
+/** Onda de tierra (o de veneno, o de sonido) a radio `r`; `k`: avance 0-1. */
+export function drawQuakeWave(g: G, cx: number, cy: number, r: number, k: number, color: number, spikes: readonly number[], fancy: boolean) {
+  if (r < 8) return;
+  const type = typeOfColor(color) ?? '';
+  tremor(new TPen(new GPen(g), cx, cy), type === 'fighting' ? 'rock' : type, r, k, fancy ? spikes : [], k * 700);
+}
+
+/* ───────────── Lluvia, bombas y órbita ───────────── */
+
+/** Polvareda a lo largo de una estela: bocanadas a un lado y a otro que se funden cerca de la cabeza y se sueltan al final. */
+function dustTail(p: GPen, pts: readonly (readonly [number, number])[], r: number, R: Ramp) {
+  const seg = pts.slice(1).map(([x, y], i) => Math.hypot(x - pts[i][0], y - pts[i][1]));
+  const total = seg.reduce((a, b) => a + b, 0) || 1;
+  const puffs: Puff[] = [];
+  let i = 0;
+  let gone = 0;
+  for (let s = r * 0.4, j = 0; s < total && j < 28; j++) {
+    while (i < seg.length - 1 && gone + seg[i] < s) gone += seg[i++];
+    const l = seg[i] || 1;
+    const u = Math.min(1, (s - gone) / l);
+    const [dx, dy] = [(pts[i + 1][0] - pts[i][0]) / l, (pts[i + 1][1] - pts[i][1]) / l];
+    const [x, y] = [pts[i][0] + dx * u * l, pts[i][1] + dy * u * l];
+    // La semilla sale del sitio, no del proyectil: el polvo se queda quieto donde se levantó
+    const h = rnd(Math.round(x / 12) + Math.round(y / 12) * 7);
+    const f = s / total;
+    const q = r * (1 - f) ** 0.7;
+    const o = (j % 2 ? 1 : -1) * q * (0.15 + h * 0.5);
+    puffs.push({ x: x - dy * o, y: y + dx * o - f * r * 0.4, r: q * (0.42 + rnd(h * 50 + 3) * 0.52) + 0.6, h: 0.95 - f * 0.8 });
+    s += Math.max(3, q * (0.34 + f * 0.5));
+  }
+  cloud(p, puffs, R, -0.35, -0.6);
+}
+
+/** Cola que ondea y se afina (fuego fatuo, llama que se queda atrás), con jirones que se sueltan. */
+function wispTail(p: GPen, pts: readonly (readonly [number, number])[], r: number, R: Ramp, f0: number) {
+  const n = pts.length;
+  const line = (w: number, reach: number): Pt[] => {
+    const m = Math.max(3, Math.ceil(n * reach));
+    return pts.slice(0, m).map(([x, y], i, all) => {
+      const [a, b] = [all[Math.max(0, i - 1)], all[Math.min(m - 1, i + 1)]];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const f = i / (m - 1);
+      const o = Math.sin(i * 1.25 - f0 * 0.95) * r * 0.42 * f;
+      return [x - ((b[1] - a[1]) / l) * o, y + ((b[0] - a[0]) / l) * o, r * w * (1 - f) ** 0.8 + 0.2];
+    });
+  };
+  strip(p, line(0.98, 1), R[1]);
+  strip(p, line(0.74, 0.86), R[2]);
+  strip(p, line(0.48, 0.66), R[3]);
+  strip(p, line(0.22, 0.46), R[5]);
+  for (let i = 2; i < n - 1; i += 2) {
+    const f = i / n;
+    const side = (i + f0) % 4 < 2 ? 1 : -1;
+    const back = Math.atan2(pts[i + 1][1] - pts[i - 1][1], pts[i + 1][0] - pts[i - 1][0]);
+    lick(p, pts[i][0] - Math.sin(back) * side * r * 0.55, pts[i][1] + Math.cos(back) * side * r * 0.55, back + side * 0.45, r * (1.5 - f), r * 0.3 * (1.1 - f), R, f0 + i, 4);
+  }
+}
+
+/** Cola gorda de algo grande que vuela, por sus últimas posiciones (la primera, la más nueva): llamas, agua, descarga, humo o cinta de luz. */
+export function drawTrail(g: G, pts: readonly (readonly [number, number])[], half: number, color: number, t = 0) {
+  if (pts.length < 2) return;
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? '';
+  const p = new GPen(g);
+  const n = pts.length;
+  const f0 = Math.floor(t / FRAME);
+  const line = (k: number, reach = 1, wob = 0): Pt[] => {
+    const m = Math.max(2, Math.ceil(n * reach));
+    return pts.slice(0, m).map(([x, y], i) => {
+      const f = i / (m - 1);
+      return [x + (wob ? (rnd(i * 3 + f0) - 0.5) * wob * f : 0), y + (wob ? (rnd(i * 5 + f0) - 0.5) * wob * f : 0), half * k * (1 - f) ** 0.85 + 0.2];
+    });
+  };
+  if (type === 'electric') {
+    zigzag(p, pts, half, R, f0);
+    return;
+  }
+  if (type === 'ground' || type === 'rock') return dustTail(p, pts, half * 0.85, dustRamp(R));
+  if (type === 'ghost' || type === 'dark') return wispTail(p, pts, half * 0.9, R, f0);
+  const burn = type === 'fire' || type === 'dragon' || type === '' || type === 'fighting';
+  strip(p, line(1, 1, burn ? half * 0.7 : 0), R[1]);
+  strip(p, line(0.8, 0.86, burn ? half * 0.6 : 0), R[2]);
+  strip(p, line(0.6, 0.68), R[3]);
+  strip(p, line(0.4, 0.5), R[4]);
+  strip(p, line(0.2, 0.34), WHITE);
+  if (burn) for (let i = 1; i < n - 1; i += 2) lick(p, pts[i][0], pts[i][1], Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]) + (i % 4 === 1 ? 0.5 : -0.5), half * 1.7 * (1 - i / n), half * 0.4 * (1 - i / n), R, f0 + i, 4);
+  if (type === 'water' || type === 'poison') for (let i = 2; i < n; i += 2) p.ball(pts[i][0] + (rnd(i + f0) - 0.5) * half * 2, pts[i][1] + (rnd(i * 7) - 0.5) * half, 2.6, 2.6, R[4]);
+}
+const zigzag = (p: GPen, pts: readonly (readonly [number, number])[], half: number, R: Ramp, f0: number) => {
+  const [a, b] = [pts[0], pts[pts.length - 1]];
+  const two = [0, 1].map((i) => boltLine(a[0], a[1], b[0], b[1], half * 0.7, f0 * 7 + i * 5, half * 0.16, 0.2));
+  for (const [w, c] of [[2, R[2]], [1.1, R[4]], [0.5, WHITE]] as const) for (const q of two) strip(p, slim(q, w), c);
+};
+
+/** Lo que deja atrás cada forma: lo redondo, cola de cometa; los cortes, su filo repetido; lo que da vueltas, un remolino. */
+const COMET = new Set<Look>(['anillo', 'burbujas', 'ojo', 'runa', 'espiral', 'gotas']);
+const EDGE = new Set<Look>(['luna', 'zarpas']);
+const WHIRL = new Set<Look>(['hueso', 'engranajes']);
+
+/** Estela de un proyectil normal, sin tapar el suelo. `r`: radio del proyectil; `look`: su dibujo, si no es la materia del tipo. */
+export function drawWake(g: G, pts: readonly (readonly [number, number])[], r: number, color: number, t: number, look?: Look) {
+  const n = pts.length;
+  if (n < 3) return;
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? '';
+  const p = new GPen(g);
+  const f0 = Math.floor(t / FRAME);
+  if (type === 'electric') return zigzag(p, pts, r, R, f0);
+  const [dx, dy] = [pts[0][0] - pts[2][0], pts[0][1] - pts[2][1]];
+  const l = Math.hypot(dx, dy) || 1;
+  const [nx, ny] = [-dy / l, dx / l];
+  const thread = (o: number, w: number, from: number, to: number, c: number) => {
+    const a = Math.min(n - 2, Math.floor(from * (n - 1)));
+    const b = Math.max(a + 1, Math.round(to * (n - 1)));
+    strip(p, pts.slice(a, b + 1).map(([x, y], i, all) => { const f = i / (all.length - 1); return [x + nx * o * (1 - f * 0.4), y + ny * o * (1 - f * 0.4), w * (1 - f) + 0.2] as Pt; }), c);
+  };
+  if (look && EDGE.has(look)) {
+    // El corte se ve repetido por donde acaba de pasar, cada vez más tenue
+    for (const [i, a, k] of [[4, 0.2, 0.8], [2, 0.42, 0.92]] as const) {
+      if (i >= n) continue;
+      const [x, y] = pts[i];
+      const q = new TPen(p, x, y, Math.atan2(pts[i - 1][1] - y, pts[i - 1][0] - x), r * k);
+      strip(q, Array.from({ length: 9 }, (_, j) => { const u = j / 4 - 1; return [0.95 * (1 - u * u) - 0.35, u * 1.2, 0.36 * (1 - u * u) ** 0.8 + 0.01]; }), R[4], a);
+    }
+    for (const o of [-1.05, 0.95]) thread(r * o, 1.3, 0, 0.75, R[4]);
+    return;
+  }
+  if (type === 'fire' || type === 'dragon' || type === 'ghost' || type === 'dark') return wispTail(p, pts, r * 0.62, R, f0);
+  const flick = f0 % 2 ? 0.14 : 0;
+  if (look && WHIRL.has(look)) {
+    for (const o of [0, Math.PI]) arc(p, pts[1][0], pts[1][1], r * 1.2, r * 1.2, 1.7, R[4], f0 * 1.3 + o, f0 * 1.3 + o + 1.9, true);
+    thread(-r * 0.7, 1.2, 0.16 + flick, 0.8, R[4]);
+    thread(r * 0.7, 1.2, 0.24 - flick, 0.95, R[4]);
+    return;
+  }
+  if (type === 'ground' || type === 'rock') {
+    // Va por el aire: rayas de velocidad, unas pocas bocanadas y chinas que se quedan atrás
+    thread(-r * 0.7, 1.4, 0.08, 0.7, R[4]);
+    thread(r * 0.7, 1.4, 0.16, 0.85, R[4]);
+    cloud(p, [1, 2, 3, 4, 5].filter((i) => i < n).map((i) => { const f = i / 6; const o = (i % 2 ? 0.34 : -0.34) * r; return { x: pts[i][0] + nx * o, y: pts[i][1] + ny * o, r: r * 0.5 * (1 - f) ** 0.8 + 0.8, h: 0.9 - f * 0.6 }; }), dustRamp(R), -0.35, -0.6);
+    for (let i = 2; i < n; i += 2) { const h = rnd(Math.round(pts[i][0] / 12) * 3 + i); const q = r * 0.16 * (1.2 - i / n) + 0.7; p.ball(pts[i][0] + (h - 0.5) * r * 1.9, pts[i][1] + (rnd(h * 70) - 0.5) * r * 1.9, q, q, R[h > 0.5 ? 1 : 3]); }
+    return;
+  }
+  if (look ? COMET.has(look) : type === 'psychic' || type === 'water' || type === 'poison') {
+    // Cometa: la cola sale del ancho de la cabeza y se afina
+    const tail = (w: number, reach: number): Pt[] => {
+      const m = Math.max(3, Math.ceil(n * reach));
+      return pts.slice(0, m).map(([x, y], i) => { const f = i / (m - 1); const o = Math.sin(i * 1.6 - f0) * r * 0.16 * f; return [x + nx * o, y + ny * o, r * w * (1 - f) ** 0.9 + 0.2]; });
+    };
+    strip(p, tail(0.82, 0.9), R[2]);
+    strip(p, tail(0.56, 0.72), R[3]);
+    strip(p, tail(0.28, 0.56), R[4]);
+  } else {
+    thread(0, r * 0.17, 0.1, 0.6 + flick, R[4]);
+    thread(0, r * 0.09, 0.1, 0.42, WHITE);
+  }
+  thread(-r * 0.86, 1.2, 0.16 + flick, 0.8, R[4]);
+  thread(r * 0.86, 1.2, 0.24 - flick, 0.95, R[4]);
+  if (type === 'water' || type === 'poison' || type === 'ice' || type === 'psychic') for (let i = 2; i < n; i++) p.ball(pts[i][0] + (rnd(i + f0) - 0.5) * r * 1.9, pts[i][1] + (rnd(i * 7 + f0) - 0.5) * r * 1.9, 1.7, 1.7, R[i % 2 ? 4 : 5]);
+}
+
+/** Liana que se desenrolla detrás de un latigazo, con hojitas. */
+export function drawVine(g: G, pts: readonly (readonly [number, number])[], r: number, color: number) {
+  const R = rampFor(color);
+  const p = new GPen(g);
+  const n = pts.length;
+  if (n < 2) return;
+  const line = (k: number, o = 0): Pt[] => pts.map(([x, y], i) => [x + o, y + o, r * k * (1 - (i / n) * 0.55)] as Pt);
+  strip(p, line(0.52), R[1]);
+  strip(p, line(0.4), R[2]);
+  strip(p, line(0.2, -r * 0.14), R[4]);
+  for (let i = 1; i < n - 1; i += 2) drawMotif(p, 'hojas', 'grass', pts[i][0], pts[i][1], r * 0.7, Math.atan2(pts[i - 1][1] - pts[i + 1][1], pts[i - 1][0] - pts[i + 1][0]) + (i % 4 === 1 ? 0.9 : -0.9), 0, i);
+}
+
+/** Cola de algo que cae en vertical: (x, y) es la cabeza y `len` el largo. */
+export function drawFallTrail(g: G, x: number, y: number, len: number, color: number, t: number) {
+  drawTrail(g, Array.from({ length: 10 }, (_, i) => [x + Math.sin(i * 1.1 + step(t) * 0.02) * i * 0.8, y - (len * i) / 9] as const), 17, color, t);
+}
+
+/** Órbita: aro a trozos en el suelo y una estela curva detrás de cada cosa que gira. */
+export function drawOrbit(g: G, x: number, y: number, R0: number, orbs: readonly number[], turn: number, size: number, color: number, t: number) {
+  const R = rampFor(color);
+  const type = typeOfColor(color) ?? '';
+  const p = new GPen(g);
+  for (let i = 0; i < 6; i++) {
+    const a = -turn * 0.35 + (i / 6) * TAU;
+    arc(p, x, y, R0 * 1.1, R0 * 0.88, 1.6, R[i % 2 ? 3 : 4], a, a + 0.6, true);
+  }
+  // La cola no llega a lo que gira detrás: si no, se cierra en un aro y no se ven
+  const reach = Math.min(1.17, ((TAU / Math.max(1, orbs.length)) * 0.72)) / 9;
+  for (const o of orbs) {
+    const a = o + turn;
+    if (type === 'grass') {
+      // Pétalos que siguen a cada uno
+      for (let j = 1; j < 7; j++) {
+        const b = a - j * 0.17;
+        const w = R0 * (1 + (rnd(j * 3 + Math.round(o * 5)) - 0.5) * 0.24);
+        drawMotif(p, j % 3 ? 'petalo' : 'hojas', type, x + Math.cos(b) * w, y + Math.sin(b) * w * 0.8, size * 0.42 * (1 - j / 9), b + 1.8 + j + t * 0.004, j + Math.floor(t / 90), j);
+      }
+      continue;
+    }
+    drawTrail(g, Array.from({ length: 10 }, (_, j) => [x + Math.cos(a - j * reach) * R0, y + Math.sin(a - j * reach) * R0 * 0.8] as const), size * 0.85, color, t);
+  }
+}
+
+/* ───────────── Erupción y embestida ───────────── */
+
+/** Grieta que corre por el suelo hasta `head` con la punta al rojo. `jit`: desvío lateral de cada tramo. */
+export function drawFissure(g: G, x: number, y: number, dir: V, head: number, jit: readonly number[], color: number, a: number, t: number) {
+  const R = rampFor(color);
+  const pts: Pt[] = [];
+  for (let d = 18, i = 0; d < head; d += 13, i++) {
+    const o = (i % 2 ? 1 : -1) * Math.abs(jit[(i * 2) % jit.length]) * 1.3;
+    pts.push([x + dir.x * d - dir.y * o, y + dir.y * d + dir.x * o, (4.6 + 3 * rnd(i)) * a]);
+  }
+  if (pts.length < 2) return;
+  const p = new GPen(g);
+  strip(p, slim(pts, 1.7), R[1]);
+  strip(p, slim(pts, 1.15), R[0]);
+  strip(p, slim(pts, 0.55 + 0.15 * Math.sin(t * 0.03)), R[3]);
+  strip(p, slim(pts.slice(-6), 0.4), R[5]);
+  const [hx, hy] = pts[pts.length - 1];
+  if (a > 0.9) for (let i = 0; i < 4; i++) lick(p, hx + (i - 1.5) * 5, hy, -Math.PI / 2 + (i - 1.5) * 0.4, 18 + rnd(i + Math.floor(t / 60)) * 12, 4.5, R, t * 0.03 + i, 5);
+}
+
+/** Proa de una embestida: escudo que envuelve a quien se lanza, con la materia de su tipo hacia atrás. */
+export function drawBow(g: G, x: number, y: number, ang: number, R0: number, color: number, t: number) {
+  prow(new TPen(new GPen(g), x, y, ang), typeOfColor(color) ?? 'fire', R0, t);
+}
+
+/* ───────────── Tornado ───────────── */
+
+/** Remolino centrado en (0, 0): tornado de viento, de fuego o de dragón, o torbellino de agua. */
+export function drawTornado(g: G, R0: number, color: number, t: number) {
+  twister(new GPen(g), typeOfColor(color) ?? 'flying', R0 * 0.78, step(t));
+}
+
+/** Golpe de energía grande (firma de los poderes más fuertes): destello, onda y pilar. */
+export function heavyCastFx(sc: Phaser.Scene, x: number, y: number, color: number) {
   if (lowFx()) return;
-  for (let i = 0; i < pts.length; i += 2) pixDebris(sc, pts[i].x, pts[i].y, mixColor(color, 0xffffff, 0.3), 4, 0.5, 4);
+  pixFlash(sc, x, y, 52, color, 240, 7);
+  pixRing(sc, x, y + 14, 110, color, 420, 2.6, 0.55);
+  lightPillar(sc, x, y + 16, 190, 22, color, 420, 3.5);
+  sc.cameras.main.shake(110, 0.003);
 }

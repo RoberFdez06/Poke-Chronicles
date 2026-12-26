@@ -186,39 +186,34 @@ export interface Box {
   h: number;
 }
 
-/**
- * Sitios del descanso y los suministros respecto al centro de la sala (800 x 480: x de -400 a 400, y de -240 a 240).
- * El Centro Pokémon (mostrador, alfombra y NPC) lo pone buildCenter en (0, -60); lo demás va alrededor sin pisarlo.
- */
-export const TOWER_REST_LAYOUT = {
-  /** Forja (dibujo en el centro y botones a ±90, 70 más abajo). */
-  forge: { x: -250, y: 60 },
-  /** Altar de la Mega Piedra. */
-  mega: { x: 290, y: -40 },
-  /** Primer objeto del altar de 3 y paso entre ellos; la base va debajo. */
-  altar: { x: -270, y: 200, step: 100 },
-  /** Primer artículo de la tienda y paso; el título encima y el puesto debajo. */
-  shop: { x: 80, y: 140, step: 100 },
-  /** Columna de luz para subir en los pisos con Centro (en los demás, en el centro). */
-  column: { x: 0, y: 175 },
-  /** Puesto de la sala de suministros (sin Centro). */
-  supply: { x: -150, y: 40 },
+/** El salón de descanso (2 × 2 casillas, 1760 × 1120): dónde va cada cosa, desde su centro. Lo dibuja towerHall.ts. */
+export const TOWER_HALL = {
+  /** Rincón del Centro: el mostrador queda 50 más arriba (buildCenter lo pone en (0, -60) de su casilla). */
+  center: { x: -480, y: -330 },
+  /** Altar de tres objetos, en medio de la pared del fondo: el segundo va en el centro. */
+  altar: { x: 0, y: -330, step: 130 },
+  /** Tienda: tres artículos con el segundo en el centro. */
+  shop: { x: 480, y: -330, step: 110 },
+  /** Forja (sus tres botones, 70 más abajo y a ±150). */
+  forge: { x: -480, y: 300 },
+  mega: { x: 480, y: 300 },
+  /** Columna de luz para subir, en la plaza del centro. */
+  column: { x: 0, y: 30 },
 } as const;
 
-/** Cajas que ocupa cada cosa del descanso (para comprobar que no se pisan). */
-export function towerRestBoxes(): Record<string, Box> {
-  const L = TOWER_REST_LAYOUT;
+/** Sala de suministros (una casilla), desde su centro. */
+export const TOWER_SUPPLY = { stall: { x: -250, y: -50 }, mega: { x: 140, y: -60 }, column: { x: -250, y: 130 } } as const;
+
+/** Cajas que ocupa cada cosa del salón (para comprobar que no se pisan). */
+export function towerHallBoxes(): Record<string, Box> {
+  const H = TOWER_HALL;
   return {
-    mostrador: { x: -124, y: -110, w: 248, h: 102 },
-    alfombra: { x: -150, y: -4, w: 300, h: 78 },
-    npc: { x: 170 - 18, y: -20 - 18, w: 36, h: 36 },
-    bancos: { x: -330, y: -186, w: 660, h: 25 },
-    forja: { x: L.forge.x - 70, y: L.forge.y - 56, w: 110, h: 90 },
-    botonesForja: { x: L.forge.x - 155, y: L.forge.y + 48, w: 310, h: 44 },
-    mega: { x: L.mega.x - 100, y: L.mega.y - 84, w: 200, h: 174 },
-    altar: { x: L.altar.x - 30, y: L.altar.y - 28, w: L.altar.step * 2 + 60, h: 64 },
-    tienda: { x: L.shop.x - 50, y: L.shop.y - 60, w: L.shop.step * 2 + 100, h: 110 },
-    columna: { x: L.column.x - 18, y: L.column.y - 85, w: 36, h: 110 },
+    centro: { x: H.center.x - 262, y: H.center.y - 126, w: 524, h: 256 },
+    altar: { x: H.altar.x - H.altar.step - 84, y: H.altar.y - 90, w: H.altar.step * 2 + 168, h: 178 },
+    tienda: { x: H.shop.x - H.shop.step - 88, y: H.shop.y - 190, w: H.shop.step * 2 + 176, h: 262 },
+    forja: { x: H.forge.x - 260, y: H.forge.y - 160, w: 520, h: 316 },
+    mega: { x: H.mega.x - 244, y: H.mega.y - 160, w: 488, h: 320 },
+    columna: { x: H.column.x - 160, y: H.column.y - 120, w: 320, h: 240 },
   };
 }
 

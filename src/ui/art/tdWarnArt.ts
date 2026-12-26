@@ -5,8 +5,8 @@ import type { Verdict } from '../../data/towerDefense/matchupWarning';
 
 export const WARN_COLOR: Readonly<Record<Verdict, number>> = { bien: 0x4caf50, justo: 0xf2b21a, arriesgado: 0xe5483f };
 /** Fondo suave de la caja del aviso. */
-export const WARN_FILL: Readonly<Record<Verdict, number>> = { bien: 0xdcf0dc, justo: 0xfff0c4, arriesgado: 0xffd8d2 };
-export const WARN_TEXT: Readonly<Record<Verdict, string>> = { bien: '#1f5a24', justo: '#6b4a00', arriesgado: '#8a1f18' };
+export const WARN_FILL: Readonly<Record<Verdict, number>> = { bien: 0x1f4a3c, justo: 0x5c4a28, arriesgado: 0x5c2436 };
+export const WARN_TEXT: Readonly<Record<Verdict, string>> = { bien: '#8fe89a', justo: '#ffd977', arriesgado: '#ff9a8c' };
 
 const ROWS: Readonly<Record<Verdict, readonly string[]>> = {
   bien: ['..kkkkk..', '.kCCCCCk.', 'kCCCCCWCk', 'kCCCCWCCk', 'kCWCWCCCk', 'kCCWCCCCk', 'kCCCCCCCk', '.kCCCCCk.', '..kkkkk..'],

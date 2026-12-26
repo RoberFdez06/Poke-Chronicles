@@ -8,13 +8,13 @@ export type ToastKind = 'info' | 'reward' | 'item' | 'heal' | 'warning' | 'dange
 
 /** Color de la franja y del título, e icono por defecto, de cada tipo de aviso. */
 export const TOAST_STYLE: Readonly<Record<ToastKind, { color: number; icon: IconName }>> = {
-  info: { color: 0x4a7ae8, icon: 'pokeball' },
-  reward: { color: 0xe0a800, icon: 'ticket' },
-  item: { color: 0x2e9a4a, icon: 'bag' },
-  heal: { color: 0xe0608a, icon: 'potion' },
-  warning: { color: 0xe08a2a, icon: 'key' },
-  danger: { color: 0xd63031, icon: 'pokeball' },
-  mission: { color: 0xb8860b, icon: 'ticket' },
+  info: { color: 0x7cb4ff, icon: 'pokeball' },
+  reward: { color: 0xffd34d, icon: 'ticket' },
+  item: { color: 0x7ce08a, icon: 'bag' },
+  heal: { color: 0xff94b8, icon: 'potion' },
+  warning: { color: 0xffb04a, icon: 'alert' },
+  danger: { color: 0xff7468, icon: 'alert' },
+  mission: { color: 0xffd977, icon: 'ticket' },
 };
 
 export interface ToastOptions {
@@ -28,6 +28,7 @@ export interface ToastOptions {
 }
 
 interface Card {
+  text: string;
   box: Phaser.GameObjects.Container;
   h: number;
   timer?: Phaser.Time.TimerEvent;
@@ -63,6 +64,14 @@ export class ToastStack {
 
   /** Muestra un aviso. La primera línea va en negrita como título; el resto, debajo en pequeño. */
   show(text: string, o: ToastOptions = {}) {
+    const ms = o.ms ?? Math.min(5000, 2200 + text.length * 30);
+    // Si ese aviso ya se está viendo, sigue el mismo un rato más (tocar dos veces lo mismo llenaba la pila de copias)
+    const same = this.cards.find((c) => !c.leaving && c.text === text);
+    if (same) {
+      same.timer?.remove();
+      same.timer = this.scene.time.delayedCall(ms, () => this.remove(same));
+      return;
+    }
     const style = TOAST_STYLE[o.kind ?? 'info'];
     const [title, ...rest] = text.split('\n').filter((l) => l.trim() !== '');
     const pad = 10;
@@ -84,12 +93,11 @@ export class ToastStack {
     const box = this.scene.add.container(this.x + 40, this.top, parts).setAlpha(0);
     this.attach(box, parts);
 
-    const card: Card = { box, h, leaving: false };
+    const card: Card = { text, box, h, leaving: false };
     this.cards.unshift(card);
     // Como mucho `max`: las más viejas se van
     for (const old of this.cards.filter((c) => !c.leaving).slice(this.max)) this.remove(old);
     this.layout(card);
-    const ms = o.ms ?? Math.min(5000, 2200 + text.length * 30);
     card.timer = this.scene.time.delayedCall(ms, () => this.remove(card));
   }
 

@@ -10,9 +10,11 @@ import {
   BOSS_BASE,
   parseApiStats,
   playerBaseStats,
+  powerStat,
   shapeEnemyStats,
   statBar,
   statTotal,
+  underdogMul,
   type BaseStats,
 } from '../src/data/pokeStats.ts';
 import { BASE_STATS, computeStats } from '../src/data/items.ts';
@@ -58,13 +60,35 @@ test('cada estadística mueve lo suyo', () => {
 
 test('los extremos tienen límites', () => {
   const huge = playerBaseStats(all(255));
-  const tiny = playerBaseStats(all(1));
+  // Un reparto disparatado, pero de media 70 (a los flojos se les sube todo a la vez, ver el test de equilibrio)
+  const tiny = playerBaseStats({ hp: 1, attack: 1, defense: 1, spAttack: 1, spDefense: 1, speed: 415 });
   assert.equal(huge.maxHp, Math.round(BASE_STATS.maxHp * PLAYER_LIMITS.hp[1]));
   assert.equal(tiny.maxHp, Math.round(BASE_STATS.maxHp * PLAYER_LIMITS.hp[0]));
   assert.ok(close(huge.damageTaken, PLAYER_LIMITS.damageTaken[0]));
   assert.ok(close(tiny.damageTaken, PLAYER_LIMITS.damageTaken[1]));
   assert.ok(huge.speed <= BASE_STATS.speed * PLAYER_LIMITS.speed[1] + 1e-9);
   assert.ok(tiny.powerMul >= PLAYER_LIMITS.spAttack[0]);
+});
+
+test('equilibrio: a los flojos se les sube todo a la vez, sin igualarlos; a los de la media o más no se les toca', () => {
+  assert.equal(underdogMul(AVERAGE_STATS), 1);
+  assert.equal(underdogMul(all(110)), 1);
+  const charmander: BaseStats = { hp: 39, attack: 52, defense: 43, spAttack: 60, spDefense: 50, speed: 65 };
+  const charmeleon: BaseStats = { hp: 58, attack: 64, defense: 58, spAttack: 80, spDefense: 65, speed: 80 };
+  const charizard: BaseStats = { hp: 78, attack: 84, defense: 78, spAttack: 109, spDefense: 85, speed: 100 };
+  const k = underdogMul(charmander);
+  assert.ok(k > 1.1 && k < 1.35, `${k}`);
+  // Evolucionar sube de verdad: más vida, más daño, más poder y menos daño recibido en cada paso
+  const [a, b, c] = [charmander, charmeleon, charizard].map(playerBaseStats);
+  for (const [x, y] of [[a, b], [b, c]] as const) assert.ok(y.maxHp > x.maxHp && y.damage > x.damage && y.powerMul > x.powerMul && y.damageTaken < x.damageTaken);
+  assert.ok(underdogMul(all(0)) === 1, 'sin datos no se divide por cero');
+});
+
+test('poderes: el At. Esp. o, en los físicos, el 90 % del Ataque', () => {
+  assert.equal(powerStat({ ...AVERAGE_STATS, spAttack: 135, attack: 50 }), 135);
+  assert.equal(powerStat({ ...AVERAGE_STATS, spAttack: 60, attack: 125 }), 112.5);
+  const machamp = playerBaseStats({ hp: 90, attack: 130, defense: 80, spAttack: 65, spDefense: 85, speed: 55 });
+  assert.ok(machamp.powerMul > 1.3, `${machamp.powerMul}`);
 });
 
 test('los objetos pasivos se aplican encima de las del Pokémon', () => {

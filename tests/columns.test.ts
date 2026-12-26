@@ -37,13 +37,3 @@ test('paso de fila y letra', () => {
   assert.equal(shrinkTo(100, 50), 0.5);
   assert.equal(shrinkTo(40, 50), 1);
 });
-
-test('al cambiar «Tamaño de la interfaz», la letra del HUD se recalcula desde su base', async () => {
-  const { hudRescaledPx, MOBILE_VIEW_CHANGED } = await import('../src/data/mobileView.ts');
-  assert.equal(MOBILE_VIEW_CHANGED, 'mobile-view-changed');
-  const base = 18 / 1.25; // creada al 125 %
-  assert.equal(hudRescaledPx(base, 1.5), 22);
-  assert.equal(hudRescaledPx(base, 1), 14);
-  assert.equal(hudRescaledPx(base, 1.25), 18); // ida y vuelta sin deriva
-  assert.equal(hudRescaledPx(0.2, 1), 1);
-});

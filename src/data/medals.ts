@@ -4,25 +4,22 @@ export interface Medal {
   /** Mismo id que el bioma. */
   id: string;
   name: string;
-  color: number;
-  /** Inicial grabada en la medalla. */
-  glyph: string;
 }
 
 export const MEDALS: readonly Medal[] = [
-  { id: 'bosque', name: 'Medalla Hoja', color: 0x4caf50, glyph: 'H' },
-  { id: 'cueva', name: 'Medalla Roca', color: 0x9e8b6b, glyph: 'R' },
-  { id: 'mar', name: 'Medalla Cascada', color: 0x2e8fe0, glyph: 'C' },
-  { id: 'volcan', name: 'Medalla Volcán', color: 0xe8541c, glyph: 'V' },
-  { id: 'torre', name: 'Medalla Alma', color: 0x7e57c2, glyph: 'A' },
-  { id: 'ciudad', name: 'Medalla Trueno', color: 0xf5c518, glyph: 'T' },
-  { id: 'nieve', name: 'Medalla Glaciar', color: 0x7fd6f0, glyph: 'G' },
-  { id: 'pantano', name: 'Medalla Ciénaga', color: 0x6b7f2a, glyph: 'Ñ' },
-  { id: 'cumbre', name: 'Medalla Cima', color: 0xd9d9e8, glyph: 'M' },
+  { id: 'bosque', name: 'Medalla Hoja' },
+  { id: 'cueva', name: 'Medalla Roca' },
+  { id: 'mar', name: 'Medalla Cascada' },
+  { id: 'volcan', name: 'Medalla Volcán' },
+  { id: 'torre', name: 'Medalla Alma' },
+  { id: 'ciudad', name: 'Medalla Trueno' },
+  { id: 'nieve', name: 'Medalla Glaciar' },
+  { id: 'pantano', name: 'Medalla Ciénaga' },
+  { id: 'cumbre', name: 'Medalla Cima' },
 ];
 
 /** Tickets por conseguir una medalla nueva, y de más al reunirlas todas. */
-export const MEDAL_TICKETS = 5;
+export const MEDAL_TICKETS = 10;
 export const ALL_MEDALS_BONUS = 30;
 
 export function medalById(id: string): Medal | undefined {

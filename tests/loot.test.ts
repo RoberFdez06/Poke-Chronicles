@@ -9,6 +9,8 @@ import {
   canHeal,
   centerHeal,
   healed,
+  lowHpLuck,
+  restedHp,
   rollEnemyLoot,
   rollShop,
   roomClearCoins,
@@ -46,9 +48,22 @@ test('los enemigos a veces sueltan monedas y bayas', () => {
       else if (d.kind === 'berry') berries++;
     }
   }
-  // T32: 8 % de monedas; T25: 1,7 % de bayas por enemigo
+  // T32: 8 % de monedas; 23/12: 3,8 % de bayas por enemigo
   assert.ok(coins > 110 && coins < 220, `monedas ${coins}`);
-  assert.ok(berries > 15 && berries < 60, `bayas ${berries}`);
+  assert.ok(berries > 55 && berries < 100, `bayas ${berries}`);
+});
+
+test('con poca vida caen más bayas y pociones, y al bajar de piso se descansa', () => {
+  assert.deepEqual([1, 0.6, 0.5, 0.34, 0].map(lowHpLuck), [1, 1, 2, 3, 3]);
+  const heals = (luck: number) => {
+    const rng = mulberry32(5);
+    let n = 0;
+    for (let i = 0; i < 4000; i++) n += rollEnemyLoot(rng, false, luck).filter((d) => d.kind === 'berry' || d.kind === 'potion').length;
+    return n;
+  };
+  assert.ok(heals(2) > heals(1) * 1.6 && heals(3) > heals(2) * 1.25, `${heals(1)} ${heals(2)} ${heals(3)}`);
+  assert.equal(restedHp(10, 100), 40);
+  assert.equal(restedHp(90, 100), 100, 'sin pasar del máximo');
 });
 
 test('limpiar sala da 0 o 1 moneda (T32)', () => {

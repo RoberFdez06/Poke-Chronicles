@@ -35,4 +35,18 @@ export function pickGuardian(rng: () => number, exclude: Iterable<number> = [], 
 }
 
 /** El jefe defensor de la Mega Piedra es más duro que un minijefe normal (vida y daño sobre los del minijefe). */
-export const MEGA_GUARDIAN = { hpMul: 1.6, damageMul: 1.2, size: 128, tickets: 6 } as const;
+export const MEGA_GUARDIAN = { hpMul: 1.3, damageMul: 1.2, size: 128, tickets: 14 } as const;
+
+/**
+ * Vida del minijefe: la de un enemigo normal de su especie en ese piso, por esto. Antes era (6 + nivel × 0,6): la vida
+ * normal ya sube con el piso, así que se escalaba dos veces y el minijefe acababa con más vida que el jefe desde el
+ * piso 2 (el doble en el 5 y el triple en el 20).
+ */
+export const MINIBOSS_HP_MUL = 3.2;
+/** Tope de vida de cada minijefe, en partes de la vida del jefe de ese piso: el jefe manda siempre, salga quien salga. */
+export const MINIBOSS_HP_CAP = { mini: 0.7, guardian: 0.85, tower: 0.85 } as const;
+export type MinibossKind = keyof typeof MINIBOSS_HP_CAP;
+
+/** `speciesHp`: vida normal de la especie en el piso. `bossHp`: vida base del jefe del piso. `mul`: extra del tipo de minijefe. */
+export const minibossHp = (speciesHp: number, bossHp: number, kind: MinibossKind = 'mini', mul = 1): number =>
+  Math.max(1, Math.round(Math.min(speciesHp * MINIBOSS_HP_MUL * mul, bossHp * MINIBOSS_HP_CAP[kind])));

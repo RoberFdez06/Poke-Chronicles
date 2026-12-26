@@ -3,7 +3,8 @@ import { fitDesign } from '../ui/layout';
 import { accountErrorMessage, checkEmail, checkName, checkPassword, MAX_NAME, MIN_PASSWORD } from '../data/account';
 import { accountInfo, deleteAccount, resetPassword, signIn, signInWithGoogle, signOutAccount, signUp } from '../net/cloud';
 import { googleIcon, mailIcon } from '../ui/art/accountIcons';
-import { COLORS, fadeIn, FONT, goTo, HEX, hex } from '../ui/theme';
+import { addTitle, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { applyCss, buttonCss, INPUT_CSS, PANEL_CSS } from '../ui/boxCss';
 import { addMenuBackdrop } from '../ui/art/landscape';
 
 type View = 'signin' | 'signup' | 'account' | 'confirm1' | 'confirm2' | 'info';
@@ -34,8 +35,7 @@ export class AccountScene extends Phaser.Scene {
     fadeIn(this);
     fitDesign(this);
     addMenuBackdrop(this);
-    this.add.text(480, 44, 'Cuenta', { fontFamily: FONT, fontSize: '44px', fontStyle: 'bold', color: HEX.gold })
-      .setOrigin(0.5).setStroke('#2b3a67', 10);
+    addTitle(this, 44, 'Cuenta');
     // Mientras se escribe, Phaser no se queda las teclas (W, A, S, D, espacio…)
     this.input.keyboard?.disableGlobalCapture();
     window.addEventListener('keydown', this.onKey, true);
@@ -60,13 +60,11 @@ export class AccountScene extends Phaser.Scene {
     this.root?.remove();
     this.controls = [];
     this.focus = 0;
-    const navy = hex(COLORS.navy);
     const root = document.createElement('div');
     root.style.cssText = `position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;
       pointer-events:none;font-family:${FONT},monospace;padding:16px;box-sizing:border-box;`;
     const box = document.createElement('div');
-    box.style.cssText = `pointer-events:auto;background:${hex(COLORS.panel)};color:${navy};border:6px solid ${navy};
-      outline:4px solid ${hex(COLORS.frame)};outline-offset:-10px;border-radius:6px;width:100%;max-width:520px;
+    box.style.cssText = `pointer-events:auto;${PANEL_CSS}width:100%;max-width:520px;
       padding:24px 28px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;margin-top:6vh;`;
     root.append(box);
     document.body.append(root);
@@ -87,7 +85,7 @@ export class AccountScene extends Phaser.Scene {
       i.type = type;
       i.setAttribute('autocomplete', auto);
       if (max) i.maxLength = max;
-      i.style.cssText = `font-family:inherit;font-size:17px;padding:8px 10px;border:3px solid ${navy};border-radius:4px;background:#fff;color:${navy};`;
+      i.style.cssText = `font-family:inherit;font-size:17px;padding:8px 10px;${INPUT_CSS}`;
       l.append(i);
       box.append(l);
       this.controls.push(i);
@@ -102,8 +100,8 @@ export class AccountScene extends Phaser.Scene {
         t.textContent = label;
         b.append(icon, t);
       } else b.textContent = label;
-      b.style.cssText = `font-family:inherit;font-size:16px;font-weight:bold;padding:10px 14px;border:4px solid ${navy};
-        border-radius:4px;cursor:pointer;color:${navy};background:${primary ? hex(COLORS.goldSoft) : hex(COLORS.panel)};`;
+      b.style.cssText = `font-family:inherit;font-size:16px;font-weight:bold;padding:10px 14px;cursor:pointer;${buttonCss(false, primary)}`;
+      b.dataset.main = primary ? '1' : '';
       if (icon) b.style.cssText += 'display:flex;align-items:center;justify-content:center;gap:10px;';
       b.addEventListener('click', () => !this.busy && onClick());
       b.addEventListener('mouseenter', () => this.setFocus(this.controls.indexOf(b)));
@@ -194,14 +192,15 @@ export class AccountScene extends Phaser.Scene {
   private say(text: string, error = false) {
     if (!this.status) return;
     this.status.textContent = text;
-    this.status.style.color = error ? '#c0392b' : hex(COLORS.navy);
+    this.status.style.color = error ? HEX.bad : HEX.good;
   }
 
   private setFocus(i: number) {
     if (i < 0 || !this.controls.length) return;
     this.focus = (i + this.controls.length) % this.controls.length;
     this.controls.forEach((c, k) => {
-      c.style.boxShadow = k === this.focus ? `0 0 0 4px ${hex(COLORS.gold)}` : 'none';
+      applyCss(c, c instanceof HTMLButtonElement ? buttonCss(k === this.focus, !!c.dataset.main) : INPUT_CSS);
+      if (k === this.focus && c instanceof HTMLInputElement) c.style.borderColor = HEX.gold;
     });
     const el = this.controls[this.focus];
     if (document.activeElement !== el) el.focus({ preventScroll: true });

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { buildNpc } from '../ui/art/worldArt';
+import { Neighbour } from '../ui/art/folk';
 import { fitDesign } from '../ui/layout';
 import { fitTextLine } from '../ui/fitText';
 import { setHitRect } from '../ui/hitArea';
@@ -8,10 +8,11 @@ import { loadMedals, loadMissions } from '../data/save';
 import { dayNumber } from '../data/gacha';
 import { ACHIEVEMENTS, dailyMissions, isAchieved, NPC_MAX_ACTIVE, npcMissionById, rewardText, type Reward } from '../data/missions';
 import { MEDALS } from '../data/medals';
+import { medalIcon } from '../ui/art/skillPaint';
 import { passiveById } from '../data/items';
 import { addBackButton } from '../ui/cards';
 import { NavInput, PadButtons } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { COLORS, drawBox, drawMeter, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
 import { addIcon } from '../ui/art/icons';
 
@@ -59,12 +60,18 @@ export class MissionsScene extends Phaser.Scene {
     // Pestaña para cambiar de página: clic, ←/→ (o A/D) o cruceta/stick
     const tab = this.add
       .text(920, 44, this.page === 0 ? 'Encargos de NPC ▸' : '◂ Misiones y logros', {
-        fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: '#ffffff', backgroundColor: '#2b3a67', padding: { x: 10, y: 6 },
+        fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: HEX.text, padding: { x: 14, y: 8 },
       })
       .setOrigin(1, 0.5)
+      .setDepth(1)
       .setInteractive({ useHandCursor: true });
     // Móvil: la pestaña se ve de ~23 px reales de alto; la zona de toque crece hacia arriba y abajo
     if (mobileUi()) setHitRect(tab, -12, -16, tab.width + 24, tab.height + 32);
+    const tabBox = this.add.graphics();
+    const paintTab = (on: boolean) => drawBox(tabBox.clear(), 920 - tab.width, 44 - tab.height / 2, tab.width, tab.height, { selected: on });
+    paintTab(false);
+    tab.on('pointerover', () => paintTab(true));
+    tab.on('pointerout', () => paintTab(false));
     tab.on('pointerdown', () => this.flip());
 
     if (this.page === 1) {
@@ -80,12 +87,13 @@ export class MissionsScene extends Phaser.Scene {
       const y = 148 + k * 44;
       const n = Math.min(m.goal, state.daily[k] ?? 0);
       const done = n >= m.goal;
-      this.add.text(64, y, done ? '✔' : '•', { fontFamily: FONT, fontSize: '20px', color: done ? '#2e9a4a' : HEX.text }).setOrigin(0, 0.5);
-      this.add.text(92, y, m.text, { fontFamily: FONT, fontSize: '18px', color: done ? '#2e9a4a' : HEX.text }).setOrigin(0, 0.5);
+      if (done) addIcon(this, 72, y + 2, 'check', 1.5);
+      else this.add.graphics().fillStyle(COLORS.frame, 1).fillRect(68, y - 4, 8, 8).fillStyle(COLORS.well, 1).fillRect(70, y - 2, 4, 4);
+      this.add.text(92, y, m.text, { fontFamily: FONT, fontSize: '18px', color: done ? HEX.good : HEX.text }).setOrigin(0, 0.5);
       this.bar(560, y, 160, n / m.goal);
       this.add.text(732, y, `${n}/${m.goal}`, { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0, 0.5);
       addIcon(this, 812, y, 'ticket', 1.5);
-      this.add.text(830, y, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(0, 0.5);
+      this.add.text(830, y, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
     });
 
     // --- Medallas de gimnasio ---
@@ -95,13 +103,7 @@ export class MissionsScene extends Phaser.Scene {
     MEDALS.forEach((m, k) => {
       const x = 270 + k * 80;
       const got = have.includes(m.id);
-      const g = this.add.graphics();
-      g.fillStyle(0x000000, 0.25).fillCircle(x, 311, 21);
-      g.fillStyle(got ? m.color : 0x55596b, 1).fillCircle(x, 308, 20);
-      g.lineStyle(3, got ? 0xffffff : 0x3a3d4c, 1).strokeCircle(x, 308, 20);
-      g.lineStyle(2, got ? 0x000000 : 0x3a3d4c, got ? 0.25 : 1).strokeCircle(x, 308, 13);
-      this.add.text(x, 308, got ? m.glyph : '?', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: got ? '#ffffff' : '#8a8ea0' })
-        .setOrigin(0.5).setStroke(got ? '#00000066' : '#00000000', 3);
+      this.add.image(x, 306, medalIcon(this, m.id, got)).setDisplaySize(44, 44);
       this.add.text(x, 336, got ? m.name.replace('Medalla ', '') : '???', { fontFamily: FONT, fontSize: '12px', color: got ? '#ffffff' : '#9aa0b4' })
         .setOrigin(0.5);
     });
@@ -120,13 +122,15 @@ export class MissionsScene extends Phaser.Scene {
       // Cada línea en su fila y dentro de la tarjeta (en móvil la letra crece y antes se pisaban); a la derecha
       // queda sitio para la cuenta y la barra si las hay
       const bar = a.goal > 1 && !done;
-      fitTextLine(this.add.text(x + 16, y + 16, `${done ? '★ ' : ''}${a.name}`, { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: HEX.text })
-        .setOrigin(0, 0.5), cw - 32 - (bar ? 70 : 0), 11);
+      const star = done ? 20 : 0;
+      if (done) addIcon(this, x + 23, y + 15, 'star', 1);
+      fitTextLine(this.add.text(x + 16 + star, y + 16, a.name, { fontFamily: FONT, fontSize: '17px', fontStyle: 'bold', color: HEX.text })
+        .setOrigin(0, 0.5), cw - 32 - star - (bar ? 70 : 0), 11);
       fitTextLine(this.add.text(x + 16, y + 36, a.text, { fontFamily: FONT, fontSize: '14px', color: HEX.textSoft }).setOrigin(0, 0.5), cw - 32 - (bar ? 68 : 0), 10);
       // Móvil: más corto, si no se encogía a ~7,5 px reales
       const reward = rewardText(a.reward, itemNames(a.reward));
       fitTextLine(this.add.text(x + 16, y + 56, mobileUi() ? reward.replace('nuevo objeto: ', 'objeto ') : reward, {
-        fontFamily: FONT, fontSize: '12px', color: '#b8860b',
+        fontFamily: FONT, fontSize: '12px', color: HEX.prize,
       }).setOrigin(0, 0.5), cw - 32, mobileUi() ? 14 : 9);
       if (bar) {
         this.bar(x + cw - 76, y + 36, 60, n / a.goal);
@@ -156,17 +160,17 @@ export class MissionsScene extends Phaser.Scene {
         }).setOrigin(0.5);
         continue;
       }
-      buildNpc(this, 84, y + 50, 3, 1, false);
-      this.add.text(124, y + 26, m.npc, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0, 0.5);
-      this.add.text(124, y + 56, `«${m.dialog}»`, { fontFamily: FONT, fontSize: '14px', fontStyle: 'italic', color: HEX.textSoft, wordWrap: { width: 760 } })
+      new Neighbour(this, 86, y + 108, a.id, { depth: 1, alert: false });
+      this.add.text(138, y + 26, m.npc, { fontFamily: FONT, fontSize: '19px', fontStyle: 'bold', color: HEX.text }).setOrigin(0, 0.5);
+      this.add.text(138, y + 56, `«${m.dialog}»`, { fontFamily: FONT, fontSize: '14px', fontStyle: 'italic', color: HEX.textSoft, wordWrap: { width: 760 } })
         .setOrigin(0, 0.5);
-      this.add.text(124, y + 92, m.text, { fontFamily: FONT, fontSize: '17px', color: HEX.text }).setOrigin(0, 0.5);
+      this.add.text(138, y + 92, m.text, { fontFamily: FONT, fontSize: '17px', color: HEX.text }).setOrigin(0, 0.5);
       this.bar(560, y + 92, 160, a.n / m.goal);
       this.add.text(732, y + 92, `${a.n}/${m.goal}`, { fontFamily: FONT, fontSize: '16px', color: HEX.textSoft }).setOrigin(0, 0.5);
       addIcon(this, 812, y + 92, 'ticket', 1.5);
-      this.add.text(830, y + 92, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(0, 0.5);
-      this.add.text(124, y + 118, a.runsLeft === 1 ? 'Caduca al acabar esta partida' : `Caduca en ${a.runsLeft} partidas`, {
-        fontFamily: FONT, fontSize: '13px', color: a.runsLeft === 1 ? '#c0392b' : HEX.textSoft,
+      this.add.text(830, y + 92, `+${m.reward.tickets}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.prize }).setOrigin(0, 0.5);
+      this.add.text(138, y + 118, a.runsLeft === 1 ? 'Caduca al acabar esta partida' : `Caduca en ${a.runsLeft} partidas`, {
+        fontFamily: FONT, fontSize: '13px', color: a.runsLeft === 1 ? HEX.bad : HEX.textSoft,
       }).setOrigin(0, 0.5);
     }
     this.add
@@ -184,8 +188,7 @@ export class MissionsScene extends Phaser.Scene {
   /** Barrita de progreso (0-1). */
   private bar(x: number, y: number, w: number, f: number) {
     const g = this.add.graphics();
-    g.fillStyle(COLORS.navy, 1).fillRect(x, y - 6, w, 12);
-    g.fillStyle(f >= 1 ? COLORS.hpGreen : COLORS.gold, 1).fillRect(x + 2, y - 4, Math.round((w - 4) * Math.max(0, Math.min(1, f))), 8);
+    drawMeter(g, x, y - 6, w, 12, f, f >= 1 ? COLORS.hpGreen : COLORS.gold);
   }
 
   private back() {

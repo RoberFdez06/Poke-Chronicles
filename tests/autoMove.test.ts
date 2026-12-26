@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoMoveDir, inHazard, MELEE_KEEP } from '../src/data/autoMove.ts';
+import { autoMoveDir, inHazard, MELEE_KEEP, SEEK_FROM } from '../src/data/autoMove.ts';
 
 const P = { x: 500, y: 500 };
 const speed = 260;
@@ -57,4 +57,15 @@ test('va a por una moneda cercana y no a una lejana', () => {
 test('esquivar pesa más que la moneda', () => {
   const d = autoMoveDir({ player: P, speed, pickups: [{ x: 700, y: 500 }], hazards: [{ kind: 'circle', x: 650, y: 500, r: 160 }] });
   assert.ok(d.x <= 0.3, JSON.stringify(d));
+});
+
+test('con los enemigos lejos va hacia ellos, y esquivar sigue mandando', () => {
+  const foes = [{ x: 500 + SEEK_FROM + 300, y: 500, melee: false }];
+  const d = autoMoveDir({ player: P, speed, foes, seek: { x: 1, y: 0 } });
+  assert.ok(d.x > 0.9, JSON.stringify(d));
+  // El camino puede no ser recto (hay que rodear una pared): sigue el paso que le dan
+  assert.ok(autoMoveDir({ player: P, speed, foes, seek: { x: 0, y: -1 } }).y < -0.9);
+  // Un golpe avisado justo delante: no se mete en él
+  const h = autoMoveDir({ player: P, speed, foes, seek: { x: 1, y: 0 }, hazards: [{ kind: 'circle', x: 620, y: 500, r: 90 }] });
+  assert.ok(h.x < 0.6, JSON.stringify(h));
 });

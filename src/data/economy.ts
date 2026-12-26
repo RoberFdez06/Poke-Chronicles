@@ -6,10 +6,11 @@ import type { GameMode } from './modes.ts';
 // --- Premio por rendimiento al acabar la partida (piso alcanzado) ---
 
 /** Tickets extra al acabar según los hitos superados (en Normal, pisos completados). Índice = hitos. */
-export const DEPTH_BONUS: readonly number[] = [0, 0, 4, 10, 18, 28];
+// 23/12: el doble, y desde el primer piso completado
+export const DEPTH_BONUS: readonly number[] = [0, 4, 10, 20, 36, 56];
 /** A partir del último hito de la tabla (Infinito, Torre…), cada hito más suma esto, con tope. */
-export const DEPTH_BONUS_STEP = 6;
-export const DEPTH_BONUS_MAX = 60;
+export const DEPTH_BONUS_STEP = 12;
+export const DEPTH_BONUS_MAX = 120;
 
 /** Tickets del premio por llegar lejos con `cleared` hitos superados. */
 export function depthBonus(cleared: number): number {
@@ -45,10 +46,10 @@ export const performanceBonus = (mode: GameMode, progress: number): number => de
 
 export const FIRST_WIN = {
   /** Tickets de la primera victoria de cada día. */
-  tickets: 15,
+  tickets: 30,
   /** Más por cada día seguido con victoria (desde el segundo)… */
-  perStreakDay: 3,
-  /** …hasta este número de días extra (como mucho 15 + 3 × 5 = 30). */
+  perStreakDay: 5,
+  /** …hasta este número de días extra (como mucho 30 + 5 × 5 = 55). */
   maxStreakDays: 5,
 } as const;
 

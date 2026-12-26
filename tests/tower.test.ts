@@ -143,9 +143,9 @@ test('desde el piso 11 el descanso es 2x2 (solo la casilla 0 es Centro) y no hay
         assert.equal(sp.shape, 'square');
         const fl = towerFloor(sp, s);
         assert.deepEqual(fl.rooms.map((r) => r.kind), ['center', 'start', 'start', 'start']);
-        const cells = new Set(['altar', 'shop', 'mega'].map((w) => towerRestCell(sp, w as 'altar')));
-        assert.equal(cells.size, 3);
-        assert.ok(!cells.has(0));
+        // Cada rincón del salón en su casilla
+        const cells = (['altar', 'shop', 'forge', 'mega'] as const).map((w) => towerRestCell(w));
+        assert.deepEqual([...cells].sort(), fl.rooms.map((r) => r.id));
       }
       if (sp.kind === 'combat') assert.notEqual(sp.shape, 'small');
     }

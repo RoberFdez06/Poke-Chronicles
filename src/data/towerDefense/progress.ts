@@ -125,21 +125,21 @@ export interface TdRewards {
 /** Tickets por jefes de oleada vencidos (con tope). */
 export const chiefTicketsFor = (n: number | undefined): number => Math.min(CHIEF_TICKETS_MAX, Math.max(0, Math.floor(n ?? 0)) * CHIEF_TICKETS);
 
-/** Premio extra por cada estrella nueva. Economía (06/11): antes 1 caramelo por estrella. */
-export const STAR_TICKETS = 6;
+/** Premio extra por cada estrella nueva. 23/12: los tickets de la Defensa de torres, el doble (como en los demás modos). */
+export const STAR_TICKETS = 10;
 export const STAR_CANDIES = 4;
 /**
  * Economía (06/11): caramelos por cada ticket de oleadas y victoria (los de jefes de oleada y estrellas no cuentan),
  * como el CANDY_PER_TICKET del juego normal. Antes un nivel repetido no daba ningún caramelo.
  */
-export const TD_CANDY_PER_TICKET = 3;
+export const TD_CANDY_PER_TICKET = 2;
 /** Tickets extra la primera vez que superas cada nivel. */
-export const FIRST_CLEAR_TICKETS = 4;
+export const FIRST_CLEAR_TICKETS = 10;
 /** Jefe final del mapa la primera vez: tickets y caramelos (antes 20 y 5). */
-export const MAP_BOSS_TICKETS = 20;
+export const MAP_BOSS_TICKETS = 40;
 export const MAP_BOSS_CANDIES = 15;
 /** Infinito: tope de tickets por oleadas y caramelos extra por récord (desde la oleada 10; antes 2). */
-export const ENDLESS_TICKETS_MAX = 40;
+export const ENDLESS_TICKETS_MAX = 80;
 export const ENDLESS_RECORD_CANDIES = 5;
 
 export function rewardsFor(o: TdOutcome, before: MapProgress, mapTier = 0): TdRewards {
@@ -147,7 +147,7 @@ export function rewardsFor(o: TdOutcome, before: MapProgress, mapTier = 0): TdRe
   if (o.level <= 0) {
     const newRecord = w > before.endless;
     const chiefTickets = chiefTicketsFor(o.chiefs);
-    const base = Math.min(ENDLESS_TICKETS_MAX, Math.floor(w / 2));
+    const base = Math.min(ENDLESS_TICKETS_MAX, w);
     return {
       tickets: base + chiefTickets,
       candies: base * TD_CANDY_PER_TICKET + (newRecord && w >= 10 ? ENDLESS_RECORD_CANDIES : 0),
@@ -161,7 +161,7 @@ export function rewardsFor(o: TdOutcome, before: MapProgress, mapTier = 0): TdRe
   const chiefTickets = chiefTicketsFor(o.chiefs);
   const first = o.won && prev === 0;
   // Lo que se gana jugando (oleadas y victoria): da también caramelos, al cambio
-  const played = Math.floor(w / 3) + (o.won ? 2 + Math.floor(mapTier / 3) : 0);
+  const played = Math.floor((w * 2) / 3) + (o.won ? 5 + Math.floor((mapTier * 2) / 3) : 0);
   return {
     chiefTickets,
     tickets: chiefTickets + played + newStars * STAR_TICKETS + (first ? FIRST_CLEAR_TICKETS : 0) + (boss && first ? MAP_BOSS_TICKETS : 0),

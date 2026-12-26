@@ -4,7 +4,7 @@
 // compuestas en un espacio de diseño de 960×640 (DW × DH) que la cámara escala sin suavizar (×1,6875) y centra:
 // los cuadros y gráficos son vectoriales, el pixel art va con NEAREST y los textos se generan a doble resolución
 // (ver main.ts), así que nada se ve borroso. Lo que sobra a los lados en 16:9 son las "bandas", que se rellenan con
-// el fondo (COVER_*). La partida usa otra cámara (ver GAME_VIEW) y su HUD va en coordenadas reales de pantalla.
+// el fondo (COVER_*). La partida usa otra cámara, a pantalla completa, y su HUD va encima en el diseño de 1920 (data/hudBig.ts).
 import type Phaser from 'phaser';
 
 /** Pantalla real. */
@@ -62,22 +62,7 @@ export function fitDesign(scene: Phaser.Scene) {
   cam.centerOn(DCX, DCY);
 }
 
-/**
- * Partida: la sala (una celda de 960×640 del mundo) se ve entera en el centro, escalada ×1,5, y alrededor quedan
- * franjas para el HUD: 240 px a cada lado y 60 px arriba y abajo (N8: el HUD ya no tapa la sala ni sus puertas).
- */
-export const GAME_ZOOM = 1.5;
-export const GAME_VIEW = {
-  x: (W - DW * GAME_ZOOM) / 2,
-  y: (H - DH * GAME_ZOOM) / 2,
-  w: DW * GAME_ZOOM,
-  h: DH * GAME_ZOOM,
-};
-/** Franjas del HUD de la partida (coordenadas reales). */
-export const HUD = {
-  left: { x: 0, w: GAME_VIEW.x },
-  right: { x: GAME_VIEW.x + GAME_VIEW.w, w: W - GAME_VIEW.x - GAME_VIEW.w },
-  top: { y: 0, h: GAME_VIEW.y },
-  bottom: { y: GAME_VIEW.y + GAME_VIEW.h, h: H - GAME_VIEW.y - GAME_VIEW.h },
-  pad: 16,
-};
+/** Lo que ocupan las bandas de cine y los carteles a todo lo ancho, en las coordenadas del HUD: la pantalla entera. */
+export const cineView = (): { x: number; y: number; w: number; h: number } => ({ x: -OFF, y: 0, w: LW, h: H });
+/** Visor de la cámara de la sala: todo el lienzo (los zooms, en data/hudBig.ts). */
+export const gameViewport = (): { x: number; y: number; w: number; h: number } => ({ x: 0, y: 0, w: LW, h: H });

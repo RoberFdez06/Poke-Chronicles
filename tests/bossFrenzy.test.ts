@@ -27,16 +27,23 @@ test('ataques frenéticos con nombre, anunciables y siempre usables (no son apun
   assert.ok(FRENZY_MIN_WARN >= TELEGRAPH_MS, 'nunca menos aviso que el ataque normal');
 });
 
-test('cascada: 10-14 líneas, escalonadas 80-150 ms, aviso mínimo y Fácil más suave', () => {
+/** Lo más que tarda en avisar una línea tras la anterior (el primer jefe, en Fácil). */
+const GAP_MAX = 240;
+
+test('cascada: 6-14 líneas según la rampa, escalonadas, aviso mínimo y Fácil más suave', () => {
   for (const ph of [1, 2] as const)
     for (const diff of DIFFS)
       for (const floor of [1, 3, 6, 10]) {
         const s = cascadeSpec(floor, ph, diff);
         assert.ok(s.lanes >= MIN_LANES && s.lanes <= MAX_LANES);
-        assert.ok(s.staggerMs >= 80 && s.staggerMs <= 150);
+        assert.ok(s.staggerMs >= 80 && s.staggerMs <= GAP_MAX);
         assert.ok(s.warnMs >= FRENZY_MIN_WARN);
-        assert.ok(s.warnMs <= 1000);
+        assert.ok(s.warnMs <= 1300);
       }
+  // El primer jefe del juego, la mitad de líneas, más despacio y con más aviso que el del piso 5
+  const first = cascadeSpec(1, 1);
+  const last = cascadeSpec(5, 1);
+  assert.ok(first.lanes <= last.lanes * 0.6 && first.staggerMs > last.staggerMs * 1.5 && first.warnMs > last.warnMs + 250);
   assert.ok(cascadeSpec(6, 2).lanes > cascadeSpec(6, 1).lanes, 'fase 2 más densa');
   assert.ok(cascadeSpec(6, 2).staggerMs < cascadeSpec(6, 1).staggerMs, 'fase 2 más rápida');
   assert.ok(cascadeSpec(6, 2, 'easy').lanes < cascadeSpec(6, 2).lanes);
@@ -67,7 +74,7 @@ test('cascada: cada forma, en cada sala, deja hueco seguro, no sale de la sala y
               assert.ok(l.offAt > l.fireAt);
               if (i > 0) {
                 const gap = l.warnAt - p.lanes[i - 1].warnAt;
-                assert.ok(gap >= 80 && gap <= 150, `${tag}: escalonado ${gap}`);
+                assert.ok(gap >= 80 && gap <= GAP_MAX, `${tag}: escalonado ${gap}`);
               }
             }
             assert.equal(p.totalMs, Math.max(...p.lanes.map((l) => l.offAt)));
@@ -125,7 +132,7 @@ test('cascada mezclada: solo líneas rectas de 3 tipos, más densa, de pared a p
               assert.ok(l.fireAt - l.warnAt >= (diff === 'easy' ? 900 : FRENZY_MIN_WARN), `${tag}: aviso`);
               if (i > 0) {
                 const gap = l.warnAt - p.lanes[i - 1].warnAt;
-                assert.ok(gap >= 80 && gap <= 150, `${tag}: escalonado ${gap}`);
+                assert.ok(gap >= 80 && gap <= GAP_MAX, `${tag}: escalonado ${gap}`);
               }
               // Pasillo: el disco seguro entero (diámetro ≥ 48) está libre de cada elemento en todo momento
               for (let a = 0; a < 16; a++)
@@ -143,7 +150,8 @@ test('cascada mezclada: solo líneas rectas de 3 tipos, más densa, de pared a p
           }
 });
 
-test('cascada mezclada: es la más frecuente para todos los tipos y puede repetirse', () => {
+test('cascada mezclada: el primer jefe no la usa; en los últimos es la más frecuente para todos los tipos y puede repetirse', () => {
+  assert.ok(!cascadeShapesFor(['fire'], ['ice'], 0).includes('mixed'));
   for (const t of ['fire', 'water', 'grass', 'ghost', 'normal', 'nada']) {
     const sh = cascadeShapesFor([t], ['ice']);
     const mixed = sh.filter((s) => s === 'mixed').length;
@@ -232,22 +240,26 @@ test('combo: el rayo solo da dentro de su círculo y la zona tiene radio', () =>
   assert.equal(zoneHits(0, 0, 120, 120, 120), false);
 });
 
-test('selección: fase 1 cascadas, tormentas y rayos, fase 2 también combos; más a menudo en fase 2 y menos en Fácil', () => {
+test('selección: los ataques se van sumando con la rampa; más a menudo en fase 2 y en los pisos hondos', () => {
+  assert.deepEqual(frenzyAttacksFor(1, 0), ['cascade', 'lightning'], 'el primer jefe');
+  assert.deepEqual(frenzyAttacksFor(2, 0), ['cascade', 'lightning']);
+  assert.deepEqual(frenzyAttacksFor(2, 0.25), ['cascade', 'lightning', 'feintCombo']);
   assert.deepEqual(frenzyAttacksFor(1), ['cascade', 'storm', 'lightning']);
   assert.deepEqual(frenzyAttacksFor(2), ['cascade', 'storm', 'lightning', 'feintCombo', 'chase']);
-  assert.ok(frenzyChance(2) > frenzyChance(1));
-  assert.ok(frenzyChance(2, 'easy') < frenzyChance(2));
+  for (const r of [0, 0.5, 1]) assert.ok(frenzyChance(2, r) > frenzyChance(1, r));
+  assert.ok(frenzyChance(1, 0) < frenzyChance(1, 1) && frenzyChance(2, 0) < frenzyChance(2, 1));
   const rng = mulberry32(9);
   let n = 0;
   for (let i = 0; i < 400; i++) {
-    const a = pickFrenzy(1, 'normal', rng);
+    const a = pickFrenzy(1, 1, rng);
     if (a) {
       assert.ok(a === 'cascade' || a === 'storm' || a === 'lightning');
       n++;
     }
-    const b = pickFrenzy(2, 'normal', rng, 'cascade');
+    const b = pickFrenzy(2, 1, rng, 'cascade');
     if (b) assert.ok(b !== 'cascade', 'sin repetir el último');
   }
   assert.ok(n > 200 && n < 280);
   assert.ok(attackInterval(2) <= 1400, 'fase 2 con menos respiro');
+  assert.ok(attackInterval(1, 0) >= 3000 && attackInterval(2, 0) >= 2000, 'el primer jefe deja respirar');
 });

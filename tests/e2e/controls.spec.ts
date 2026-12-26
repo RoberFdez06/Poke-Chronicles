@@ -1,6 +1,6 @@
 // T35: pantalla de Controles por secciones desde la pausa, y controles táctiles solo en móvil.
 import { test, expect, type Page } from '@playwright/test';
-import { activeScenes, collectErrors, mockPokeApi, press, waitScene, waitSceneProp, toMenu } from './helpers';
+import { activeScenes, collectErrors, mockPokeApi, pick, press, toGame, until, waitGone, waitScene, waitSceneProp } from './helpers';
 
 type Game = { touch?: { move: { x: number; y: number } }; player: { body: { velocity: { x: number; y: number } } } };
 const gameProp = <T>(page: Page, f: (g: Game) => T) =>
@@ -11,23 +11,6 @@ const gameProp = <T>(page: Page, f: (g: Game) => T) =>
     },
     f.toString(),
   ) as Promise<T>;
-
-/** Del título a la partida, todo con teclado. */
-async function toGame(page: Page) {
-  await page.goto('/');
-  await waitScene(page, 'Title', 2500);
-  await toMenu(page);
-  await press(page, 'Enter');
-  await waitScene(page, 'Mode');
-  await press(page, 'Enter');
-  await waitScene(page, 'Slots');
-  await press(page, 'Enter');
-  await waitScene(page, 'FirstStarter');
-  await press(page, 'Enter');
-  await waitSceneProp(page, 'FirstStarter', 'step', 'starter');
-  await press(page, 'Enter');
-  await waitScene(page, 'Game', 3500);
-}
 
 test.describe('PC', () => {
   test.use({ viewport: { width: 1920, height: 1080 } });
@@ -40,9 +23,7 @@ test.describe('PC', () => {
     expect(await gameProp(page, (g) => g.touch === undefined)).toBe(true);
     await press(page, 'Escape');
     await waitScene(page, 'Pause');
-    // Pausa: Continuar, Ajustes, Controles…
-    await press(page, 'ArrowDown', 2);
-    await press(page, 'Enter');
+    await pick(page, 'Pause', 'Controles');
     await waitScene(page, 'Controls');
     // Jugando con teclado: Teclado y Ratón (sin Mando ni Táctil; el supervisor enseña solo lo del dispositivo en uso)
     await waitSceneProp(page, 'Controls', 'tab', 0);
@@ -54,10 +35,10 @@ test.describe('PC', () => {
     await waitSceneProp(page, 'Controls', 'tab', 0);
     // Esc cierra solo los Controles: la pausa sigue
     await press(page, 'Escape');
-    await expect.poll(() => activeScenes(page)).not.toContain('Controls');
+    await waitGone(page, 'Controls');
     expect(await activeScenes(page)).toContain('Pause');
     await press(page, 'Escape');
-    await expect.poll(() => activeScenes(page)).not.toContain('Pause');
+    await waitGone(page, 'Pause');
     expect(errors).toEqual([]);
   });
 });
@@ -72,17 +53,17 @@ test.describe('Móvil', () => {
     await toGame(page);
     expect(await gameProp(page, (g) => g.touch !== undefined)).toBe(true);
     await page.screenshot({ path: 'test-results/screens/22-tactil.png' });
-    // Joystick izquierdo: centro en (120, 968) de 1920×1080; se arrastra hacia la derecha
+    // El joystick sale donde se pone el dedo, en la mitad izquierda y fuera de los botones; se arrastra hacia la derecha
     const box = (await page.locator('canvas').boundingBox())!;
     const at = (x: number, y: number) => [box.x + (x * box.width) / 1920, box.y + (y * box.height) / 1080] as const;
-    const [sx, sy] = at(120, 968);
-    const [ex, ey] = at(200, 968);
+    const [sx, sy] = at(480, 640);
+    const [ex, ey] = at(560, 640);
     await page.mouse.move(sx, sy);
     await page.mouse.down();
     await page.mouse.move(ex, ey, { steps: 4 });
-    await expect.poll(() => gameProp(page, (g) => g.player.body.velocity.x), { timeout: 3000 }).toBeGreaterThan(50);
+    await until(page, 'g.player.body.velocity.x > 50');
     await page.mouse.up();
-    await expect.poll(() => gameProp(page, (g) => Math.abs(g.player.body.velocity.x)), { timeout: 3000 }).toBeLessThan(1);
+    await until(page, 'Math.abs(g.player.body.velocity.x) < 1');
     expect(errors).toEqual([]);
   });
 });

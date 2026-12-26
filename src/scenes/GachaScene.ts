@@ -7,8 +7,8 @@ import {
   dayNumber, PULL10_COST, PULL_COST, RARITIES, RARITY_LABEL, type PullResult, type Rarity, type RarityPools,
 } from '../data/gacha';
 import {
-  ALL_BANNER, BANNERS, bannerById, bannerIndex, bannerProgress, bannerTop, buildBannerPools, effectiveRates, featuredOf, FORMS_BANNER,
-  formsProgress, loadBannerState, PITY, pityLeft, pityOf, poolIds, pullBanner, rememberBanner, saveBannerState,
+  ALL_BANNER, BANNER_ROWS, BANNERS, bannerById, bannerIndex, bannerShort, bannerVertical, bannerProgress, bannerTop, buildBannerPools, effectiveRates, featuredOf, FORMS_BANNER,
+  formsProgress, loadBannerState, pityLeft, pityOf, poolIds, pullBanner, rememberBanner, saveBannerState,
 } from '../data/gachaBanners';
 import { FORM_REGIONS, FORM_REGION_LABEL } from '../data/regionalForms';
 import { loadHistory, pushHistory, type HistoryEntry } from '../data/gachaHistory';
@@ -21,10 +21,11 @@ import { takeKonamiShiny } from '../data/easterEggs';
 import { sparkle } from '../ui/sparkle';
 import { typeColor, typeNameEs } from '../data/types';
 import { cry, sfx } from '../ui/audio';
-import { ARROW, addTypeChip, drawBox, fadeIn, FONT, goTo, hex, RARITY_COLORS } from '../ui/theme';
+import { ARROW, addTypeChip, fadeIn, FONT, goTo, hex, lowFx, RARITY_COLORS } from '../ui/theme';
 import { fitTextLine, setFitLine } from '../ui/fitText';
 import { mobileUi } from '../ui/uiScale';
-import { addMenuBackdrop } from '../ui/art/landscape';
+import { addGachaHall, addMarquee, addPoster, BTN_LOOK, drawPanel, drawPixButton, type PixButtonLook } from '../ui/art/gachaHall';
+import { addIcon, iconKey } from '../ui/art/icons';
 import { NavInput, PadButtons } from '../ui/nav';
 import { bakeBannerArt, bannerKey } from '../ui/art/bannerArt';
 import { BANNER_COLORS } from '../ui/art/bannerEmblems';
@@ -32,15 +33,25 @@ import { addBurst, addMachineIdle, addRays, bakeGachaArt, ballKey, CRANK_KEY, MA
 
 /** Tickets que devuelve una tirada repetida. */
 /** Tickets que devuelve un repetido: menos que una tirada (si no, tirar daría tickets gratis). */
-const DUPLICATE_REFUND = Math.max(1, Math.round(PULL_COST * 0.3));
-const BTN = { w: 176, h: 50, y: 470, gap: 14 };
+const DUPLICATE_REFUND = Math.max(1, Math.round(PULL_COST * 0.5));
+/** Botones (diseño 960×640): el ancho de cada uno, de izquierda a derecha. */
+const BTN = { x: 380, y: 497, h: 56, gap: 14, w: [196, 214, 126] };
 /** Máquina: posición (diseño 960×640) y escala de sus píxeles. */
-const MAC = { x: 190, y: 330, s: 3 };
+const MAC = { x: 190, y: 344, s: 3 };
+/** Color de cada rareza para letras sobre fondo oscuro. */
+const LIGHT_RARITY: Record<Rarity, number> = { common: 0xc8d0dc, rare: 0x7ac0ff, epic: 0xd49aff, ultra: 0xff9ad0, legendary: 0xffd34d };
 const RANK = (r: Rarity) => RARITIES.indexOf(r);
 
 type Phase = 'menu' | 'anim' | 'result';
-/** Ficha del banner (diseño 960×640): arriba a la derecha, con las pestañas de los banners abajo. */
-const CARD = { x: 380, y: 104, w: 564, h: 170, tabY: 252, tabGap: 46 };
+/** Lo que se espera a las imágenes de una tirada, como mucho (ms). */
+const LOAD_WAIT_MS = 8000;
+/** Selector de región (diseño 960×640): un botón por región, con su emblema y su nombre, en dos filas. */
+const PICK = { x: 380, w: 564, rowY: 92, rowH: 36, gap: 6 };
+/** Cartel de la región elegida (con su destacado a la derecha), historial y mensajes, debajo del selector. */
+const CARD = { x: 380, y: 180, w: 564, h: 196 };
+const STAR = { x: 812, y: 268, r: 92 };
+const HIST = { y: 384, h: 52 };
+const MSG_Y = 451;
 /** Distancia mínima (px) para que un deslizamiento en la ficha cambie de banner (táctil). */
 const SWIPE = 50;
 
@@ -64,11 +75,11 @@ interface Reveal {
 export class GachaScene extends Phaser.Scene {
   private bannerPools: Record<string, RarityPools> | null = null;
   private bannerId = ALL_BANNER;
-  /** Qué fila manejan el teclado y el mando: la ficha del banner o los botones. */
+  /** Qué fila manejan el teclado y el mando: el selector de región o los botones. */
   private focus: 'banner' | 'buttons' = 'buttons';
-  private cardBg!: Phaser.GameObjects.Graphics;
+  private cardBg?: Phaser.GameObjects.Image;
   private cardLayer?: Phaser.GameObjects.Container;
-  private tabs: { img: Phaser.GameObjects.Image; frame: Phaser.GameObjects.Graphics }[] = [];
+  private tabs: { id: string; x: number; y: number; w: number; frame: Phaser.GameObjects.Graphics; img: Phaser.GameObjects.Image; label: Phaser.GameObjects.Text }[] = [];
   private ratesText!: Phaser.GameObjects.Text;
   private pad?: PadButtons;
   private keyQ?: Phaser.Input.Keyboard.Key;
@@ -76,7 +87,7 @@ export class GachaScene extends Phaser.Scene {
   private swipeX: number | null = null;
   /** Sube al cambiar de banner: un destacado que llega tarde de otro banner no se pinta. */
   private cardToken = 0;
-  private buttons: { box: Phaser.GameObjects.Container; bg: Phaser.GameObjects.Graphics; arrow: Phaser.GameObjects.Text }[] = [];
+  private buttons: { box: Phaser.GameObjects.Container; bg: Phaser.GameObjects.Graphics; arrow: Phaser.GameObjects.Text; label: Phaser.GameObjects.Text; sub?: Phaser.GameObjects.Text; icon?: Phaser.GameObjects.Image; cost: number; w: number; look: PixButtonLook }[] = [];
   private actions: (() => void)[] = [];
   private selected = 0;
   private phase: Phase = 'menu';
@@ -114,59 +125,58 @@ export class GachaScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => (this.alive = false));
     fadeIn(this);
     fitDesign(this);
-    addMenuBackdrop(this);
+    addGachaHall(this, MAC.x);
     bakeGachaArt(this);
     bakeBannerArt(this);
     this.tweens.timeScale = 1;
 
-    this.add.text(480, 40, 'Gacha', { fontFamily: FONT, fontSize: '48px', fontStyle: 'bold', color: '#ffd34d' }).setOrigin(0.5).setStroke('#2b3a67', 10);
+    addMarquee(this, MAC.x, 84, 250, 74, 'Gacha');
 
     // Máquina de bolas con su manivela
     this.machine = this.add.image(MAC.x, MAC.y, MACHINE_KEY).setScale(MAC.s);
     const left = MAC.x - (MACHINE.w * MAC.s) / 2;
     const top = MAC.y - (MACHINE.h * MAC.s) / 2;
     this.crank = this.add.image(left + MACHINE.crankX * MAC.s, top + MACHINE.crankY * MAC.s, CRANK_KEY).setScale(MAC.s);
-    this.tweens.add({ targets: this.machine, y: MAC.y - 3, duration: 1600, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     addMachineIdle(this, this.machine, MAC.s);
 
     // Tickets y desbloqueados
-    drawBox(this.add.graphics(), 690, 14, 254, 80, { radius: 12 });
-    this.ticketsText = this.add.text(924, 40, '', { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: '#b8860b' }).setOrigin(1, 0.5);
-    this.ownedText = this.add.text(924, 70, '', { fontFamily: FONT, fontSize: '16px', color: '#4a5578' }).setOrigin(1, 0.5);
+    drawPanel(this.add.graphics(), 752, 42, 192, 42, 0x2a1f4a, 0x1a1626, 0xe0a82e);
+    this.add.image(774, 63, iconKey('ticket')).setDisplaySize(28, 28);
+    this.ticketsText = this.add.text(794, 63, '', { fontFamily: FONT, fontSize: '22px', fontStyle: 'bold', color: '#ffd34d' }).setOrigin(0, 0.5);
+    this.ownedText = this.add.text(934, 64, '', { fontFamily: FONT, fontSize: '13px', color: '#d8ccf4' }).setOrigin(1, 0.5);
 
-    // Ficha del banner (se rellena al cargar la lista de especies), pestañas e historial
-    this.cardBg = this.add.graphics();
+    // Selector de región, cartel de la elegida (se rellena al cargar la lista de especies) e historial
+    this.cardBg = undefined;
     this.drawCardBg();
+    fitTextLine(this.add.text(PICK.x + 2, 66, '¿De qué región quieres tirar?', { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#fff6d8' }).setOrigin(0, 0.5).setStroke('#1a1626', 5), 360, 12);
     this.buildTabs();
-    drawBox(this.add.graphics(), 380, 282, 564, 76, { radius: 12 });
-    this.add.text(398, 296, 'Últimas tiradas', { fontFamily: FONT, fontSize: '16px', fontStyle: 'bold', color: '#2b3a67' }).setOrigin(0, 0.5);
+    drawPanel(this.add.graphics(), CARD.x, HIST.y, CARD.w, HIST.h, 0x2a1f4a, 0x1a1626, 0x5a4a8c);
+    this.add.text(396, HIST.y + HIST.h / 2, 'Últimas\ntiradas', { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: '#d8ccf4' }).setOrigin(0, 0.5);
 
-    // Mensajes
-    drawBox(this.add.graphics(), 380, 366, 564, 64, { radius: 12 });
+    // Mensajes: una línea suelta, sin cuadro
     this.message = this.add
-      .text(662, 398, 'Cargando…', { fontFamily: FONT, fontSize: '19px', color: '#2b3a67', align: 'center', wordWrap: { width: 540 } })
-      .setOrigin(0.5);
+      .text(662, MSG_Y, 'Cargando…', { fontFamily: FONT, fontSize: '17px', color: '#fff6d8', align: 'center' })
+      .setOrigin(0.5).setStroke('#1a1626', 4);
 
     // Botones: x1, x10 y volver
-    const bx = (i: number) => 380 + BTN.w / 2 + i * (BTN.w + BTN.gap);
-    this.buildButton(`x1 · ${PULL_COST}`, bx(0), () => this.doPull(1));
-    this.buildButton(`x10 · ${PULL10_COST}`, bx(1), () => this.doPull(10));
-    this.buildButton('Volver', bx(2), () => this.goBack());
+    this.buildButton('Tirar 1 vez', BTN_LOOK.blue, () => this.doPull(1), PULL_COST);
+    this.buildButton('Tirar 10 veces', BTN_LOOK.gold, () => this.doPull(10), PULL10_COST);
+    this.buildButton('Volver', BTN_LOOK.grey, () => this.goBack());
     this.actions = [() => this.doPull(1), () => this.doPull(10), () => this.goBack()];
 
-    // Probabilidades del banner elegido (se rellenan al cargar)
-    this.ratesText = this.add.text(662, 522, '', { fontFamily: FONT, fontSize: '15px', color: '#ffffff' }).setOrigin(0.5).setShadow(1, 1, '#101828', 0);
-    this.add
-      .text(662, 546, `x10: al menos un Épico o mejor · Repetido: +${DUPLICATE_REFUND} tickets`, {
+    // Probabilidades de la región elegida (se rellenan al cargar)
+    this.ratesText = this.add.text(662, 543, '', { fontFamily: FONT, fontSize: '15px', color: '#ffffff' }).setOrigin(0.5).setShadow(1, 1, '#101828', 0);
+    fitTextLine(this.add
+      .text(662, 564, `Con 10 veces, al menos un Épico o mejor · Repetido: +${DUPLICATE_REFUND} tickets`, {
         fontFamily: FONT, fontSize: '14px', color: '#ffd34d',
       })
-      .setOrigin(0.5).setShadow(1, 1, '#101828', 0);
+      .setOrigin(0.5).setShadow(1, 1, '#101828', 0), 560, 10);
     addHelpBar(
       this, 480, 616,
-      'Flechas o ratón: elegir · Arriba y luego ←/→, o Q/E: cambiar de banner · Enter o clic: tirar · Esc: volver',
+      'Flechas o ratón: elegir · Q/E: cambiar de región · Enter o clic: tirar · Esc: volver',
       { fontFamily: FONT, fontSize: '14px', color: '#ffffff' },
-      'Toca una pestaña o desliza la ficha para cambiar de banner · Toca x1 o x10 para tirar',
-    ).setAlpha(0.6);
+      'Toca una región y luego Tirar · También puedes deslizar la ficha para cambiar de región',
+    ).setAlpha(0.8);
 
     this.nav = new NavInput(this);
     this.pad = new PadButtons(this);
@@ -175,7 +185,7 @@ export class GachaScene extends Phaser.Scene {
     this.keyE = kb?.addKey(Phaser.Input.Keyboard.KeyCodes.E, false);
     this.keyQ?.reset();
     this.keyE?.reset();
-    // Clic en cualquier sitio cierra el resultado; deslizar sobre la ficha cambia de banner (táctil y ratón)
+    // Clic en cualquier sitio cierra el resultado; deslizar sobre la ficha cambia de región (táctil y ratón)
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (this.phase === 'result') return this.closeResult();
       this.swipeX = this.inCard(p) ? p.x : null;
@@ -190,14 +200,15 @@ export class GachaScene extends Phaser.Scene {
     this.select(0);
     this.refreshHud();
     this.loadIndex().catch((err) => {
-      this.message.setText('No se pudo cargar la lista de Pokémon.\nEjecuta: node scripts/buildSpeciesIndex.mjs\n' + String(err));
+      console.warn('[Poké Chronicles] gacha sin lista de Pokémon (node scripts/buildSpeciesIndex.mjs):', err);
+      this.say('No se ha podido cargar la lista de Pokémon. Vuelve a entrar para reintentarlo');
     });
   }
 
   private async loadIndex() {
     this.bannerPools = buildBannerPools(await loadCollectionIndex());
     if (!this.alive) return;
-    this.message.setText('Elige banner y gira la manivela: cada Poké Ball es una rareza');
+    this.say('Elige región y gira la manivela');
     this.buildBannerCard();
     this.buildHistory();
   }
@@ -206,7 +217,12 @@ export class GachaScene extends Phaser.Scene {
     return this.bannerPools?.[this.bannerId] ?? null;
   }
 
-  // --- Banners ---
+  /** Mensaje de una línea: baja de letra si no cabe. */
+  private say(text: string) {
+    setFitLine(this.message, text, CARD.w - 28, 11);
+  }
+
+  // --- Regiones (banners) ---
 
   private inCard(p: Phaser.Input.Pointer): boolean {
     // Las coordenadas del puntero están en pantalla; la cámara de fitDesign las pasa a diseño
@@ -215,49 +231,53 @@ export class GachaScene extends Phaser.Scene {
   }
 
   private drawCardBg() {
-    this.cardBg.clear();
-    drawBox(this.cardBg, CARD.x, CARD.y, CARD.w, CARD.h, {
-      radius: 12, selected: this.focus === 'banner', border: BANNER_COLORS[this.bannerId],
-    });
+    const color = BANNER_COLORS[this.bannerId];
+    if (this.cardBg?.getData('color') !== color) {
+      this.cardBg?.destroy();
+      this.cardBg = addPoster(this, CARD.x, CARD.y, CARD.w, CARD.h, color, STAR.x - CARD.x, STAR.y - CARD.y).setDepth(-1).setData('color', color);
+    }
+    this.paintTabs();
   }
 
-  /** Pestañas: el emblema pixel art de cada banner; se tocan o se pulsan con el ratón. */
+  /** Un botón por región, con su emblema y su nombre. Antes eran once iconos sin rótulo y nadie sabía que eran regiones. */
   private buildTabs() {
-    const x0 = CARD.x + CARD.w / 2 - ((BANNERS.length - 1) * CARD.tabGap) / 2;
-    BANNERS.forEach((b, i) => {
-      const x = x0 + i * CARD.tabGap;
-      const frame = this.add.graphics();
-      const img = this.add.image(x, CARD.tabY, bannerKey(b.id)).setScale(2);
-      // Zona de toque de 44×44 px (la textura mide 16: en sus píxeles, 22)
-      // Móvil: todo el hueco entre pestañas (46 de diseño) y más alta, porque en pantalla se ve a ~0,6
-      const hit = mobileUi() ? new Phaser.Geom.Rectangle(-3.5, -10, 23, 36) : new Phaser.Geom.Rectangle(-3, -3, 22, 22);
-      img.setInteractive(hit, Phaser.Geom.Rectangle.Contains);
-      img.input!.cursor = 'pointer';
-      let downX: number | null = null;
-      img.on('pointerdown', (p: Phaser.Input.Pointer) => (downX = p.x));
-      img.on('pointerup', (p: Phaser.Input.Pointer) => {
-        const from = downX;
-        downX = null;
-        // Si era un deslizamiento lo hace la ficha
-        if (from === null || Math.abs(p.x - from) >= SWIPE || this.phase !== 'menu') return;
-        this.setBanner(b.id);
+    BANNER_ROWS.forEach((row, r) => {
+      const w = (PICK.w - PICK.gap * (row.length - 1)) / row.length;
+      const y = PICK.rowY + r * (PICK.rowH + PICK.gap);
+      row.forEach((b, i) => {
+        const x = PICK.x + i * (w + PICK.gap);
+        const frame = this.add.graphics();
+        const img = this.add.image(x + 16, y + PICK.rowH / 2, bannerKey(b.id)).setScale(1.25);
+        const label = fitTextLine(
+          this.add.text(x + 29, y + PICK.rowH / 2, bannerShort(b), { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0, 0.5),
+          w - 33, 10,
+        );
+        const zone = this.add.zone(x + w / 2, y + PICK.rowH / 2, w + PICK.gap, PICK.rowH + PICK.gap).setInteractive({ cursor: 'pointer' });
+        zone.on('pointerover', () => this.paintTabs(b.id));
+        zone.on('pointerout', () => this.paintTabs());
+        zone.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
+          ev?.stopPropagation?.();
+          if (this.phase === 'result') return this.closeResult();
+          this.setBanner(b.id);
+        });
+        this.tabs.push({ id: b.id, x, y, w, frame, img, label });
       });
-      this.tabs.push({ img, frame });
     });
     this.paintTabs();
   }
 
-  private paintTabs() {
-    const cur = bannerIndex(this.bannerId);
-    this.tabs.forEach(({ img, frame }, i) => {
-      const sel = i === cur;
-      frame.clear();
-      if (sel) {
-        frame.fillStyle(0xffffff, 1).fillRect(img.x - 21, img.y - 21, 42, 42);
-        frame.lineStyle(4, BANNER_COLORS[BANNERS[i].id] ?? 0x2b3a67, 1).strokeRect(img.x - 21, img.y - 21, 42, 42);
-      }
-      img.setScale(sel ? 2.25 : 2).setAlpha(sel ? 1 : 0.75);
-    });
+  private paintTabs(hover?: string) {
+    for (const t of this.tabs) {
+      const sel = t.id === this.bannerId;
+      const over = !sel && t.id === hover && this.phase === 'menu';
+      // El elegido va en dorado; con el foco del teclado o el mando en esta fila, además con marco blanco
+      const rim = sel && this.focus === 'banner' ? 0xffffff : sel ? 0xfff0a8 : over ? 0xffd34d : 0x5a4a8c;
+      t.frame.clear();
+      if (sel && this.focus === 'banner') drawPanel(t.frame, t.x - 3, t.y - 3, t.w + 6, PICK.rowH + 6, 0xffffff);
+      drawPanel(t.frame, t.x, t.y, t.w, PICK.rowH, sel ? 0xffc83a : over ? 0x4a3a78 : 0x32265a, 0x1a1626, rim);
+      t.label.setColor(sel ? '#4a2a1e' : '#ffffff');
+      t.img.setAlpha(sel || over ? 1 : 0.9);
+    }
   }
 
   private changeBanner(step: number) {
@@ -271,9 +291,9 @@ export class GachaScene extends Phaser.Scene {
     rememberBanner(id);
     sfx('select');
     this.drawCardBg();
-    this.paintTabs();
     this.buildBannerCard();
-    this.message.setText(`Banner ${bannerById(id)!.name}: solo salen Pokémon de este banner`);
+    const b = bannerById(id)!;
+    this.say(b.kind === 'all' ? 'Todas: puede salir cualquier Pokémon' : b.kind === 'forms' ? 'Formas regionales: de Alola, Galar, Hisui y Paldea' : `${b.name}: solo salen Pokémon de esta región`);
   }
 
   /** Contenido de la ficha: emblema, nombre, progreso X/Y, garantías, destacado de hoy y probabilidades. */
@@ -283,28 +303,33 @@ export class GachaScene extends Phaser.Scene {
     const pools = this.pools;
     const banner = bannerById(this.bannerId)!;
     const parts: Phaser.GameObjects.GameObject[] = [];
-    const navy = '#2b3a67';
-    const soft = '#4a5578';
-    const midY = 168;
+    const midY = STAR.y;
+    const X = 418;
+    const END = STAR.x - STAR.r;
+    const text = (x: number, y: number, str: string, size: number, color = '#ffffff', bold = false) =>
+      this.add.text(x, CARD.y + y, str, { fontFamily: FONT, fontSize: `${size}px`, fontStyle: bold ? 'bold' : '', color }).setOrigin(0, 0.5).setStroke('#1a1626', bold ? 5 : 4);
 
     // Flechas (ratón y táctil): triángulos dibujados con zona de toque alta
     const arrow = (x: number, dir: -1 | 1) => {
       const g = this.add.graphics();
-      g.fillStyle(0x2b3a67, 1).fillTriangle(x - 6 * dir, midY, x + 6 * dir, midY - 12, x + 6 * dir, midY + 12);
-      const zone = this.add.zone(x, midY, mobileUi() ? 56 : 40, 100).setInteractive({ cursor: 'pointer' });
+      // La punta mira hacia fuera (estaban al revés: la de la izquierda apuntaba a la derecha)
+      g.fillStyle(0x1a1626, 1).fillTriangle(x + 11 * dir, midY, x - 9 * dir, midY - 19, x - 9 * dir, midY + 19);
+      g.fillStyle(0xffd34d, 1).fillTriangle(x + 6 * dir, midY, x - 6 * dir, midY - 12, x - 6 * dir, midY + 12);
+      const zone = this.add.zone(x, midY, mobileUi() ? 56 : 40, 150).setInteractive({ cursor: 'pointer' });
       zone.on('pointerdown', (_p: unknown, _x: unknown, _y: unknown, ev: Phaser.Types.Input.EventData) => {
         ev?.stopPropagation?.();
         if (this.phase === 'menu') this.changeBanner(dir);
       });
       parts.push(g, zone);
     };
-    arrow(CARD.x + 16, -1);
-    arrow(CARD.x + CARD.w - 16, 1);
+    arrow(CARD.x + 22, -1);
+    arrow(CARD.x + CARD.w - 22, 1);
 
-    parts.push(this.add.image(452, midY - 4, bannerKey(banner.id)).setScale(4));
-    parts.push(this.add.text(500, 124, banner.name, { fontFamily: FONT, fontSize: '24px', fontStyle: 'bold', color: navy }).setOrigin(0, 0.5));
+    const badge = drawPanel(this.add.graphics(), X, CARD.y + 16, 44, 44, 0x2a1f4a, 0x1a1626, 0xffd34d);
+    parts.push(badge, this.add.image(X + 22, CARD.y + 38, bannerKey(banner.id)).setScale(2));
+    parts.push(fitTextLine(text(X + 54, 38, banner.name, 32, '#ffffff', true), END - X - 54, 14));
     if (!pools) {
-      parts.push(this.add.text(500, 152, 'Cargando…', { fontFamily: FONT, fontSize: '15px', color: soft }).setOrigin(0, 0.5));
+      parts.push(text(X, 80, 'Cargando…', 16));
       this.cardLayer = this.add.container(0, 0, parts);
       return;
     }
@@ -315,40 +340,35 @@ export class GachaScene extends Phaser.Scene {
     const bar = this.add.graphics();
     // Móvil: barra más corta para que la cifra quepa con letra legible (si no, se encogía a 6 px reales)
     const mob = mobileUi();
-    const bw = mob ? 130 : 190;
-    bar.fillStyle(0x2b3a67, 1).fillRect(500, 144, bw + 4, 14);
-    bar.fillStyle(0xe4e4ec, 1).fillRect(502, 146, bw, 10);
+    const bw = mob ? 120 : 170;
+    drawPanel(bar, X, CARD.y + 70, bw + 6, 18, 0x2a1f4a);
     const frac = prog.total > 0 ? prog.got / prog.total : 0;
-    bar.fillStyle(prog.got === prog.total ? 0xffd34d : 0x58b048, 1).fillRect(502, 146, Math.round(bw * frac), 10);
-    // Los textos de la ficha acaban antes del destacado (x 862 ± 44 con sus rayos): con letra de móvil lo pisaban
-    const TXT_END = 862 - 46;
+    bar.fillStyle(prog.got === prog.total ? 0xffd34d : 0x6ad05a, 1).fillRect(X + 4, CARD.y + 74, Math.max(prog.got ? 4 : 0, Math.round((bw - 2) * frac)), 10);
+    bar.fillStyle(0xffffff, 0.45).fillRect(X + 4, CARD.y + 74, Math.round((bw - 2) * frac), 2);
+    // Los textos acaban antes del destacado: con letra de móvil lo pisaban
     const minFit = mob ? 15 : 9;
-    const progX = 500 + bw + 12;
-    parts.push(bar, fitTextLine(this.add.text(progX, 151, mob ? `${prog.got}/${prog.total}` : `${prog.got}/${prog.total} conseguidos`, { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: navy }).setOrigin(0, 0.5), TXT_END - progX, minFit));
+    const progX = X + bw + 14;
+    parts.push(bar, fitTextLine(text(progX, 80, mob ? `${prog.got}/${prog.total}` : `${prog.got}/${prog.total} tuyos`, 16, '#ffffff', true), END - progX, minFit));
 
-    // Garantías de este banner
+    // Garantías de esta región (cada una lleva su cuenta)
     const top = bannerTop(pools);
     const left = pityLeft(pityOf(loadBannerState(), banner.id), top);
-    const pity = mob
-      ? (left.top !== null ? `${RARITY_LABEL[top]} en ${left.top} · Épico en ${left.epic}` : `Épico o mejor en ${left.epic}`)
-      : left.top !== null
-        ? `Garantía: ${RARITY_LABEL[top]} en ${left.top} · Épico o mejor en ${left.epic}`
-        : `Garantía: Épico o mejor en ${left.epic} (sin legendarios)`;
-    parts.push(fitTextLine(this.add.text(500, 176, pity, { fontFamily: FONT, fontSize: '14px', color: navy }).setOrigin(0, 0.5), TXT_END - 500, minFit));
-
-    // Qué hay en el banner
+    const line = (y: number, str: string, size: number, color?: string) => fitTextLine(text(X, y, str, size, color), END - X, minFit);
+    parts.push(line(107, left.top !== null ? `${RARITY_LABEL[top]} seguro en ${left.top} tiradas` : 'En esta región no hay legendarios', 16, '#ffe890'));
+    parts.push(line(129, `Épico o mejor en ${left.epic} ${left.epic === 1 ? 'tirada' : 'tiradas'}`, 16));
+    // Qué puede salir
     let info: string;
     if (banner.id === FORMS_BANNER) {
       const fp = formsProgress(pools, owned);
       info = FORM_REGIONS.map((r) => `${FORM_REGION_LABEL[r]} ${fp[r].got}/${fp[r].total}`).join(' · ');
     } else if (banner.kind === 'region') info = `Pokédex n.º ${banner.first}-${banner.last} · ${poolIds(pools).length} Pokémon`;
     else info = `Todas las regiones y formas · ${poolIds(pools).length} Pokémon`;
-    parts.push(fitTextLine(this.add.text(500, 220, info, { fontFamily: FONT, fontSize: '13px', color: soft }).setOrigin(0, 0.5), TXT_END - 500, minFit));
-    const featText = this.add.text(500, 198, '', { fontFamily: FONT, fontSize: '14px', color: soft }).setOrigin(0, 0.5);
+    parts.push(line(173, info, 13, '#e8e0ff'));
+    const featText = text(X, 151, '', 15);
     parts.push(featText);
     this.cardLayer = this.add.container(0, 0, parts);
 
-    // Probabilidades reales del banner (sin las rarezas que no tiene)
+    // Probabilidades reales de la región (sin las rarezas que no tiene)
     const er = effectiveRates(pools);
     this.ratesText.setText(RARITIES.filter((r) => er[r] > 0).map((r) => `${RARITY_LABEL[r]} ${er[r]}%`).join(' · '));
 
@@ -359,28 +379,45 @@ export class GachaScene extends Phaser.Scene {
       .then(async (card) => {
         const key = await this.loadSprite(card, false);
         if (!this.alive || token !== this.cardToken || !this.cardLayer?.active) return;
-        fitTextLine(featText.setText(`Destacado de hoy: ${capitalize(card.name)} (${RARITY_LABEL[top]})`), TXT_END - 500, 9);
-        this.cardLayer.add(addRays(this, 862, midY - 10, RARITY_COLORS[top], 44, 10));
-        if (key) this.cardLayer.add(this.add.image(862, midY - 10, key).setDisplaySize(72, 72));
+        fitTextLine(featText.setText(`Estrella de hoy: ${capitalize(card.name)}`), END - X, minFit);
+        if (!key) return;
+        const img = this.add.image(STAR.x, STAR.y - 6, key).setDisplaySize(176, 176);
+        this.cardLayer.add(img);
+        if (!lowFx()) this.tweens.add({ targets: img, y: STAR.y - 12, duration: 1500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       })
       .catch(() => undefined);
   }
 
   private refreshHud() {
     // Saldos grandes (999999): bajan de letra en vez de salirse del cuadro
-    setFitLine(this.ticketsText, `Tickets: ${loadTickets()}`, 924 - 704, 12);
-    setFitLine(this.ownedText, `Desbloqueados: ${loadUnlocked().length}`, 924 - 704, 11);
+    setFitLine(this.ticketsText, `${loadTickets()}`, 70, 12);
+    setFitLine(this.ownedText, `Tienes ${loadUnlocked().length}`, 76, 9);
+    // Lo que no puedes pagar sale apagado, con lo que falta
+    const have = loadTickets();
+    for (const b of this.buttons) {
+      if (!b.cost) continue;
+      const ok = have >= b.cost;
+      b.label.setAlpha(ok ? 1 : 0.5);
+      b.sub?.setText(ok ? `${b.cost} tickets` : `Te faltan ${b.cost - have}`).setColor(ok ? '#fff6d8' : '#ffb0a8');
+      // El ticket va pegado a la izquierda de su texto, mida lo que mida
+      if (b.sub) b.icon?.setAlpha(ok ? 1 : 0.5).setX(12 - b.sub.width / 2 - 14);
+    }
   }
 
   // --- Botones ---
 
-  private buildButton(text: string, x: number, action: () => void) {
+  private buildButton(text: string, look: PixButtonLook, action: () => void, cost = 0) {
     const i = this.buttons.length;
+    const w = BTN.w[i];
+    const x = BTN.x + BTN.w.slice(0, i).reduce((a, b) => a + b + BTN.gap, 0) + w / 2;
     const bg = this.add.graphics();
-    const label = this.add.text(8, 0, text, { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#2b3a67' }).setOrigin(0.5);
-    const arrow = this.add.text(-BTN.w / 2 + 12, 0, ARROW, { fontFamily: FONT, fontSize: '18px', color: '#2b3a67' }).setOrigin(0, 0.5);
-    const box = this.add.container(x, BTN.y, [bg, label, arrow]).setSize(BTN.w, BTN.h);
-    box.setInteractive(new Phaser.Geom.Rectangle(0, 0, BTN.w, BTN.h), Phaser.Geom.Rectangle.Contains);
+    const label = fitTextLine(this.add.text(0, cost ? -12 : -3, text, { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#1a1626', 5), w - 44, 12);
+    // Lo que cuesta, con su palabra: «x1 · 10» no se entendía
+    const sub = cost ? this.add.text(12, 10, `${cost} tickets`, { fontFamily: FONT, fontSize: '15px', color: '#fff6d8' }).setOrigin(0.5).setStroke('#1a1626', 4) : undefined;
+    const icon = cost ? this.add.image(0, 10, iconKey('ticket')).setDisplaySize(20, 20) : undefined;
+    const arrow = this.add.text(-w / 2 + 10, -3, ARROW, { fontFamily: FONT, fontSize: '18px', color: '#ffffff' }).setOrigin(0, 0.5).setStroke('#1a1626', 4);
+    const box = this.add.container(x, BTN.y, [bg, label, ...(sub ? [sub] : []), ...(icon ? [icon] : []), arrow]).setSize(w, BTN.h);
+    box.setInteractive(new Phaser.Geom.Rectangle(0, 0, w, BTN.h), Phaser.Geom.Rectangle.Contains);
     box.input!.cursor = 'pointer';
     box.on('pointerover', () => {
       if (this.phase !== 'menu') return;
@@ -396,17 +433,17 @@ export class GachaScene extends Phaser.Scene {
       this.select(i);
       action();
     });
-    this.buttons.push({ box, bg, arrow });
+    this.buttons.push({ box, bg, arrow, label, sub, icon, cost, w, look });
   }
 
   private select(i: number) {
     this.selected = i;
-    this.buttons.forEach(({ box, bg, arrow }, k) => {
+    this.buttons.forEach(({ box, bg, arrow, w, look }, k) => {
       const sel = k === i && this.focus === 'buttons';
       bg.clear();
-      drawBox(bg, -BTN.w / 2, -BTN.h / 2, BTN.w, BTN.h, { selected: sel });
+      drawPixButton(bg, w, BTN.h, look, sel);
       arrow.setVisible(sel);
-      box.setScale(sel ? 1.04 : 1);
+      box.setScale(sel ? 1.03 : 1);
     });
   }
 
@@ -421,16 +458,16 @@ export class GachaScene extends Phaser.Scene {
 
   private buildHistory() {
     this.historyLayer?.destroy();
-    const list = loadHistory();
+    const list = loadHistory().slice(0, 10); // las que caben en la fila
     const parts: Phaser.GameObjects.GameObject[] = [];
     if (list.length === 0) {
-      parts.push(this.add.text(662, 330, 'Todavía no has tirado', { fontFamily: FONT, fontSize: '15px', color: '#7a849e' }).setOrigin(0.5));
+      parts.push(this.add.text(700, HIST.y + HIST.h / 2, 'Todavía no has tirado', { fontFamily: FONT, fontSize: '15px', color: '#b8a8e0' }).setOrigin(0.5));
     }
     list.forEach((e: HistoryEntry, i) => {
-      const x = 410 + i * 44;
-      const y = 332;
+      const x = 508 + i * 44;
+      const y = HIST.y + HIST.h / 2 + 2;
       parts.push(this.add.image(x, y, ballKey(e.rarity)).setScale(2));
-      if (e.shiny) parts.push(this.add.text(x + 12, y - 16, '★', { fontFamily: FONT, fontSize: '14px', color: '#ffd34d' }).setStroke('#2b3a67', 3));
+      if (e.shiny) parts.push(addIcon(this, x + 17, y - 12, 'star', 1));
       // El sprite tapa la bola cuando carga (si ya estaba en caché, al momento)
       void fetchPokemonCard(e.id)
         .then((card) => this.loadSprite(card, e.shiny))
@@ -495,18 +532,20 @@ export class GachaScene extends Phaser.Scene {
   private doPull(n: 1 | 10, confirmed = false) {
     if (this.phase !== 'menu' || this.leaving) return;
     if (!this.pools) {
-      this.message.setText('La lista de Pokémon aún no está lista');
+      this.say('La lista de Pokémon aún no está lista');
       return;
     }
     const cost = n === 1 ? PULL_COST : PULL10_COST;
     if (loadTickets() < cost) {
-      this.message.setText(`Te faltan tickets (hacen falta ${cost}). Se ganan jugando partidas`);
+      this.say(`Te faltan ${cost - loadTickets()} tickets. Se ganan en cualquier partida`);
       return;
     }
     if (!confirmed) {
       if (this.confirmOpen) return;
       this.confirmOpen = true;
-      const ok = openConfirm(this, confirmText(n === 1 ? '1 tirada' : '10 tiradas', cost, 'tickets'), (yes) => {
+      const b = bannerById(this.bannerId)!;
+      const where = b.kind === 'all' ? 'de todas las regiones' : b.kind === 'forms' ? 'de Formas regionales' : `de ${b.name}`;
+      const ok = openConfirm(this, confirmText(`${n === 1 ? '1 tirada' : '10 tiradas'} ${where}`, cost, 'tickets'), (yes) => {
         this.confirmOpen = false;
         // El mando que se usó en el cuadro no cuenta aquí como pulsación nueva
         this.nav = new NavInput(this);
@@ -516,11 +555,11 @@ export class GachaScene extends Phaser.Scene {
       return;
     }
     if (!spendTickets(cost)) {
-      this.message.setText(`Te faltan tickets (hacen falta ${cost}). Se ganan jugando partidas`);
+      this.say(`Te faltan ${cost - loadTickets()} tickets. Se ganan en cualquier partida`);
       return;
     }
     const owned = new Set(loadUnlocked());
-    // Garantía del banner: se guarda con la tirada (antes de animarla)
+    // Garantía de la región: se guarda con la tirada (antes de animarla)
     const state = loadBannerState();
     const { results, pity } = pullBanner(Math.random, this.pools, owned, pityOf(state, this.bannerId), n);
     state.banners[this.bannerId] = pity;
@@ -529,14 +568,16 @@ export class GachaScene extends Phaser.Scene {
     const reveals = this.resolve(results);
     this.refreshHud();
     this.phase = 'anim';
-    this.message.setText(n === 1 ? '…' : '¡Diez bolas!');
+    this.say(n === 1 ? '…' : '¡Diez bolas!');
     // Las imágenes se piden ya, mientras gira la manivela
-    const loaded = Promise.all(
+    const all = Promise.all(
       reveals.map(async (r) => {
         r.card = await fetchPokemonCard(r.res.speciesId).catch(() => undefined);
         if (r.card) r.key = await this.loadSprite(r.card, r.shiny);
       }),
     );
+    // Con mala conexión no se queda esperando: pasado el tope se enseña la bola en vez del dibujo
+    const loaded = Promise.race([all, new Promise((r) => setTimeout(r, LOAD_WAIT_MS))]);
     const best = reveals.reduce((a, b) => (RANK(b.res.rarity) > RANK(a.res.rarity) ? b : a));
     this.playMachine(best.res.rarity, () => {
       void loaded.then(() => {
@@ -617,7 +658,7 @@ export class GachaScene extends Phaser.Scene {
     if (r.shiny) for (let k = 0; k < 4; k++) this.time.delayedCall(200 + k * 320, () => this.alive && sparkle(this, DCX, 200, 120, 40));
     layer.add(this.add.text(DCX, 470, 'Enter, clic o A para seguir', { fontFamily: FONT, fontSize: '18px', color: '#ffffff' }).setOrigin(0.5));
     if (r.card) void cry(r.card.id);
-    this.message.setText(`${RARITY_LABEL[rarity]}: ${r.card ? capitalize(r.card.name) : '#' + r.res.speciesId}`);
+    this.say(`${RARITY_LABEL[rarity]}: ${r.card ? capitalize(r.card.name) : '#' + r.res.speciesId}`);
     this.phase = 'result';
   }
 
@@ -638,6 +679,8 @@ export class GachaScene extends Phaser.Scene {
         if (!this.alive || !layer.active) return;
         ball.destroy();
         if (RANK(r.res.rarity) >= 2) addBurst(this, x, y, [RARITY_COLORS[r.res.rarity], 0xffffff], 12, 5, 90);
+        // Lo mejor de la tirada, con sus rayos detrás de todas las tarjetas
+        if (RANK(r.res.rarity) >= 3) layer.addAt(addRays(this, x, y, RARITY_COLORS[r.res.rarity], 236, 14), 1);
         const card = this.buildCard(r, cw, ch, 0.5).setPosition(x, y).setScale(0.3);
         layer.add(card);
         this.tweens.add({ targets: card, scale: 1, duration: 220, ease: 'Back.easeOut' });
@@ -653,24 +696,39 @@ export class GachaScene extends Phaser.Scene {
       if (best.card) void cry(best.card.id);
     });
     const nNew = rs.filter((r) => !r.duplicate).length;
-    this.message.setText(`Mejor: ${RARITY_LABEL[best.res.rarity]} · ${nNew} nuevos`);
+    this.say(`Mejor: ${RARITY_LABEL[best.res.rarity]} · ${nNew} nuevos`);
   }
 
   /** Tarjeta de un resultado (centrada en 0,0). `k` escala los textos (1 = grande, 0,5 = la de x10). */
   private buildCard(r: Reveal, w: number, h: number, k: number) {
     const rarity = r.res.rarity;
     const color = RARITY_COLORS[rarity];
-    const parts: Phaser.GameObjects.GameObject[] = [drawBox(this.add.graphics(), -w / 2, -h / 2, w, h, { radius: 16, border: color })];
     const imgSize = h * 0.55;
     const imgY = -h / 2 + 12 + imgSize / 2;
+    const poster = addPoster(this, -w / 2, -h / 2, w, h, color, w / 2, 12 + imgSize / 2, imgSize / 176);
+    const bg = this.add.graphics();
+    // Pie oscuro para el nombre, la rareza y el aviso
+    const footY = -h / 2 + 12 + imgSize;
+    bg.fillStyle(0x1a1626, 1).fillRect(-w / 2 + 9, footY, w - 18, h / 2 - footY - 9).fillStyle(0xe0a82e, 1).fillRect(-w / 2 + 9, footY, w - 18, 3);
+    const parts: Phaser.GameObjects.GameObject[] = [poster, bg];
     if (r.key) parts.push(this.add.image(0, imgY, r.key).setDisplaySize(imgSize, imgSize));
     else parts.push(this.add.image(0, imgY, ballKey(rarity)).setScale(imgSize / 24));
-    const name = (r.shiny ? '★ ' : '') + (r.card ? capitalize(r.card.name) : `#${r.res.speciesId}`);
+    const name = r.card ? capitalize(r.card.name) : `#${r.res.speciesId}`;
     const fs = (n: number) => `${Math.round(n * (0.55 + 0.45 * k))}px`;
+    // Cada línea se encoge si no cabe (nombres largos, letra de móvil); en la pequeña el aviso va algo más arriba del borde
+    const line = (y: number, text: string, size: number, color: string, bold = true) =>
+      fitTextLine(this.add.text(0, h * y, text, { fontFamily: FONT, fontSize: fs(size), fontStyle: bold ? 'bold' : '', color }).setOrigin(0.5), w - 18, 9);
+    const small = k < 1;
+    const title = line(small ? 0.17 : 0.2, name, 26, r.shiny ? '#ffd34d' : '#ffffff');
+    if (r.shiny) {
+      const s = small ? 1 : 1.5;
+      title.setScale(title.scale * Math.min(1, (w - 18 - 20 * s) / title.displayWidth)).x += 9 * s;
+      parts.push(addIcon(this, title.x - title.displayWidth / 2 - 10 * s, title.y - 1, 'star', s));
+    }
     parts.push(
-      this.add.text(0, h * 0.2, name, { fontFamily: FONT, fontSize: fs(26), fontStyle: 'bold', color: r.shiny ? '#b8860b' : '#2b3a67' }).setOrigin(0.5),
-      this.add.text(0, h * 0.32, RARITY_LABEL[rarity], { fontFamily: FONT, fontSize: fs(20), fontStyle: 'bold', color: hex(color) }).setOrigin(0.5).setStroke('#2b3a67', 3),
-      this.add.text(0, h * 0.43, r.note, { fontFamily: FONT, fontSize: fs(16), color: r.duplicate ? '#7a849e' : '#2e8b57' }).setOrigin(0.5),
+      title,
+      line(small ? 0.285 : 0.32, RARITY_LABEL[rarity], 20, hex(LIGHT_RARITY[rarity])),
+      line(small ? 0.39 : 0.43, r.note, 16, r.duplicate ? '#b8a8e0' : '#8af07a', false),
     );
     if (k >= 1 && r.card) {
       r.card.types.forEach((t, i) => {
@@ -690,7 +748,7 @@ export class GachaScene extends Phaser.Scene {
     this.buildHistory();
     this.buildBannerCard();
     this.refreshHud();
-    this.message.setText(`¿Otra en ${bannerById(this.bannerId)!.name}? Gira la manivela`);
+    this.say(`¿Otra en ${bannerById(this.bannerId)!.name}? Gira la manivela`);
   }
 
   update() {
@@ -714,12 +772,14 @@ export class GachaScene extends Phaser.Scene {
     }
     if (back) return this.goBack();
     if (this.confirmOpen) return;
-    // Q/E (teclado) y LB/RB (mando) cambian de banner desde cualquier fila
+    // Q/E (teclado) y LB/RB (mando) cambian de región desde cualquier fila
     if (prevBanner) this.changeBanner(-1);
     if (nextBanner) this.changeBanner(1);
     if (this.focus === 'banner') {
       if (n0.dx !== 0) this.changeBanner(Math.sign(n0.dx));
-      if (n0.dy > 0 || ok) this.setFocus('buttons');
+      const to = n0.dy !== 0 ? bannerVertical(this.bannerId, Math.sign(n0.dy) as -1 | 1) : null;
+      if (to) this.setBanner(to);
+      else if (n0.dy > 0 || ok) this.setFocus('buttons');
       return;
     }
     if (n0.dy < 0) return this.setFocus('banner');

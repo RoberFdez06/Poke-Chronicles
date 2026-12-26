@@ -30,10 +30,12 @@ Es un **fan game gratuito y sin ánimo de lucro** (nunca se cobra dinero real po
 | <img src="docs/capturas/03-modos.jpg" alt="Selección de modo de juego" width="420"> | <img src="docs/capturas/05-iniciales.jpg" alt="Iniciales de Kanto" width="420"> |
 | **Una sala del bosque** | **Combate con combo** |
 | <img src="docs/capturas/06-sala.jpg" alt="Sala con enemigos en el bosque" width="420"> | <img src="docs/capturas/07-combate.jpg" alt="Combate con combo y daño en pantalla" width="420"> |
-| **Pokédex (1059 Pokémon)** | **Gacha con tickets** |
+| **Pokédex (1079 Pokémon)** | **Gacha con tickets** |
 | <img src="docs/capturas/08-pokedex.jpg" alt="Pokédex con filtros" width="420"> | <img src="docs/capturas/09-gacha.jpg" alt="Máquina de gacha" width="420"> |
-| **Menú principal** | **Controles** |
-| <img src="docs/capturas/02-menu.jpg" alt="Menú principal" width="420"> | <img src="docs/capturas/10-controles.jpg" alt="Pantalla de controles de teclado" width="420"> |
+| **Defensa de torres** | **Menú principal** |
+| <img src="docs/capturas/04-defensa.jpg" alt="Defensa de torres en la costa: los enemigos entran por una puerta" width="420"> | <img src="docs/capturas/02-menu.jpg" alt="Menú principal: un pueblo con un edificio por sección" width="420"> |
+| **Controles** | |
+| <img src="docs/capturas/10-controles.jpg" alt="Pantalla de controles de teclado" width="420"> | |
 
 ## Cómo se juega
 
@@ -84,20 +86,28 @@ Es un **fan game gratuito y sin ánimo de lucro** (nunca se cobra dinero real po
 | **Desafío diario** | La misma partida para todos ese día, con racha. |
 | **Partida con código** | Escribes el código de otra partida y juegas exactamente la misma. |
 
-Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords.
+**Cada modo tiene su tutorial** (botón de su ficha; la primera vez te lo ofrece): Nora, la guía, te enseña sala a sala lo
+básico y luego lo propio del modo, haciendo las cosas y sin poder perder. Con T, un clic o R3
+saltas un paso; con N o L3, sales.
+
+Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords. Los jefes van de menos a más: el primero es suave
+y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el principio.
 
 ## Progreso fuera de la partida
 
 - **Gacha:** los **tickets** que ganas jugando se gastan en tiradas para desbloquear nuevos Pokémon (común, raro,
-  épico, ultraente y legendario, con shinies). Hay un **banner por región** (Kanto a Paldea), otro de **formas
-  regionales** (Alola, Galar, Hisui y Paldea) y «Todas»; cada uno con su garantía (Épico cada 10, Legendario a las 80)
-  y su progreso X/Y. Cambia de banner con las pestañas, deslizando la ficha, Q/E o LB/RB.
+  épico, ultraente y legendario, con shinies). **Eliges de qué región tirar**: un botón por región (Kanto a Paldea), otro
+  de **formas regionales** (Alola, Galar, Hisui y Paldea) y «Todas»; cada una con su garantía (Épico cada 10, Legendario
+  a las 80) y su progreso X/Y. También se cambia deslizando la ficha, con Q/E o con LB/RB. Tu primer Pokémon trae de
+  regalo 100 tickets: una tirada de 10.
 - **Mejoras:** los **caramelos**, que también se ganan jugando, suben las estadísticas de cada Pokémon (daño, PS,
   velocidad, cadencia, alcance, crítico y defensa). Caen de los enemigos (siempre del minijefe y del jefe) y se ganan
-  con cada ticket (3 por ticket), también en las misiones y en la Defensa de torres.
+  con cada ticket (2 por ticket), también en las misiones y en la Defensa de torres.
 - **Premios extra:** primera victoria del día (el primer jefe o nivel de la Defensa de torres; más con días seguidos) y
   premio por rendimiento al acabar la partida según lo lejos que llegues.
-- **Pokédex**, misiones y logros, historial de partidas y tutorial.
+- **Huerto:** plantas semillas que crecen con cada partida; las bayas maduras se usan solas en la siguiente.
+- **Encargos:** en el Centro y en la tienda hay ocho vecinos que te piden cosas a cambio de tickets.
+- **Pokédex**, misiones y logros, historial de partidas.
 - **Cuentas opcionales** (Firebase): el progreso se guarda en la nube. Como invitado se puede jugar, pero no se guarda.
 
 ## Controles
@@ -111,6 +121,13 @@ Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords.
 | Parry (justo antes del golpe) | F | Clic central (rueda) o clic en su cuadro | RT |
 | Esquiva | Mayús | Doble clic derecho o clic en su cuadro | Cruceta abajo |
 | Pausa | Esc o P | Botón ❚❚ | Start |
+
+La partida ocupa toda la pantalla en todos los modos, también en el móvil: los datos y los botones van en las esquinas y
+sobre las paredes, sin tapar las puertas. Cada bioma tiene sus paredes, sus puertas y su suelo, y la luz de cada puerta dice
+adónde lleva: azul, otra sala; rojo, el jefe; dorado, un objeto; verde, la tienda; rosa, el Centro; blanco, un reto.
+
+En **Ajustes > Ayudas y accesibilidad** puedes bajar el daño que recibes, frenar el juego, activar el apuntado automático y
+quitar las sacudidas y los destellos.
 
 Las teclas se pueden cambiar en **Ajustes > Controles y teclas**. En el juego, **Controles** enseña solo los del
 dispositivo que estés usando.
@@ -144,6 +161,7 @@ que crear un proyecto de Firebase y poner sus claves en un `.env.local` (que no 
 - **Lógica separada de la pantalla.** Las reglas y los datos (objetos, modos, gacha, ataques) viven en `src/data` como código puro, sin Phaser, para poder probarlas con `node --test` sin abrir el navegador.
 - **TypeScript en modo estricto.** Los errores de tipos salen al compilar, no mientras se juega.
 - **Arte y sonido generados por código.** El pixel art y la música se crean en tiempo de ejecución (Canvas y Web Audio), así el juego no depende de archivos de imagen ni de audio y carga rápido.
+- **Pixel art con un shader propio.** Los ataques se dibujan con formas normales y un filtro WebGL los pasa a la rejilla del mundo, con una paleta común y contorno. Así 115 ataques animados tienen el mismo tamaño de píxel y el mismo estilo que los personajes.
 - **Invitado primero, cuenta opcional.** El juego funciona sin registrarse. Firebase (Auth y Firestore) solo guarda el progreso en la nube si el jugador lo quiere, y las reglas de Firestore limitan cada jugador a sus propios datos.
 - **Despliegue automático con pruebas.** Cada `push` a `main` pasa `npm test` y `npm run build` antes de publicar en GitHub Pages, de modo que una versión rota no llega a la web.
 

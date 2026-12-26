@@ -94,7 +94,7 @@ export class KeysScene extends Phaser.Scene {
         const a = ACTIONS[i];
         const waiting = this.waiting === a;
         r.value.setText(waiting ? 'Pulsa una tecla…' : keyLabel(this.keys[a]));
-        r.value.setColor(waiting ? '#b8860b' : this.keys[a] !== DEFAULT_KEYS[a] ? '#2e7d32' : HEX.text);
+        r.value.setColor(waiting ? HEX.prize : this.keys[a] !== DEFAULT_KEYS[a] ? HEX.good : HEX.text);
       }
     });
   }

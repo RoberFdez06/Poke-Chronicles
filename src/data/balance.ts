@@ -5,7 +5,7 @@ import { avgFoeCandies, candyDrop, CANDY_DROP, performanceBonus } from './econom
 import { PULL_COST, PULL10_COST } from './gacha.ts';
 import { noUpgrades, upgradeCost } from './upgrades.ts';
 import { remainingTreeCost } from './upgradeTree.ts';
-import { BERRIES, centerHeal, CLEAR_DROP_CHANCE, LOOT_CHANCE, POTIONS, roomClearCoins, SHOP_PRICES } from './loot.ts';
+import { BERRIES, centerHeal, CLEAR_DROP_CHANCE, LOOT_CHANCE, lowHpLuck, POTIONS, restedHp, roomClearCoins, SHOP_PRICES } from './loot.ts';
 import { BASE_STATS } from './items.ts';
 import { BEHAVIORS, EXTRA_BEHAVIORS, enemyBstRange, enemyStats } from './enemies.ts';
 import { AVERAGE_STATS, bossStats } from './pokeStats.ts';
@@ -190,8 +190,9 @@ export function simulateRuns(runs: number, seed = 1, p: SimParams = SIM_DEFAULTS
           // Los que quedan vivos (este incluido) pegan mientras tanto
           dmg += (n - k) * p.hitsPerSecond * dt * e.damage * between(0.5, 1.5);
           candies += candyDrop(rng, f);
-          if (rng() < LOOT_CHANCE.aranja) heal(BERRIES.aranja.heal);
-          if (rng() < LOOT_CHANCE.zidra) heal(BERRIES.zidra.heal);
+          const luck = lowHpLuck(hp / p.maxHp);
+          if (rng() / luck < LOOT_CHANCE.aranja) heal(BERRIES.aranja.heal);
+          if (rng() / luck < LOOT_CHANCE.zidra) heal(BERRIES.zidra.heal);
           if (hasShop && rng() < LOOT_CHANCE.coin) coins += rng() < LOOT_CHANCE.bigCoin ? 5 : 1;
         }
         hp -= dmg;
@@ -233,6 +234,8 @@ export function simulateRuns(runs: number, seed = 1, p: SimParams = SIM_DEFAULTS
       tickets += bossTicketsFor(f);
       candies += candyDrop(rng, f, { boss: true });
       heal(BERRIES.zidra.heal);
+      // Al bajar de piso se descansa un poco
+      hp = restedHp(hp, p.maxHp);
       items++;
       coinsTotal += coins;
       clearedFloors++;

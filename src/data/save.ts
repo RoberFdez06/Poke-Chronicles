@@ -112,21 +112,24 @@ export const COINS_KEY = 'pokeisaac.coins';
  * Tickets por sala de combate limpiada y por vencer al jefe (× número de piso). Ajustables.
  * T32: antes 15 y 60 (una partida completa daba ~2100 tickets). Con el gacha a 10 por tirada (19/10): llegar al
  * piso 3 da ~33 (3 tiradas), la partida completa ~70 (7) y con el reto final ~136 (ver tests/balance.test.ts).
+ * 23/12 (Roberto: «se consiguen muy pocos»): todo lo que da tickets jugando, el doble en todos los modos. Perder contra
+ * el primer jefe deja unas 5 tiradas; la partida completa, unas 55.
  */
-export const ROOM_TICKETS = 3;
-export const BOSS_TICKETS = 2;
+export const ROOM_TICKETS = 6;
+export const BOSS_TICKETS = 4;
 /**
- * Economía (06/11, la gente decía que se ganaban muy pocos): el jefe da además una base fija (6 + 2 × piso: 8 en el
- * piso 1, 16 en el 5) y las salas suben +1 cada dos pisos, hasta +2 (3, 3, 4, 4, 5…). Ver economy.ts y la bitácora.
+ * Economía: el jefe da además una base fija (12 + 4 × piso: 16 en el piso 1, 32 en el 5) y las salas suben +1 cada piso,
+ * hasta +4 (6, 7, 8, 9, 10…). Ver economy.ts y la bitácora.
  */
-export const BOSS_BASE_TICKETS = 6;
-export const ROOM_TICKETS_MAX_EXTRA = 2;
+export const BOSS_BASE_TICKETS = 12;
+export const ROOM_TICKETS_MAX_EXTRA = 4;
 
 // --- Caramelos: la moneda de las mejoras de estadísticas (los tickets quedan solo para el gacha) ---
 
 export const CANDIES_KEY = 'pokeisaac.candies';
 /** Caramelos que se ganan por cada ticket de la partida (misma regla: salas, minijefes y jefes, con la dificultad). */
-export const CANDY_PER_TICKET = 3;
+// 23/12: de 3 a 2 al doblar los tickets; así los caramelos suben un tercio y las mejoras no se acaban en una tarde
+export const CANDY_PER_TICKET = 2;
 
 export function parseCandies(raw: string | null): number {
   const n = Number(raw);
@@ -203,6 +206,18 @@ export function spendTickets(amount: number, storage: StorageLike | null = brows
   if (!Number.isInteger(amount) || amount < 0 || have < amount) return false;
   saveTickets(have - amount, storage);
   return true;
+}
+
+/** Regalo al elegir tu primer Pokémon: una tirada de 10, para estrenar el Gacha antes de jugar. */
+export const WELCOME_TICKETS = 100;
+
+/** Desbloquea tu primer Pokémon y da el regalo; devuelve los tickets dados (0 si ya tenías alguno). */
+export function claimFirstStarter(id: number, storage: StorageLike | null = browserStorage()): number {
+  const first = needsFirstStarter(storage);
+  unlockPokemon(id, storage);
+  if (!first || needsFirstStarter(storage)) return 0;
+  addTickets(WELCOME_TICKETS, storage);
+  return WELCOME_TICKETS;
 }
 
 // --- Medallas de gimnasio (ver medals.ts) ---

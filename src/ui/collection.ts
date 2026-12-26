@@ -216,7 +216,7 @@ export class SearchPad {
     const layer = addPanel(s, 480, 330, 640, 420, 40);
     const title = s.add.text(480, 150, 'Buscar por nombre', { fontFamily: FONT, fontSize: '26px', color: HEX.text }).setOrigin(0.5);
     this.field = s.add
-      .text(480, 196, '', { fontFamily: FONT, fontSize: '26px', color: HEX.text, backgroundColor: '#ffffff' })
+      .text(480, 196, '', { fontFamily: FONT, fontSize: '26px', color: HEX.gold, backgroundColor: '#0a0e20' })
       .setOrigin(0.5)
       .setPadding(16, 6);
     const hint = s.add

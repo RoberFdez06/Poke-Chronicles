@@ -5,9 +5,12 @@ import Phaser from 'phaser';
 import { RARITIES, RARITY_LABEL, type Rarity } from '../../data/gacha';
 import { typeColor, typeNameEs } from '../../data/types';
 import { STAT_KEYS, type BaseStats } from '../../data/pokeStats';
-import { addTypeChip, COLORS, drawBox, FONT, HEX, RARITY_COLORS } from '../theme';
+import { addTypeChip, COLORS, drawBox, FONT, HEX, pixOval, RARITY_COLORS } from '../theme';
 import { addRays } from './gachaMachine';
 import { bakeCombatFx, starBurst } from './combatFx';
+import { addHabitat } from './habitat';
+import { addIcon } from './icons';
+import { standOnFeet } from './shadow';
 
 const STAR = 'cfx-star';
 
@@ -38,36 +41,23 @@ export function drawGems(g: Phaser.GameObjects.Graphics, x: number, y: number, r
   return g;
 }
 
+/** Altura del suelo de una casilla de la Pokédex de alto `h` (centrada en 0,0): ahí pisa el Pokémon. */
+export const dexGround = (h: number) => h / 2 - 36;
+
 /**
- * Fondo de una casilla de la Pokédex (centrada en 0,0): marco de rareza, ventana con el color del tipo, rayas en
- * diagonal y suelo. Sin tener el Pokémon: todo apagado.
+ * Fondo de una casilla de la Pokédex (centrada en 0,0): marco de rareza, el paisaje de su tipo en la ventana y las
+ * gemas. Sin tener el Pokémon: todo apagado.
  */
-export function drawDexTile(g: Phaser.GameObjects.Graphics, w: number, h: number, o: { owned: boolean; rarity: Rarity; type: string }) {
-  const tc = typeColor(o.type);
-  drawBox(g, -w / 2, -h / 2, w, h, {
-    radius: 10,
-    border: o.owned ? RARITY_COLORS[o.rarity] : 0x4a5578,
-    fill: o.owned ? COLORS.panel : 0x3a4566,
-  });
-  const wx = -w / 2 + 8;
+export function addDexTile(scene: Phaser.Scene, w: number, h: number, o: { owned: boolean; rarity: Rarity; type: string }): Phaser.GameObjects.GameObject[] {
+  const frame = drawBox(scene.add.graphics(), -w / 2, -h / 2, w, h, { border: o.owned ? RARITY_COLORS[o.rarity] : 0x3c4668, ...(o.owned ? {} : { fill: 0x1a2140 }) });
+  const [ww, wh] = [w - 16, h - 50];
   const wy = -h / 2 + 20;
-  const ww = w - 16;
-  const wh = h - 50;
-  g.fillStyle(o.owned ? lighten(tc, 0.55) : 0x2b3450, 1).fillRect(wx, wy, ww, wh);
-  // Rayas en diagonal del color del tipo
-  g.fillStyle(o.owned ? tc : 0x232a40, o.owned ? 0.18 : 0.6);
-  for (let k = -wh; k < ww; k += 12) {
-    for (let j = 0; j < wh; j += 2) {
-      const px = wx + k + j;
-      if (px >= wx && px < wx + ww - 1) g.fillRect(px, wy + wh - j - 2, 4, 2);
-    }
-  }
-  // Suelo: elipse más oscura donde se apoya
-  g.fillStyle(o.owned ? lighten(tc, 0.2) : 0x1d2438, o.owned ? 0.55 : 0.8).fillEllipse(0, wy + wh - 8, ww * 0.7, 12);
-  // Borde interior de la ventana
-  g.lineStyle(2, o.owned ? lighten(tc, 0.1) : 0x4a5578, 1).strokeRect(wx, wy, ww, wh);
-  drawGems(g, w / 2 - 8 - rarityGems(o.rarity) * 5, -h / 2 + 11, o.rarity, 2, !o.owned);
-  return g;
+  const gems = drawGems(scene.add.graphics(), w / 2 - 8 - rarityGems(o.rarity) * 5, -h / 2 + 11, o.rarity, 2, !o.owned);
+  if (o.owned) return [frame, ...addHabitat(scene, 0, wy + wh / 2, ww, wh, o.type, { shadow: 40 }), gems];
+  frame.fillStyle(0x0a0e20, 1).fillRect(-ww / 2 - 2, wy - 2, ww + 4, wh + 4);
+  frame.fillStyle(0x141a34, 1).fillRect(-ww / 2, wy, ww, wh);
+  pixOval(frame.fillStyle(0x202848, 1), 0, dexGround(h) - 2, ww * 0.72, 14);
+  return [frame, gems];
 }
 
 /** Destellos que aparecen y se apagan sobre las casillas de legendarios y ultraentes. Devuelve los objetos. */
@@ -86,6 +76,9 @@ export function addTwinkles(scene: Phaser.Scene, w: number, h: number, color: nu
   }
   return out;
 }
+
+/** Altura a la que pisa el Pokémon en la ficha grande. */
+const STAND = 131;
 
 export interface DexCardInfo {
   id: number;
@@ -125,18 +118,17 @@ export class DexCard {
     // Cortina: oscurece y cierra con clic
     const dim = scene.add.rectangle(0, 0, 4000, 4000, 0x0d1425, 0.7).setInteractive();
     dim.on('pointerdown', () => onClose());
-    const frame = drawBox(scene.add.graphics(), -W / 2, -Hh / 2, W, Hh, { radius: 16, border: owned ? RARITY_COLORS[info.rarity] : 0x4a5578 });
+    const frame = drawBox(scene.add.graphics(), -W / 2, -Hh / 2, W, Hh, { border: owned ? RARITY_COLORS[info.rarity] : 0x4a5578 });
     frame.setInteractive(new Phaser.Geom.Rectangle(-W / 2, -Hh / 2, W, Hh), Phaser.Geom.Rectangle.Contains);
 
     // Escenario del sprite (izquierda)
     const sx = -W / 2 + 150;
-    const stage = scene.add.graphics();
-    stage.fillStyle(owned ? lighten(tc, 0.45) : 0x2b3450, 1).fillRect(-W / 2 + 18, -Hh / 2 + 18, 264, Hh - 36);
-    stage.lineStyle(3, owned ? tc : 0x4a5578, 1).strokeRect(-W / 2 + 18, -Hh / 2 + 18, 264, Hh - 36);
-    const rays = addRays(scene, sx, -10, owned ? 0xffffff : 0x3a4566, 190, 14);
-    rays.setAlpha(owned ? 0.55 : 0.4);
-    const ground = scene.add.ellipse(sx, 98, 170, 34, owned ? lighten(tc, 0.1) : 0x1d2438, 0.7);
-    const parts: Phaser.GameObjects.GameObject[] = [dim, frame, stage, rays, ground];
+    const stage: Phaser.GameObjects.GameObject[] = owned
+      ? addHabitat(scene, sx, 0, 264, Hh - 36, info.types[0] ?? 'normal', { ground: 0.68, shadow: 130 })
+      : [pixOval(scene.add.graphics().fillStyle(0x0a0e20, 1).fillRect(sx - 134, -Hh / 2 + 16, 268, Hh - 32).fillStyle(0x141a34, 1).fillRect(sx - 132, -Hh / 2 + 18, 264, Hh - 36).fillStyle(0x202848, 1), sx, STAND + 2, 172, 32, 4)];
+    const rays = addRays(scene, sx, 10, owned ? 0xffffff : 0x3a4566, 190, 14);
+    rays.setAlpha(owned ? 0.22 : 0.4);
+    const parts: Phaser.GameObjects.GameObject[] = [dim, frame, ...stage, rays];
     // Máscara: los rayos no se salen del escenario
     const maskG = scene.make.graphics({}, false).fillRect(480 - W / 2 + 18, 322 - Hh / 2 + 18, 264, Hh - 36);
     rays.setMask(maskG.createGeometryMask());
@@ -144,16 +136,16 @@ export class DexCard {
 
     let sprite: Phaser.GameObjects.Image | Phaser.GameObjects.Text;
     if (info.texture && scene.textures.exists(info.texture)) {
-      const img = scene.add.image(sx, -120, info.texture).setOrigin(0.5, 0.92).setAlpha(0);
+      const img = standOnFeet(scene.add.image(sx, -120, info.texture)).setAlpha(0);
       img.setScale(200 / Math.max(img.width, img.height, 1));
       if (!owned) img.setTintFill(0x161d33);
       sprite = img;
     } else {
-      sprite = scene.add.text(sx, -120, '?', { fontFamily: FONT, fontSize: '120px', fontStyle: 'bold', color: owned ? HEX.text : '#5a6488' }).setOrigin(0.5, 0.9).setAlpha(0);
+      sprite = scene.add.text(sx, -120, '?', { fontFamily: FONT, fontSize: '120px', fontStyle: 'bold', color: owned ? HEX.text : HEX.muted }).setOrigin(0.5, 0.9).setAlpha(0);
     }
     parts.push(sprite);
     if (info.shiny) {
-      parts.push(scene.add.text(-W / 2 + 40, -Hh / 2 + 40, '★ SHINY', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffd34d' }).setStroke('#8a6d1a', 4));
+      parts.push(addIcon(scene, -W / 2 + 50, -Hh / 2 + 50, 'star', 1.5), scene.add.text(-W / 2 + 66, -Hh / 2 + 40, 'SHINY', { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: '#ffd34d' }).setStroke('#8a6d1a', 4));
     }
 
     // Datos (derecha)
@@ -193,11 +185,11 @@ export class DexCard {
     }
     scene.tweens.add({ targets: sprite, alpha: 1, duration: 120, delay: dir ? 60 : 180 });
     scene.tweens.add({
-      targets: sprite, y: 98, duration: 420, delay: dir ? 60 : 180, ease: 'Bounce.easeOut',
+      targets: sprite, y: STAND, duration: 420, delay: dir ? 60 : 180, ease: 'Bounce.easeOut',
       onComplete: () => {
         if (owned) {
           starBurst(scene, 480 + sx, 322 - 20, tc, 6, 1.2);
-          scene.tweens.add({ targets: sprite, y: 90, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+          scene.tweens.add({ targets: sprite, y: STAND - 8, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         }
       },
     });
@@ -225,7 +217,7 @@ export class DexCard {
         const fill = Math.min(1, v / 180) * anim.t;
         const col = v >= 110 ? 0x3fc35a : v >= 75 ? 0xf2c12e : 0xe0703a;
         g.fillStyle(0x101828, 1).fillRect(bx - 2, y - 7, bw + 4, 14);
-        g.fillStyle(0x404a5c, 1).fillRect(bx, y - 5, bw, 10);
+        g.fillStyle(COLORS.well, 1).fillRect(bx, y - 5, bw, 10);
         g.fillStyle(col, 1).fillRect(bx, y - 5, Math.round(bw * fill), 10);
         g.fillStyle(0xffffff, 0.35).fillRect(bx, y - 5, Math.round(bw * fill), 3);
         this.statsText[i]?.setText(String(Math.round(v * anim.t)));

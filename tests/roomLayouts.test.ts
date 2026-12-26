@@ -23,13 +23,14 @@ import { DIRS } from '../src/level/floorGen.ts';
 
 const mustReach = Object.values(DOOR_TILES).flat().concat(CENTER_TILES);
 
-test('todas las plantillas miden 20 × 12 y solo usan casillas conocidas', () => {
+test('todas las plantillas miden 20 × 12, se ensanchan a las 22 de la sala y solo usan casillas conocidas', () => {
   for (const [name, rows] of Object.entries(TEMPLATES)) {
     assert.equal(rows.length, ROWS, name);
     for (const r of rows) {
-      assert.equal(r.length, COLS, `${name}: "${r}"`);
+      assert.equal(r.length, 20, `${name}: "${r}"`);
       assert.match(r, /^[.RPBHWX]+$/, name);
     }
+    for (const r of parseTemplate(rows)) assert.equal(r.length, COLS, name);
   }
 });
 
@@ -103,7 +104,7 @@ test('los muros X dejan dos casillas de margen junto a cada puerta (el marco no 
   for (const [name, rows] of Object.entries(TEMPLATES)) {
     const g = parseTemplate(rows);
     for (const x of [0, COLS - 1]) for (let y = 3; y <= 8; y++) assert.notEqual(g[y][x], 'X', `${name} (${x},${y})`);
-    for (const y of [0, ROWS - 1]) for (let x = 7; x <= 12; x++) assert.notEqual(g[y][x], 'X', `${name} (${x},${y})`);
+    for (const y of [0, ROWS - 1]) for (let x = 8; x <= 13; x++) assert.notEqual(g[y][x], 'X', `${name} (${x},${y})`);
   }
 });
 

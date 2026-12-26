@@ -6,8 +6,10 @@ import { buildDexIndex, DEX_CANDIES, DEX_MILESTONES, typeProgress } from '../dat
 import { typeColor, typeNameEs } from '../data/types';
 import { addBackButton } from '../ui/cards';
 import { NavInput } from '../ui/nav';
-import { COLORS, drawBox, fadeIn, FONT, goTo, HEX } from '../ui/theme';
+import { addTitle, COLORS, drawBox, drawMeter, fadeIn, FONT, goTo, HEX } from '../ui/theme';
 import { addMenuBackdrop } from '../ui/art/landscape';
+import { bakeTypeIcons, typeIcon } from '../ui/art/tdThemeArt';
+import { addIcon } from '../ui/art/icons';
 
 /**
  * Registro de combate (T63): cuántas especies de cada tipo has derrotado en tus partidas. Solo se consulta; el
@@ -29,8 +31,7 @@ export class RunDexScene extends Phaser.Scene {
     addMenuBackdrop(this);
     addBackButton(this, () => this.back());
 
-    this.add.text(480, 44, 'Registro de combate', { fontFamily: FONT, fontSize: '44px', fontStyle: 'bold', color: HEX.gold })
-      .setOrigin(0.5).setStroke('#2b3a67', 10);
+    addTitle(this, 44, 'Registro de combate');
     const wait = this.add.text(480, 320, 'Cargando…', { fontFamily: FONT, fontSize: '22px', color: '#ffffff' }).setOrigin(0.5);
 
     loadCollectionIndex()
@@ -53,26 +54,27 @@ export class RunDexScene extends Phaser.Scene {
     // Rejilla de 3 columnas con un cuadro por tipo: nombre, barra y cuántas llevas
     const cw = 284;
     const ch = 72;
+    bakeTypeIcons(this);
     rows.forEach((p, k) => {
       const x = 40 + (k % 3) * (cw + 14);
       const y = 120 + Math.floor(k / 3) * (ch + 6);
       const full = p.percent >= 100;
       drawBox(this.add.graphics(), x, y, cw, ch, { radius: 12, fill: full ? COLORS.goldSoft : COLORS.panel });
       const c = typeColor(p.type);
-      this.add.graphics().fillStyle(c, 1).fillCircle(x + 22, y + 22, 9).lineStyle(2, 0x18202c, 1).strokeCircle(x + 22, y + 22, 9);
-      this.add.text(x + 40, y + 22, `${full ? '★ ' : ''}${typeNameEs(p.type)}`, { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.text })
+      typeIcon(this, x + 25, y + 20, p.type);
+      if (full) addIcon(this, x + 51, y + 19, 'star', 1);
+      this.add.text(x + (full ? 63 : 44), y + 20, typeNameEs(p.type), { fontFamily: FONT, fontSize: '18px', fontStyle: 'bold', color: HEX.text })
         .setOrigin(0, 0.5);
-      this.add.text(x + cw - 16, y + 22, `${p.done}/${p.total}`, { fontFamily: FONT, fontSize: '15px', color: HEX.textSoft }).setOrigin(1, 0.5);
+      this.add.text(x + cw - 16, y + 20, `${p.done}/${p.total}`, { fontFamily: FONT, fontSize: '15px', color: HEX.textSoft }).setOrigin(1, 0.5);
       // Barra con una marca en cada hito (25, 50, 75 %)
       const bx = x + 16;
       const bw = cw - 32;
       const g = this.add.graphics();
-      g.fillStyle(COLORS.navy, 1).fillRect(bx, y + 40, bw, 14);
-      g.fillStyle(full ? COLORS.hpGreen : c, 1).fillRect(bx + 2, y + 42, Math.round((bw - 4) * Math.min(1, p.percent / 100)), 10);
-      for (const m of DEX_MILESTONES.slice(0, -1)) g.fillStyle(0xffffff, 0.8).fillRect(bx + Math.round((bw * m) / 100) - 1, y + 38, 2, 18);
+      drawMeter(g, bx, y + 36, bw, 12, p.percent / 100, full ? COLORS.hpGreen : c);
+      for (const m of DEX_MILESTONES.slice(0, -1)) g.fillStyle(p.percent >= m ? COLORS.gold : COLORS.frame, 1).fillRect(bx + Math.round((bw * m) / 200) * 2 - 1, y + 34, 2, 16);
       const next = DEX_MILESTONES.find((m) => p.percent < m);
-      const hint = this.add.text(x + 16, y + 63, next ? `${p.percent} % · al ${next} %: +${DEX_CANDIES[next]} caramelos` : '¡Tipo completo!', {
-        fontFamily: FONT, fontSize: '12px', color: next ? '#b8860b' : '#2e9a4a',
+      const hint = this.add.text(x + 16, y + 58, next ? `${p.percent} % · al ${next} %: +${DEX_CANDIES[next]} caramelos` : '¡Tipo completo!', {
+        fontFamily: FONT, fontSize: '12px', color: next ? HEX.prize : HEX.good,
       }).setOrigin(0, 0.5);
       // Entre la barra y el borde de abajo (con la letra de móvil pisaba los dos)
       hint.setScale(Math.min(1, (cw - 32) / Math.max(1, hint.width), 14 / Math.max(1, hint.height)));

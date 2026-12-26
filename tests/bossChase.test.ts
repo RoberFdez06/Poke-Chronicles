@@ -1,24 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { FRENZY_MIN_WARN, PLAYER_BASE_SPEED, SAFE_MIN, chaseOrder, chaseSpec, creepStep, frenzyAttacksFor, homingStep, pickFrenzy } from '../src/data/bossFrenzy.ts';
-import { PHASE2_SPEED, attackInterval, volleyEvery, volleyShots } from '../src/data/bossPatterns.ts';
+import { attackInterval, phase2Speed, volleyEvery, volleyShots } from '../src/data/bossPatterns.ts';
 import { mulberry32 } from '../src/level/floorGen.ts';
 
 const DIFFS = ['easy', 'normal', 'hard'] as const;
 
-test('fase 2 mucho más agresiva (acotada)', () => {
-  assert.ok(PHASE2_SPEED >= 1.5 && PHASE2_SPEED <= 1.7);
-  assert.ok(attackInterval(2) <= 900 && attackInterval(2) >= 700);
-  assert.ok(volleyEvery(2) <= 650 && volleyEvery(2) >= 500);
-  assert.ok(volleyShots(2) >= 7 && volleyShots(2) <= 9);
+test('fase 2 más agresiva, y más cuanto más hondo (acotada)', () => {
+  assert.ok(phase2Speed(1) >= 1.4 && phase2Speed(1) <= 1.6);
+  assert.ok(attackInterval(2) <= 1100 && attackInterval(2) >= 900);
+  assert.ok(volleyEvery(2) <= 900 && volleyEvery(2) >= 700);
+  assert.ok(volleyShots(2) >= 5 && volleyShots(2) <= 7);
+  // El primer jefe del juego: la mitad de disparos y el doble de respiro
+  assert.ok(phase2Speed(0) <= 1.25);
+  assert.ok(volleyShots(2, 0) <= volleyShots(2) / 2 && volleyEvery(2, 0) >= volleyEvery(2) * 2);
+  assert.ok(attackInterval(2, 0) >= attackInterval(2) * 2);
 });
 
-test('acoso: solo en fase 2, se elige a menudo', () => {
+test('acoso: solo en fase 2 y en los pisos hondos, donde se elige a menudo', () => {
   assert.ok(!frenzyAttacksFor(1).includes('chase'));
+  assert.ok(!frenzyAttacksFor(2, 0.5).includes('chase'));
   assert.ok(frenzyAttacksFor(2).includes('chase'));
   const rng = mulberry32(5);
   let c = 0;
-  for (let i = 0; i < 2000; i++) if (pickFrenzy(2, 'normal', rng) === 'chase') c++;
+  for (let i = 0; i < 2000; i++) if (pickFrenzy(2, 1, rng) === 'chase') c++;
   assert.ok(c > 120, `${c}`);
 });
 

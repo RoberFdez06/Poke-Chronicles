@@ -75,14 +75,14 @@ export class GardenScene extends Phaser.Scene {
       const x = plotX(k) - PLOT.w / 2;
       const p = this.garden.plots[k];
       drawBox(g, x, PLOT.y - PLOT.h / 2, PLOT.w, PLOT.h, { radius: 14, selected: k === this.plotSel });
-      L.add(addGardenPlot(this, plotX(k), PLOT.y - 20, PLOT.w - 40, p, !!p && isRipe(p)));
+      L.add(addGardenPlot(this, plotX(k), PLOT.y + 50, p, !!p && isRipe(p)));
       if (p) {
         const b = GARDEN_BERRIES[p.berry];
         const ripe = isRipe(p);
         // En móvil la letra crece: cada línea cabe en la parcela (antes «¡Lista para recoger!» se salía)
         fitTextLine(text(plotX(k), PLOT.y - PLOT.h / 2 + 20, b.name, 16, HEX.text, true), PLOT.w - 20, 10);
         fitTextLine(text(plotX(k), PLOT.y + 64, ripe ? '¡Lista para recoger!' : runsLeftLabel(p), 14,
-          ripe ? '#2e9a4a' : HEX.textSoft, ripe), PLOT.w - 20, 10);
+          ripe ? HEX.good : HEX.textSoft, ripe), PLOT.w - 20, 10);
       } else {
         fitTextLine(text(plotX(k), PLOT.y - PLOT.h / 2 + 20, `Parcela ${k + 1}`, 16, HEX.textSoft, true), PLOT.w - 20, 10);
         fitTextLine(text(plotX(k), PLOT.y + 64, 'Vacía: planta aquí', 14, HEX.textSoft), PLOT.w - 20, 10);

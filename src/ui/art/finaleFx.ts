@@ -1,19 +1,20 @@
 // Arte de las fases del reto final (finalePhases.ts): Cruz del juicio (franjas marcadas en el suelo que estallan en
-// columnas de luz), Nova desesperada (ondas de píxel gordo con el hueco seguro marcado), el jefe agotado (ventana de
-// castigo) y el estallido del cambio de fase. Estilo píxel gordo, como el vórtice y el rayo. Con pocos efectos, versión
-// estática y simple. Solo dibujo: el daño lo pone GameScene.
+// columnas de luz), Nova desesperada (ondas con el hueco seguro marcado), el jefe agotado (ventana de castigo) y el
+// estallido del cambio de fase. Con pocos efectos, versión simple. Solo dibujo: el daño lo pone GameScene.
 import Phaser from 'phaser';
 import { FONT, lowFx } from '../theme';
 import { evolveBurst, phaseShock, starBurst } from './combatFx';
-import { PX, animate, darkOf, lightOf, mixColor, pixDebris, pixRing, pixSpokes } from './pixelFx';
+import { darkOf, lightOf } from './tint';
 import { JUDGMENT_BAND, type JudgmentPlan } from '../../data/finalePhases';
+import { arc, GPen, glint, type P2, poly, type Pt, rnd, slim, strip, TAU, TPen } from './cel';
+import { spikes } from './burstArt';
+import { drawMotif } from './motifArt';
+import { rampFor, RAMPS } from './pixelPalette';
+import { animate, drawPixOrb, pixDebris, pixRing, pixSpokes } from './pixelFx';
+import { chevron, lane, SAFE } from './warnArt';
 
-const OUT = 0x18202c;
-const SAFE = 0x7dffb0;
-const snap = (v: number) => Math.round(v / PX) * PX;
-function dot(g: Phaser.GameObjects.Graphics, x: number, y: number, c: number, a = 1, size = PX) {
-  g.fillStyle(c, a).fillRect(snap(x) - size / 2, snap(y) - size / 2, size, size);
-}
+const WHITE = 0xffffff;
+const { Cubic } = Phaser.Math.Easing;
 
 type Rect = { x: number; y: number; w: number; h: number };
 /** Rectángulos de las franjas en coordenadas de mundo. */
@@ -24,197 +25,119 @@ export function judgmentRects(x0: number, y0: number, w: number, h: number, plan
   ];
 }
 
-/** Dibuja el aviso de una franja con avance `k` (0-1): se va llenando desde los bordes hacia la línea central. */
-function drawBandWarn(g: Phaser.GameObjects.Graphics, r: Rect, color: number, k: number, t: number) {
-  const vertical = r.h > r.w;
-  const light = lightOf(color);
-  const blink = Math.floor(t / 120) % 2 === 0;
-  g.fillStyle(color, 0.1 + 0.18 * k).fillRect(r.x, r.y, r.w, r.h);
-  // Relleno que avanza desde los dos bordes: cuando se toca en el centro, estalla
-  const fill = (vertical ? r.w : r.h) / 2 * k;
-  g.fillStyle(darkOf(color), 0.35);
-  if (vertical) {
-    g.fillRect(r.x, r.y, fill, r.h).fillRect(r.x + r.w - fill, r.y, fill, r.h);
-  } else {
-    g.fillRect(r.x, r.y, r.w, fill).fillRect(r.x, r.y + r.h - fill, r.w, fill);
-  }
-  // Bordes de píxel gordo discontinuos que corren a lo largo de la franja
-  const len = vertical ? r.h : r.w;
-  for (let d = 0; d < len; d += PX) {
-    if (Math.floor((d + t * 0.12) / (PX * 3)) % 2) continue;
-    const c = blink && k > 0.7 ? 0xffffff : light;
-    if (vertical) {
-      dot(g, r.x + PX / 2, r.y + d, OUT, 0.6, PX + 4);
-      dot(g, r.x + PX / 2, r.y + d, c, 0.95);
-      dot(g, r.x + r.w - PX / 2, r.y + d, OUT, 0.6, PX + 4);
-      dot(g, r.x + r.w - PX / 2, r.y + d, c, 0.95);
-    } else {
-      dot(g, r.x + d, r.y + PX / 2, OUT, 0.6, PX + 4);
-      dot(g, r.x + d, r.y + PX / 2, c, 0.95);
-      dot(g, r.x + d, r.y + r.h - PX / 2, OUT, 0.6, PX + 4);
-      dot(g, r.x + d, r.y + r.h - PX / 2, c, 0.95);
-    }
-  }
-  // Runas (cruces) a lo largo del centro que laten
-  const step = JUDGMENT_BAND * 1.5;
-  for (let d = step / 2; d < len; d += step) {
-    const cx = vertical ? r.x + r.w / 2 : r.x + d;
-    const cy = vertical ? r.y + d : r.y + r.h / 2;
-    const s = 2 + Math.round(k * 2 + (blink ? 1 : 0));
-    for (let i = -s; i <= s; i++) {
-      dot(g, cx + i * PX, cy, i === 0 ? 0xffffff : light, 0.9);
-      dot(g, cx, cy + i * PX, i === 0 ? 0xffffff : light, 0.9);
-    }
-  }
-}
+/** Los dos extremos de la línea central de una franja y su ancho. */
+const spine = (r: Rect): [number, number, number, number, number] => (r.h > r.w ? [r.x + r.w / 2, r.y, r.x + r.w / 2, r.y + r.h, r.w] : [r.x, r.y + r.h / 2, r.x + r.w, r.y + r.h / 2, r.h]);
 
 /**
- * Aviso de la Cruz del juicio: las franjas se marcan y se van llenando durante `ms`. Devuelve el objeto para
- * destruirlo (lo destruye solo al acabar). Con pocos efectos, franjas fijas con borde.
+ * Aviso de la Cruz del juicio: las franjas se marcan, se llenan durante `ms` y sus runas se encienden. Devuelve el
+ * objeto para destruirlo (lo destruye solo al acabar).
  */
-export function judgmentWarn(sc: Phaser.Scene, rects: Rect[], color: number, ms: number, depth = 3) {
-  if (lowFx()) {
-    const g = sc.add.graphics().setDepth(depth);
-    for (const r of rects) g.fillStyle(color, 0.25).fillRect(r.x, r.y, r.w, r.h).lineStyle(4, 0xffffff, 0.8).strokeRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4);
-    sc.time.delayedCall(ms, () => g.destroy());
-    return g;
-  }
+export function judgmentWarn(sc: Phaser.Scene, rects: Rect[], color: number, ms: number, depth = 2.6) {
+  const R = rampFor(color);
   return animate(sc, depth, ms, (g, k, t) => {
-    for (const r of rects) drawBandWarn(g, r, color, k, t);
-  }, 40);
-}
-
-/** Estallido de la Cruz del juicio: columnas de luz de píxel gordo que suben de cada franja, con trozos y destello. */
-export function judgmentStrike(sc: Phaser.Scene, rects: Rect[], color: number, depth = 12) {
-  if (lowFx()) {
-    const g = sc.add.graphics().setDepth(depth);
-    for (const r of rects) g.fillStyle(0xffffff, 0.8).fillRect(r.x, r.y, r.w, r.h);
-    sc.tweens.add({ targets: g, alpha: 0, duration: 260, onComplete: () => g.destroy() });
-    return;
-  }
-  const light = lightOf(color);
-  animate(sc, depth, 420, (g, k, t) => {
-    const a = 1 - Phaser.Math.Easing.Cubic.In(k);
+    const p = new GPen(g);
     for (const r of rects) {
-      const vertical = r.h > r.w;
-      const w = (vertical ? r.w : r.h) * (1 - k * 0.5);
-      const len = vertical ? r.h : r.w;
-      for (let d = 0; d < len; d += PX) {
-        const wob = Math.sin(d * 0.08 + t * 0.05) * PX;
-        for (let o = -w / 2; o <= w / 2; o += PX) {
-          const f = Math.abs(o) / (w / 2);
-          const c = f > 0.85 ? darkOf(color) : f > 0.55 ? color : f > 0.25 ? light : 0xffffff;
-          const x = vertical ? r.x + r.w / 2 + o + wob * 0.5 : r.x + d;
-          const y = vertical ? r.y + d : r.y + r.h / 2 + o + wob * 0.5;
-          dot(g, x, y, c, a);
-        }
+      const [x1, y1, x2, y2, w] = spine(r);
+      lane(p, x1, y1, x2, y2, w, k, t, false);
+    }
+    if (lowFx()) return;
+    // Runas a lo largo del centro, que se encienden una tras otra
+    for (const r of rects) {
+      const [x1, y1, x2, y2, w] = spine(r);
+      const n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / (w * 1.5)));
+      for (let i = 0; i < n; i++) {
+        const f = (i + 0.5) / n;
+        const on = k * 1.25 > f;
+        drawMotif(p, 'runa', '', x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, w * (on ? 0.27 + 0.03 * Math.sin(t * 0.016 + i) : 0.2), 0, on ? Math.floor(t / 110) + i : 0, i, on ? R : RAMPS.humo);
       }
     }
-  }, 40);
-  for (const r of rects) {
-    const vertical = r.h > r.w;
-    const n = Math.max(2, Math.round((vertical ? r.h : r.w) / 160));
-    for (let i = 0; i < n; i++) {
-      const x = vertical ? r.x + r.w / 2 : r.x + ((i + 0.5) / n) * r.w;
-      const y = vertical ? r.y + ((i + 0.5) / n) * r.h : r.y + r.h / 2;
-      pixDebris(sc, x, y, color, 5, 0.8, depth + 1);
+  });
+}
+
+/** Estallido de la Cruz del juicio: columnas de luz del ancho exacto de cada franja, con llamas en los cantos. */
+export function judgmentStrike(sc: Phaser.Scene, rects: Rect[], color: number, depth = 12) {
+  const R = rampFor(color);
+  animate(sc, depth, 440, (g, k, t) => {
+    const p = new GPen(g);
+    // Golpe blanco, luz a todo lo ancho y se cierra sobre su eje
+    const s = k < 0.3 ? 1 : 1 - Cubic.In((k - 0.3) / 0.7);
+    const lines = rects.map((r) => { const [x1, y1, x2, y2, w] = spine(r); return { x1, y1, x2, y2, w: w * s, a: Math.atan2(y2 - y1, x2 - x1), l: Math.hypot(x2 - x1, y2 - y1) }; });
+    for (const [q, c] of [[0.5, R[2]], [0.43, R[3]], [0.34, R[4]], [0.24, R[5]], [k < 0.14 ? 0.5 : 0.15, WHITE]] as const) for (const l of lines) strip(p, [[l.x1, l.y1, l.w * q], [l.x2, l.y2, l.w * q]], c);
+    for (const l of lines) {
+      const q = new TPen(p, l.x1, l.y1, l.a);
+      for (let h = 0; h < 2; h++) strip(q, Array.from({ length: Math.ceil(l.l / 10) + 1 }, (_, i) => [Math.min(l.l, i * 10), Math.sin(i * 0.36 - t * 0.03 + h * Math.PI) * l.w * 0.34, 2.4 * s + 0.2] as Pt), h ? WHITE : R[1]);
+      if (!lowFx()) for (let i = 0; i < l.l / 46; i++) { const d = rnd(i * 3 + Math.floor(t / 60)) * l.l; glint(q, d, (rnd(i * 5 + Math.floor(t / 60)) - 0.5) * l.w, 13 * s, WHITE); }
     }
+  });
+  if (lowFx()) return;
+  for (const r of rects) {
+    const [x1, y1, x2, y2] = spine(r);
+    const n = Math.max(2, Math.round(Math.hypot(x2 - x1, y2 - y1) / 160));
+    for (let i = 0; i < n; i++) pixDebris(sc, x1 + ((x2 - x1) * (i + 0.5)) / n, y1 + ((y2 - y1) * (i + 0.5)) / n, color, 5, 0.8, depth + 1);
   }
 }
 
 /**
- * Onda de la Nova desesperada (un fotograma): anillo de píxel gordo del color del jefe con borde blanco y, en el hueco,
- * los dos extremos marcados en verde (por ahí se pasa).
+ * Onda de la Nova desesperada (un fotograma): frente macizo del color del jefe con púas de luz y, en el hueco, los dos
+ * extremos marcados en verde (por ahí se pasa).
  */
 export function drawNovaWave(g: Phaser.GameObjects.Graphics, cx: number, cy: number, r: number, gapAt: number, gap: number, color: number, t: number) {
-  if (lowFx()) {
-    g.lineStyle(16, color, 0.85).beginPath().arc(cx, cy, r, gapAt + gap / 2, gapAt - gap / 2 + Math.PI * 2).strokePath();
-    g.lineStyle(4, 0xffffff, 0.8).beginPath().arc(cx, cy, r, gapAt + gap / 2, gapAt - gap / 2 + Math.PI * 2).strokePath();
-    return;
-  }
-  const light = lightOf(color);
-  const dark = darkOf(color);
-  const step = (PX * 0.9) / Math.max(r, 20);
+  const R = rampFor(color);
+  const p = new GPen(g);
   const from = gapAt + gap / 2;
-  const span = Math.PI * 2 - gap;
-  for (let s = 0; s <= span; s += step) {
-    const a = from + s;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const flick = Math.sin(a * 9 + t * 0.02) > 0.6;
-    dot(g, cx + ca * (r + PX), cy + sa * (r + PX), dark, 0.9, PX + 4);
-    dot(g, cx + ca * r, cy + sa * r, flick ? 0xffffff : light, 1);
-    dot(g, cx + ca * (r - PX), cy + sa * (r - PX), color, 0.95);
-    dot(g, cx + ca * (r - PX * 2), cy + sa * (r - PX * 2), color, 0.45);
+  const to = from + TAU - gap;
+  arc(p, cx, cy, r - 16, r - 16, 15, R[1], from, to);
+  arc(p, cx, cy, r - 9, r - 9, 12, R[2], from, to);
+  arc(p, cx, cy, r, r, 8, R[3], from, to);
+  const n = Math.max(12, Math.round(((to - from) * r) / 26));
+  for (let i = 0; i < n; i++) {
+    const a = from + ((i + ((t * 0.0024) % 1)) / n) * (to - from);
+    const l = 17 + 11 * Math.sin(i * 2.7 + t * 0.014);
+    const q = new TPen(p, cx, cy, a);
+    q.tri(r + l, 0, r - 3, -6.5, r - 3, 6.5, R[2]);
+    q.tri(r + l * 0.72, 0, r - 3, -4, r - 3, 4, R[5]);
   }
-  // Extremos del hueco: tres píxeles verdes que parpadean
+  arc(p, cx, cy, r + 1, r + 1, 5.4, R[4], from, to);
+  arc(p, cx, cy, r + 2, r + 2, 2.4, WHITE, from, to);
   for (const a of [gapAt - gap / 2, gapAt + gap / 2]) {
-    for (let i = -1; i <= 1; i++) dot(g, cx + Math.cos(a) * (r + i * PX), cy + Math.sin(a) * (r + i * PX), Math.floor(t / 100) % 2 ? SAFE : 0xffffff, 1);
+    const l: Pt[] = [[cx + Math.cos(a) * (r - 24), cy + Math.sin(a) * (r - 24), 3.6], [cx + Math.cos(a) * (r + 20), cy + Math.sin(a) * (r + 20), 3.6]];
+    strip(p, slim(l, 1.7), SAFE[0]);
+    strip(p, l, Math.floor(t / 90) % 2 ? WHITE : SAFE[4]);
   }
 }
 
 /**
- * Aviso de la Nova: el jefe concentra energía (anillo que se cierra) y unas flechas verdes en el suelo señalan por dónde
- * pasará el hueco de la primera onda y hacia dónde girará. Devuelve el objeto (se destruye solo).
+ * Aviso de la Nova: el jefe concentra energía (aro que se cierra) y una cuña verde con flechas señala por dónde pasará el
+ * hueco de la primera onda y hacia dónde girará. Devuelve el objeto (se destruye solo).
  */
 export function novaWarn(sc: Phaser.Scene, x: number, y: number, gapAt: number, dir: 1 | -1, color: number, ms: number, depth = 4) {
-  if (lowFx()) {
-    const g = sc.add.graphics().setDepth(depth);
-    g.lineStyle(6, SAFE, 0.9).beginPath().arc(x, y, 90, gapAt - 0.4, gapAt + 0.4).strokePath();
-    g.lineStyle(4, color, 0.8).strokeCircle(x, y, 60);
-    sc.time.delayedCall(ms, () => g.destroy());
-    return g;
-  }
-  const light = lightOf(color);
+  const R = rampFor(color);
   return animate(sc, depth, ms, (g, k, t) => {
-    // Anillo que se cierra sobre el jefe
-    const r = 150 - 110 * Phaser.Math.Easing.Cubic.In(k);
-    const step = (PX * 0.9) / r;
-    for (let a = 0; a < Math.PI * 2; a += step) {
-      if (Math.floor((a + t * 0.004) / 0.3) % 2) continue;
-      dot(g, x + Math.cos(a) * r, y + Math.sin(a) * r, k > 0.7 && Math.floor(t / 80) % 2 ? 0xffffff : light, 0.9);
+    const p = new GPen(g);
+    // Cuña segura en el suelo
+    const w: P2[] = [-0.34, -0.17, 0, 0.17, 0.34].map((o) => [x + Math.cos(gapAt + o) * 205, y + Math.sin(gapAt + o) * 205]);
+    poly(p, [[x + Math.cos(gapAt) * 40, y + Math.sin(gapAt) * 40], ...w], SAFE[3], 0.34, x + Math.cos(gapAt) * 130, y + Math.sin(gapAt) * 130);
+    for (let i = 0; i < 4; i++) { const d = 62 + ((i * 38 + t * 0.12) % 152); chevron(p, x + Math.cos(gapAt) * d, y + Math.sin(gapAt) * d, gapAt, 9 + d * 0.035, SAFE, i % 2 ? WHITE : SAFE[4]); }
+    // Hacia dónde girará
+    arc(p, x, y, 190, 190, 4, SAFE[0], gapAt, gapAt + dir * 0.86);
+    arc(p, x, y, 190, 190, 2.2, SAFE[4], gapAt, gapAt + dir * 0.86);
+    const e = gapAt + dir * 0.9;
+    chevron(p, x + Math.cos(e) * 190, y + Math.sin(e) * 190, e + (dir * Math.PI) / 2, 13, SAFE, WHITE);
+    // Energía que se cierra sobre el jefe
+    const r = 150 - 110 * Cubic.In(k);
+    for (let i = 0; i < 10; i++) {
+      const a = t * 0.004 + (i / 10) * TAU;
+      arc(p, x, y, r, r, 4.4, R[1], a, a + 0.42);
+      arc(p, x, y, r, r, 2.6, k > 0.7 && Math.floor(t / 80) % 2 ? WHITE : R[4], a, a + 0.4);
+      strip(p, [[x + Math.cos(a) * (r + 26), y + Math.sin(a) * (r + 26), 0.3], [x + Math.cos(a) * r, y + Math.sin(a) * r, 2.6]], R[5]);
     }
-    // Cuña verde en el suelo por donde pasará el hueco (y una flecha curva hacia donde girará)
-    for (let rr = 60; rr < 200; rr += PX) {
-      const half = 0.6 * (1 - (rr - 60) / 400);
-      for (let a = -half; a <= half; a += PX / rr) dot(g, x + Math.cos(gapAt + a) * rr, y + Math.sin(gapAt + a) * rr, SAFE, 0.12 + 0.1 * k);
-    }
-    for (let s = 0; s < 0.8; s += PX / 190) {
-      const a = gapAt + dir * s;
-      dot(g, x + Math.cos(a) * 190, y + Math.sin(a) * 190, OUT, 0.7, PX + 4);
-      dot(g, x + Math.cos(a) * 190, y + Math.sin(a) * 190, SAFE, 0.95);
-    }
-    {
-      const a = gapAt + dir * 0.8;
-      const tx = x + Math.cos(a) * 190;
-      const ty = y + Math.sin(a) * 190;
-      const fx = -Math.sin(a) * dir;
-      const fy = Math.cos(a) * dir;
-      for (let j = 0; j < 4; j++) for (let w = -j; w <= j; w++) dot(g, tx + fx * (3 - j) * PX + Math.cos(a) * w * PX, ty + fy * (3 - j) * PX + Math.sin(a) * w * PX, j === 0 ? 0xffffff : SAFE, 1);
-    }
-    // Chevrones verdes que salen hacia fuera por el hueco
-    for (let i = 0; i < 4; i++) {
-      const rr = 70 + ((i * 40 + t * 0.12) % 160);
-      const ca = Math.cos(gapAt);
-      const sa = Math.sin(gapAt);
-      const fade = 0.4 + 0.6 * (1 - (rr - 70) / 160);
-      for (let j = -3; j <= 3; j++) {
-        const back = Math.abs(j) * PX;
-        dot(g, x + ca * (rr - back) - sa * j * PX, y + sa * (rr - back) + ca * j * PX, OUT, fade * 0.6, PX + 4);
-        dot(g, x + ca * (rr - back) - sa * j * PX, y + sa * (rr - back) + ca * j * PX, j === 0 ? 0xffffff : SAFE, fade);
-      }
-    }
-    // Brillo central que crece
-    const core = 6 + k * 18;
-    for (let yy = -core; yy <= core; yy += PX) {
-      const half = Math.sqrt(Math.max(0, core * core - yy * yy));
-      g.fillStyle(mixColor(color, 0xffffff, 0.5 + k * 0.5), 0.5 + k * 0.4).fillRect(snap(x - half), snap(y + yy), snap(half * 2) || PX, PX);
-    }
-  }, 40);
+    drawPixOrb(g, x, y, 8 + 18 * k, color, t);
+    if (k > 0.75) spikes(new TPen(p, x, y), (k - 0.75) * 190, 10, Math.floor(t / 50), WHITE, 0.4);
+  });
 }
 
 /**
- * Jefe agotado (ventana de castigo): estrellas de píxel girando sobre su cabeza, gotas de sudor y un «¡Agotado!» que
+ * Jefe agotado (ventana de castigo): estrellas girando sobre su cabeza, gotas de sudor y un «¡Agotado!» que
  * late. Sigue al jefe y se quita sola a los `ms` (o si el jefe desaparece).
  */
 export function exhaustedFx(sc: Phaser.Scene, s: Phaser.GameObjects.Sprite, ms: number, depth = 14) {
@@ -227,31 +150,20 @@ export function exhaustedFx(sc: Phaser.Scene, s: Phaser.GameObjects.Sprite, ms: 
   sc.tweens.add({ targets: label, scale: 1.15, yoyo: true, repeat: -1, duration: 260 });
   animate(sc, depth, ms, (g, _k, t) => {
     if (!s.active) return;
-    const hx = s.x;
-    const hy = s.y - s.displayHeight * 0.5;
+    const p = new GPen(g);
+    const [hx, hy] = [s.x, s.y - s.displayHeight * 0.5];
     label.setPosition(hx, hy - 34);
-    const rw = s.displayWidth * 0.32;
-    for (let i = 0; i < 4; i++) {
-      const a = t * 0.006 + (i / 4) * Math.PI * 2;
-      const px = hx + Math.cos(a) * rw;
-      const py = hy + Math.sin(a) * rw * 0.3;
-      const c = i % 2 ? 0xffe066 : 0xffffff;
-      dot(g, px, py, OUT, 0.8, PX + 4);
-      dot(g, px, py, c, 1);
-      dot(g, px - PX, py, c, 0.9);
-      dot(g, px + PX, py, c, 0.9);
-      dot(g, px, py - PX, c, 0.9);
-      dot(g, px, py + PX, c, 0.9);
+    const rw = Math.max(26, s.displayWidth * 0.32);
+    // Estrellas y espirales de mareo, en órbita sobre la cabeza
+    for (let i = 0; i < 5; i++) {
+      const a = t * 0.006 + (i / 5) * TAU;
+      drawMotif(p, i % 2 ? 'espiral' : 'estrellas', '', hx + Math.cos(a) * rw, hy + Math.sin(a) * rw * 0.32, 7 + 2 * Math.sin(a), 0, Math.floor(t / 90) + i, i, i % 2 ? RAMPS.crema : RAMPS.voltio);
     }
-    // Gotas de sudor que caen a los lados
     for (let i = 0; i < 2; i++) {
-      const ph = ((t * 0.0015 + i * 0.5) % 1);
-      const sx = hx + (i ? 1 : -1) * s.displayWidth * 0.38;
-      const sy = hy + ph * 36;
-      dot(g, sx, sy, 0x7ec8ff, 1 - ph);
-      dot(g, sx, sy - PX, 0xffffff, 1 - ph);
+      const ph = (t * 0.0015 + i * 0.5) % 1;
+      if (ph < 0.85) drawMotif(p, 'gotas', 'water', hx + (i ? 1 : -1) * s.displayWidth * 0.38, hy + ph * 38, 4.6 * (1 - ph * 0.5), Math.PI / 2, 0, i);
     }
-  }, 50);
+  });
   sc.time.delayedCall(ms, () => {
     sc.tweens.killTweensOf(label);
     label.destroy();

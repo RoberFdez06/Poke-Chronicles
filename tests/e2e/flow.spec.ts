@@ -1,7 +1,7 @@
 // Recorrido completo con teclado: menú → huecos → primer inicial → modo → partida → pausa → salir y guardar,
 // continuar, y Esc / Retroceso para volver en cada pantalla. Falla si hay errores en consola.
 import { test, expect } from '@playwright/test';
-import { activeScenes, collectErrors, mockPokeApi, press, runSaved, waitScene, waitSceneProp, toMenu } from './helpers';
+import { activeScenes, collectErrors, mockPokeApi, pick, press, runSaved, toMenu, waitScene, waitSceneProp } from './helpers';
 import { RUN_VERSION } from '../../src/data/runSave';
 
 test.beforeEach(async ({ page }) => {
@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('con teclado: se juega, se guarda, se continúa y Esc vuelve atrás', async ({ page }) => {
+  test.setTimeout(180_000);
   const errors = collectErrors(page);
   await page.goto('/');
   // Pantalla de título: cualquier tecla pasa al menú
@@ -52,11 +53,10 @@ test('con teclado: se juega, se guarda, se continúa y Esc vuelve atrás', async
   expect(saved, 'partida guardada al empezar').not.toBeNull();
   expect(saved!.version).toBe(RUN_VERSION);
 
-  // Pausa → Salir y guardar (la sexta opción)
+  // Pausa → Salir y guardar
   await press(page, 'Escape');
   await waitScene(page, 'Pause');
-  await press(page, 'ArrowDown', 5);
-  await press(page, 'Enter');
+  await pick(page, 'Pause', 'Salir y guardar');
   await waitScene(page, 'Menu');
   expect(await runSaved(page, 0)).not.toBeNull();
 

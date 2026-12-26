@@ -4,12 +4,26 @@
 import Phaser from 'phaser';
 import { textsLevel } from '../floatText';
 import { FONT } from '../theme';
+import { lick } from './beamArt';
+import { embers, shock, spikes } from './burstArt';
+import { arc, cloud, GPen, glint, type Puff, strip, TAU, TPen } from './cel';
+import { drawMotif } from './motifArt';
+import { rampFor, type Ramp, RAMPS } from './pixelPalette';
+import { animate, pixMuzzle } from './pixelFx';
+import { stageGraphics } from './pixelStage';
+import { addShadow } from './shadow';
+import { drawRays, drawSun } from './strokes';
 
-const SPARK = 'cfx-spark';
-const DUST = 'cfx-dust';
 const STAR = 'cfx-star';
+/** Cerco de los disparos enemigos: 26 px, 1 más por cada lado que el disparo (24), para ponerlo con su misma escala. */
+export const FOE_RING = 'cfx-foe-ring';
+const WHITE = 0xffffff;
+const { Cubic } = Phaser.Math.Easing;
+/** Polvo claro, para cualquier suelo. */
+const DUST: Ramp = [0x5a4a3c, 0xa08c70, 0xc8b492, 0xe4d4b4, 0xf6ecd4, 0xffffff];
+const GOLD: Ramp = RAMPS.voltio;
 
-/** Crea (una vez) las texturas pixel de las partículas. Llamar en create(). */
+/** Crea (una vez) las texturas pixel sueltas. Llamar en create(). */
 export function bakeCombatFx(scene: Phaser.Scene) {
   const make = (key: string, w: number, h: number, draw: (g: Phaser.GameObjects.Graphics) => void) => {
     if (scene.textures.exists(key)) return;
@@ -19,15 +33,13 @@ export function bakeCombatFx(scene: Phaser.Scene) {
     g.destroy();
     scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
-  // Chispa: rombo alargado de 3 px de grosor (se tiñe)
-  make(SPARK, 12, 4, (g) => {
-    g.fillStyle(0xffffff, 1).fillRect(2, 1, 8, 2).fillRect(0, 1.5, 12, 1);
-  });
-  // Polvo: bola pixel con borde más oscuro
-  make(DUST, 10, 10, (g) => {
-    g.fillStyle(0x9a9080, 1).fillRect(2, 0, 6, 10).fillRect(0, 2, 10, 6);
-    g.fillStyle(0xe8e0d0, 1).fillRect(2, 2, 6, 6);
-    g.fillStyle(0xffffff, 1).fillRect(3, 2, 2, 2);
+  // Aro rojo con el borde de fuera oscuro: se ve sobre cualquier suelo
+  make(FOE_RING, 26, 26, (g) => {
+    for (let y = 0; y < 26; y++) for (let x = 0; x < 26; x++) {
+      const d = Math.hypot(x - 12.5, y - 12.5);
+      if (d < 10.6 || d >= 13) continue;
+      g.fillStyle(d < 11.9 ? 0xff3b3b : 0x2a0410, 1).fillRect(x, y, 1, 1);
+    }
   });
   // Estrella de 9x9
   make(STAR, 9, 9, (g) => {
@@ -35,19 +47,27 @@ export function bakeCombatFx(scene: Phaser.Scene) {
   });
 }
 
-/** Chispas en abanico y un aro que se abre, donde golpea algo. */
+/** Golpe: estrella blanca de dos fotogramas, rayas que salen disparadas y un aro que se abre. */
 export function hitSpark(scene: Phaser.Scene, x: number, y: number, color = 0xffffff, count = 6, scale = 1, depth = 8) {
-  const ring = scene.add.circle(x, y, 6 * scale).setStrokeStyle(3, 0xffffff, 0.9).setDepth(depth);
-  scene.tweens.add({ targets: ring, radius: 22 * scale, alpha: 0, duration: 200, ease: 'Quad.easeOut', onComplete: () => ring.destroy() });
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + Math.random() * 0.6;
-    const s = scene.add.image(x, y, SPARK).setTint(i % 2 ? color : 0xffffff).setRotation(a).setScale(scale * (1.4 + Math.random() * 0.6)).setDepth(depth);
-    const d = (22 + Math.random() * 18) * scale;
-    scene.tweens.add({
-      targets: s, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, scaleX: 0.2, alpha: 0,
-      duration: 180 + Math.random() * 90, ease: 'Cubic.easeOut', onComplete: () => s.destroy(),
-    });
-  }
+  const R = rampFor(color);
+  const seed = Math.random() * 60;
+  animate(scene, depth, 230, (g, k) => {
+    const p = new TPen(new GPen(g), x, y, 0, scale);
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU + seed;
+      const d0 = 8 + 30 * Cubic.Out(k);
+      const l = 20 * (1 - k);
+      const line = (w: number) => [[Math.cos(a) * d0, Math.sin(a) * d0, 0.4], [Math.cos(a) * (d0 + l * 0.6), Math.sin(a) * (d0 + l * 0.6), w * (1 - k * 0.6)], [Math.cos(a) * (d0 + l), Math.sin(a) * (d0 + l), 0.2]] as const;
+      strip(p, line(3.8), R[2]);
+      strip(p, line(2), i % 2 ? R[5] : WHITE);
+    }
+    if (count >= 4) shock(p, k, 26, R, 1, 0.7);
+    const f = 1 - k * 2.2;
+    if (f > 0) {
+      spikes(p, 24 * f, 8, seed, R[4], 0.42);
+      spikes(p, 16 * f, 8, seed, WHITE, 0.45);
+    }
+  }, 36);
 }
 
 /**
@@ -78,29 +98,37 @@ export function damageNumber(scene: Phaser.Scene, x: number, y: number, amount: 
   });
 }
 
-/** Nube de polvo a ras de suelo (al debilitarse, al caer, al aterrizar). */
+/** Polvo que sale a ras de suelo hacia los lados (al debilitarse, al caer, al aterrizar): bocanadas con cabeza y cola. */
 export function dustBurst(scene: Phaser.Scene, x: number, y: number, scale = 1, count = 8, depth = 6) {
-  for (let i = 0; i < count; i++) {
-    const a = (i / count) * Math.PI * 2 + Math.random() * 0.4;
-    const d = scene.add.image(x, y, DUST).setScale(scale * (1.6 + Math.random())).setDepth(depth).setAlpha(0.95);
-    scene.tweens.add({
-      targets: d, x: x + Math.cos(a) * 34 * scale, y: y + Math.sin(a) * 12 * scale - 6 * scale, scale: 0.4 * scale, alpha: 0,
-      duration: 420 + Math.random() * 160, ease: 'Cubic.easeOut', onComplete: () => d.destroy(),
-    });
-  }
+  const seed = Math.random() * 60;
+  const hash = (i: number) => { const v = Math.sin((seed + i) * 127.1) * 43758.5453; return v - Math.floor(v); };
+  animate(scene, depth, 520, (g, k) => {
+    const puffs: Puff[] = [];
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU + hash(i) * 0.5;
+      const u = Math.min(1, k * (1.05 + hash(i * 3) * 0.25));
+      const d = (12 + 36 * Cubic.Out(u)) * scale;
+      const r = (6 + hash(i * 5) * 4) * scale * (u < 0.15 ? 0.6 + u * 2.6 : 1 - ((u - 0.15) / 0.85) ** 1.7);
+      for (const [q, m, up] of [[1, 1, 0], [0.78, 0.74, 3], [0.56, 0.5, 1.5], [0.38, 0.3, 0]] as const) {
+        puffs.push({ x: x + Math.cos(a) * d * q, y: y + Math.sin(a) * d * q * 0.4 - (u * 8 * q + up) * scale, r: r * m, h: 0.92 - u * 0.6 - (1 - q) * 0.45 });
+      }
+    }
+    cloud(new GPen(g), puffs, DUST, -0.35, -0.6);
+  });
 }
 
 /** Estrellitas que suben girando (al debilitar a un enemigo, al ganar). */
 export function starBurst(scene: Phaser.Scene, x: number, y: number, color = 0xffe066, count = 5, scale = 1, depth = 9) {
-  for (let i = 0; i < count; i++) {
-    const s = scene.add.image(x, y, STAR).setTint(i % 2 ? color : 0xffffff).setScale(scale * 2).setDepth(depth);
-    const a = -Math.PI / 2 + (i - (count - 1) / 2) * 0.45;
-    const d = (40 + Math.random() * 20) * scale;
-    scene.tweens.add({
-      targets: s, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, angle: 180, scale: 0.6 * scale, alpha: 0,
-      duration: 560 + Math.random() * 160, ease: 'Cubic.easeOut', onComplete: () => s.destroy(),
-    });
-  }
+  const R = color === 0xffffff ? RAMPS.crema : rampFor(color);
+  const stars = Array.from({ length: count }, (_, i) => ({ a: -Math.PI / 2 + (i - (count - 1) / 2) * 0.45, d: (44 + Math.random() * 22) * scale, i }));
+  animate(scene, depth, 640, (g, k) => {
+    const p = new GPen(g);
+    for (const s of stars) {
+      const d = s.d * Cubic.Out(k);
+      const r = 8.5 * scale * (k < 0.15 ? 0.5 + k * 3.3 : 1 - ((k - 0.15) / 0.85) ** 1.8);
+      if (r > 1.2) drawMotif(p, 'estrellas', '', x + Math.cos(s.a) * d, y + Math.sin(s.a) * d + k * k * 14 * scale, r, 0, Math.floor(k * 10) + s.i, s.i, s.i % 2 ? R : RAMPS.crema);
+    }
+  });
 }
 
 /** Copia solo visual de un sprite (textura, frame, volteo, escala, ángulo) para animarlo tras destruir el real. */
@@ -113,8 +141,8 @@ function ghostOf(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite) {
 
 /** Sombra que se encoge con el que cae. */
 function fadingShadow(scene: Phaser.Scene, x: number, y: number, w: number, ms: number) {
-  const sh = scene.add.ellipse(x, y, w, w * 0.34, 0x000000, 0.28).setDepth(0.5);
-  scene.tweens.add({ targets: sh, scaleX: 0.2, scaleY: 0.2, alpha: 0, duration: ms, ease: 'Quad.easeIn', onComplete: () => sh.destroy() });
+  const sh = addShadow(scene, x, y, w, w * 0.34).setDepth(0.5);
+  scene.tweens.add({ targets: sh, scaleX: sh.scaleX * 0.2, scaleY: sh.scaleY * 0.2, alpha: 0, duration: ms, ease: 'Quad.easeIn', onComplete: () => sh.destroy() });
 }
 
 /**
@@ -179,8 +207,7 @@ export function faintBoss(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite, fee
     g.setTintFill(0xffffff);
     dustBurst(scene, s.x, feetY, 2.2, 14);
     starBurst(scene, s.x, s.y - h * 0.2, color, 9, 1.6);
-    const ring = scene.add.circle(s.x, s.y, 20).setStrokeStyle(8, 0xffffff, 1).setDepth(9);
-    scene.tweens.add({ targets: ring, radius: w * 1.1, alpha: 0, duration: 520, ease: 'Cubic.easeOut', onComplete: () => ring.destroy() });
+    animate(scene, 9, 560, (gr, k) => shock(new TPen(new GPen(gr), s.x, s.y), k, w * 1.1, rampFor(color), 0.8, 1.5));
     scene.tweens.add({ targets: g, alpha: 0, scaleX: g.scaleX * 1.3, scaleY: g.scaleY * 0.1, duration: 520, ease: 'Back.easeIn', onComplete: () => g.destroy() });
   });
 }
@@ -218,10 +245,7 @@ export function cheerPlayer(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite) {
 
 /** Fogonazo pequeño al disparar, en la dirección del tiro. */
 export function muzzle(scene: Phaser.Scene, x: number, y: number, dx: number, dy: number, color: number, depth = 6) {
-  const len = Math.hypot(dx, dy) || 1;
-  const c = scene.add.circle(x + (dx / len) * 26, y + (dy / len) * 26, 7, color, 0.9).setDepth(depth);
-  c.setStrokeStyle(2, 0xffffff, 0.9);
-  scene.tweens.add({ targets: c, radius: 14, alpha: 0, duration: 120, ease: 'Quad.easeOut', onComplete: () => c.destroy() });
+  pixMuzzle(scene, x, y, Math.atan2(dy, dx), color, 0.52, depth);
 }
 
 /** Un disparo se rompe contra la pared o una roca. */
@@ -229,64 +253,74 @@ export function wallPop(scene: Phaser.Scene, x: number, y: number, color: number
   hitSpark(scene, x, y, color, 4, 0.6, 7);
 }
 
-/** Zarpazo: tres arañazos en diagonal que se dibujan de golpe y se apagan (golpes cuerpo a cuerpo). */
+/** Zarpazo: tres cortes que se dibujan de golpe y se afinan (golpes cuerpo a cuerpo). */
 export function clawMarks(scene: Phaser.Scene, x: number, y: number, color: number, angle: number, depth = 9) {
-  const g = scene.add.graphics({ x, y }).setDepth(depth).setRotation(angle + Math.PI / 4);
-  for (let i = -1; i <= 1; i++) {
-    g.lineStyle(9, 0x101828, 0.8).lineBetween(-26, i * 12 - 6, 26, i * 12 + 6);
-    g.lineStyle(5, color, 1).lineBetween(-26, i * 12 - 6, 26, i * 12 + 6);
-    g.lineStyle(2, 0xffffff, 0.9).lineBetween(-20, i * 12 - 5, 20, i * 12 + 4);
-  }
-  g.setScale(0.3, 1);
-  scene.tweens.add({ targets: g, scaleX: 1, duration: 70, ease: 'Quad.easeOut' });
-  scene.tweens.add({ targets: g, alpha: 0, delay: 160, duration: 220, onComplete: () => g.destroy() });
+  const R = rampFor(color);
+  animate(scene, depth, 330, (g, k) => {
+    const p = new TPen(new GPen(g), x, y, angle + 0.35);
+    // Entran de arriba abajo, aguantan y se cierran
+    const grow = Math.min(1, k * 4.5);
+    const w = k < 0.35 ? 1 : 1 - (k - 0.35) / 0.65;
+    for (const [q, c] of [[2, R[1]], [1.3, R[3]], [0.8, R[5]], [0.4, WHITE]] as const) for (const i of [-1, 0, 1]) {
+      const h = (i ? 27 : 35) * 2;
+      const pts = Array.from({ length: 9 }, (_, j) => { const u = (j / 8) * grow; return [i * 14 + 11 * (1 - (u * 2 - 1) ** 2), (u - 0.5) * h, 4.4 * Math.sin(Math.min(1, (j + 0.4) / 8) * Math.PI) ** 0.7 * w * q + 0.1] as const; });
+      strip(p, pts, c);
+    }
+    if (k > 0.1) embers(p, k, 40, R, 7, 7, 0.4);
+  }, 32);
 }
 
-/** Onda de choque: anillos de color que se expanden (cuando un jefe cambia de fase). */
+/** Onda de choque: tres aros de color que se abren a ras de suelo (cuando un jefe cambia de fase). */
 export function phaseShock(scene: Phaser.Scene, x: number, y: number, color: number, scale = 1, depth = 7) {
-  for (let i = 0; i < 3; i++) {
-    const ring = scene.add.ellipse(x, y, 40 * scale, 24 * scale).setStrokeStyle(4 - i, i === 0 ? 0xffffff : color, 1).setFillStyle(color, i === 0 ? 0.25 : 0).setDepth(depth);
-    scene.tweens.add({
-      targets: ring, scaleX: 9 + i * 2, scaleY: 9 + i * 2, alpha: 0, duration: 650 + i * 160, delay: i * 130, ease: 'Cubic.easeOut',
-      onComplete: () => ring.destroy(),
-    });
-  }
+  const R = color === 0xfff2a8 || color === 0xffe066 || color === 0xffd34d ? GOLD : rampFor(color);
+  animate(scene, depth, 900, (g, k) => {
+    const p = new TPen(new GPen(g), x, y);
+    for (let i = 0; i < 3; i++) {
+      const u = (k - i * 0.13) / (0.72 + i * 0.05);
+      if (u > 0 && u < 1) shock(p, u, (180 + i * 40) * scale, R, 0.6, 1.4 - i * 0.25);
+    }
+  });
   starBurst(scene, x, y - 20 * scale, color, 8, scale * 1.2, depth + 2);
   dustBurst(scene, x, y + 10 * scale, scale * 1.6, 14, depth);
 }
 
 /**
- * Aura de furia: un óvalo palpitante del color del jefe bajo sus pies y brasas que suben mientras esté vivo.
+ * Aura de furia: llamas bajas del color del jefe alrededor de sus pies, y brasas que suben, mientras esté vivo.
  * Se encarga sola de desaparecer cuando el jefe deja de estar activo.
  */
-export function bossAura(scene: Phaser.Scene, boss: Phaser.GameObjects.Sprite, color: number, feet: () => number, depth = 3) {
-  // Resplandor suave (varias capas que se apagan hacia fuera, sin borde duro ni relleno plano): el color del tipo, aclarado
-  const aura = scene.add.graphics().setDepth(depth);
-  const soft = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(color), Phaser.Display.Color.ValueToColor(0xffffff), 100, 40);
-  const glow = Phaser.Display.Color.GetColor(soft.r, soft.g, soft.b);
-  const aw = boss.displayWidth * 1.25;
-  for (let k = 0; k < 4; k++) {
-    const f = 1 - k * 0.2;
-    aura.fillStyle(glow, 0.07 + k * 0.045).fillEllipse(0, 0, aw * f, aw * 0.42 * f);
-  }
-  let nextEmber = 0;
-  const tick = (time: number) => {
-    if (!boss.active) {
-      scene.events.off('update', tick);
-      aura.destroy();
+export function bossAura(scene: Phaser.Scene, boss: Phaser.GameObjects.Sprite, color: number, feet: () => number, depth = 2.6) {
+  const R = rampFor(color);
+  const g = stageGraphics(scene, depth);
+  const draw = () => {
+    if (!boss.active || !g.active) {
+      ev.remove();
+      g.destroy();
       return;
     }
-    const pulse = 1 + Math.sin(time / 130) * 0.08;
-    aura.setPosition(boss.x, feet()).setScale(pulse, pulse).setAlpha(0.75 + Math.sin(time / 90) * 0.25);
-    if (time >= nextEmber) {
-      nextEmber = time + 110;
-      const e = scene.add.image(boss.x + (Math.random() - 0.5) * boss.displayWidth * 0.9, feet() - 4, DUST).setTint(color).setScale(1.2).setDepth(depth + 6).setAlpha(0.9);
-      scene.tweens.add({ targets: e, y: e.y - 40 - Math.random() * 40, alpha: 0, scale: 0.3, duration: 650, onComplete: () => e.destroy() });
+    if (!boss.visible) return void g.clear();
+    const t = scene.time.now;
+    const p = new GPen(g.clear());
+    const rx = boss.displayWidth * 0.52;
+    const ry = rx * 0.4;
+    const [x, y] = [boss.x, feet()];
+    const beat = 1 + 0.06 * Math.sin(t / 130);
+    p.ball(x, y, rx * 1.25 * beat, ry * 1.25 * beat, R[4], 0.14);
+    p.ball(x, y, rx * 0.95 * beat, ry * 0.95 * beat, R[3], 0.32);
+    const n = Math.max(9, Math.min(17, Math.round(rx / 5)));
+    const at = Array.from({ length: n }, (_, i) => ({ a: (i / n) * TAU + t * 0.0004, i })).sort((u, v) => Math.sin(u.a) - Math.sin(v.a));
+    for (const q of at) lick(p, x + Math.cos(q.a) * rx, y + Math.sin(q.a) * ry + 3, -Math.PI / 2 + Math.cos(q.a) * 0.2, rx * (0.36 + 0.12 * Math.sin(t / 105 + q.i * 2.1)), Math.max(4, rx * 0.1), R, t * 0.016 + q.i, 4);
+    for (let i = 0; i < 5; i++) {
+      const c = t * 0.0011 + i * 0.27;
+      const h = c % 1;
+      const s = Math.floor(c) * 7 + i;
+      const v = Math.sin(s * 127.1) * 43758.5453;
+      const r = 2.8 * (1 - h) + 0.5;
+      p.ball(x + ((v - Math.floor(v)) - 0.5) * rx * 1.8 + Math.sin(h * 6 + i) * 4, y - h * rx * 1.3, r, r, i % 2 ? R[5] : R[4]);
     }
   };
-  scene.events.on('update', tick);
-  scene.events.once('shutdown', () => scene.events.off('update', tick));
-  return aura;
+  const ev = scene.time.addEvent({ delay: 64, loop: true, callback: draw });
+  draw();
+  return g;
 }
 
 /**
@@ -294,31 +328,25 @@ export function bossAura(scene: Phaser.Scene, boss: Phaser.GameObjects.Sprite, c
  * se infla más rápido cada vez. Dura `ms`; al acabar, el que llama hace el cambio de forma y `evolveBurst`.
  */
 export function evolveGlow(scene: Phaser.Scene, s: Phaser.GameObjects.Sprite, ms = 1320, depth = 12) {
-  const halo = scene.add.ellipse(s.x, s.y, s.displayWidth * 1.7, s.displayHeight * 1.5).setFillStyle(0xffffff, 0.35).setDepth(depth - 1);
-  scene.tweens.add({ targets: halo, scaleX: 1.35, scaleY: 1.35, alpha: 0.7, duration: ms / 4, yoyo: true, repeat: 3, ease: 'Sine.easeInOut' });
-  const follow = () => {
+  // Detrás, un sol de luz que crece y late cada vez más deprisa, con sus rayos girando al revés
+  animate(scene, Math.min(s.depth - 0.1, 9), ms + 80, (g, k, t) => {
     if (!s.active) return;
-    halo.setPosition(s.x, s.y);
-  };
-  scene.events.on('update', follow);
-  scene.time.delayedCall(ms + 80, () => {
-    scene.events.off('update', follow);
-    halo.destroy();
+    const r = Math.max(84, s.displayWidth * 1.6) * (0.6 + 0.4 * k + 0.09 * Math.sin(k * k * 42)) * Math.min(1, k * 6);
+    drawRays(g, s.x, s.y, r, 0xffe85a, t * -4);
+    drawSun(g, s.x, s.y, r * (0.3 + 0.36 * k), 0xffe85a, t * 4);
   });
-  // Chispas en espiral hacia el centro
-  const n = 18;
-  for (let i = 0; i < n; i++) {
-    scene.time.delayedCall((i / n) * ms * 0.8, () => {
-      if (!s.active) return;
-      const a = Math.random() * Math.PI * 2;
-      const r = 90 + Math.random() * 50;
-      const p = scene.add.image(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.7, STAR).setTint(i % 2 ? 0xfff2a8 : 0xffffff).setScale(1.6).setDepth(depth + 1);
-      scene.tweens.add({
-        targets: p, x: s.x, y: s.y, scale: 0.3, alpha: 0.2, angle: 270,
-        duration: 520 + Math.random() * 160, ease: 'Cubic.easeIn', onComplete: () => p.destroy(),
-      });
-    });
-  }
+  // Motas de luz que caen en espiral hacia el centro
+  animate(scene, depth + 1, ms, (g, k) => {
+    if (!s.active) return;
+    const p = new GPen(g);
+    for (let i = 0; i < 16; i++) {
+      const u = (k * 2.6 + i / 16) % 1;
+      const pos = (q: number): readonly [number, number] => { const r = 128 * (1 - q); const a = i * 2.4 + q * 3.4; return [s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.75]; };
+      const [x, y] = pos(u);
+      strip(p, [0, 0.05, 0.1].map((d, j) => [...pos(Math.max(0, u - d)), 2.8 * (1 - j / 2.4)] as const), GOLD[4]);
+      glint(p, x, y, 8 * (0.5 + 0.5 * u), i % 2 ? GOLD[5] : WHITE, 0, 0.3);
+    }
+  });
   // La silueta se infla cada vez más rápido
   const base = s.scaleX;
   const sheet = s.getData('sheet');
@@ -343,18 +371,6 @@ export function evolveBurst(scene: Phaser.Scene, x: number, y: number, feetY: nu
 
 // ---- Tanda 8: parry, botín, adrenalina y revivir (supervisor) ----
 
-/** Postura de parry: un aro dorado corto alrededor del jugador al pulsar (se ve aunque falles el momento). */
-export function parryStance(scene: Phaser.Scene, x: number, y: number, depth = 10) {
-  phaseShock(scene, x, y + 14, 0xffd34d, 0.55, depth);
-}
-
-/** Parry acertado: onda dorada, estrellas y chispas blancas en el punto de choque (más grande que un golpe normal). */
-export function parryHit(scene: Phaser.Scene, x: number, y: number, depth = 11) {
-  phaseShock(scene, x, y + 10, 0xffe066, 1, depth);
-  starBurst(scene, x, y, 0xffe066, 7, 1.2, depth + 1);
-  hitSpark(scene, x, y, 0xffffff, 8, 1.4, depth + 1);
-}
-
 /** Destello al recoger botín: unas estrellitas del color del objeto donde estaba antes de volar al HUD. */
 export function lootFlash(scene: Phaser.Scene, x: number, y: number, color = 0xffe066, depth = 9) {
   starBurst(scene, x, y, color, 3, 0.7, depth);
@@ -371,9 +387,12 @@ export function reviveBurst(scene: Phaser.Scene, x: number, y: number, depth = 1
   scene.cameras.main.flash(220, 255, 244, 190);
   phaseShock(scene, x, y + 16, 0xfff2a8, 1.1, depth);
   starBurst(scene, x, y, 0xffffff, 9, 1.3, depth + 1);
-  // Columna de luz: tres rectángulos de píxel gordo que suben y se apagan
-  for (let i = 0; i < 3; i++) {
-    const col = scene.add.rectangle(x + (i - 1) * 14, y + 24, 8, 30, i === 1 ? 0xffffff : 0xfff2a8, 0.9).setDepth(depth);
-    scene.tweens.add({ targets: col, y: y - 70 - i * 12, alpha: 0, scaleY: 2.2, duration: 620 + i * 90, ease: 'Quad.Out', onComplete: () => col.destroy() });
-  }
+  // Columna de luz con aros que suben
+  animate(scene, depth, 760, (g, k) => {
+    const p = new TPen(new GPen(g), x, y + 26);
+    const h = 150 * Cubic.Out(Math.min(1, k * 2));
+    const w = 30 * (1 - k) ** 0.7;
+    for (const [q, c] of [[1.15, GOLD[2]], [0.95, GOLD[4]], [0.7, GOLD[5]], [0.42, WHITE]] as const) strip(p, [[0, 0, w * q], [0, -h * 0.75, w * q * 0.9], [0, -h, w * q * 0.3]], c);
+    for (let i = 0; i < 4; i++) { const f = (k * 2 + i / 4) % 1; arc(p, 0, -f * h, w * 1.35, w * 0.45, 2.2, WHITE, 0.15, Math.PI - 0.15, true); }
+  });
 }

@@ -126,5 +126,5 @@ export function chiefSkillsFor(mapId: string, level: number, wave: number): [Chi
 
 /** Recompensa extra por vencer a un jefe de oleada: dinero en la partida y tickets al acabar (nunca monedas). */
 export const chiefMoney = (wave: number): number => 60 + 8 * wave;
-export const CHIEF_TICKETS = 3;
-export const CHIEF_TICKETS_MAX = 15;
+export const CHIEF_TICKETS = 6;
+export const CHIEF_TICKETS_MAX = 30;

@@ -87,8 +87,8 @@ export const KIND_STATS: Readonly<Record<EnemyKind, KindStats>> = {
   boss: { hp: 34, speed: 0.42, bounty: 160, leak: 10 },
 };
 
-/** Velocidad de un salvaje normal (casillas por segundo). */
-export const BASE_SPEED = 1.35;
+/** Velocidad de un salvaje normal (casillas por segundo). Con 16 columnas era 1,35: así los niveles siguen igual de difíciles. */
+export const BASE_SPEED = 1.45;
 
 /** PS de un salvaje normal en esa oleada con esa dificultad. Pasada la 12 (solo infinito) crece un 12 % por oleada. */
 export function baseHp(wave: number, power: number): number {
