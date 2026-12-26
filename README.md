@@ -84,6 +84,10 @@ Es un **fan game gratuito y sin ánimo de lucro** (nunca se cobra dinero real po
 | **Desafío diario** | La misma partida para todos ese día, con racha. |
 | **Partida con código** | Escribes el código de otra partida y juegas exactamente la misma. |
 
+**Cada modo tiene su tutorial** (botón de su ficha; la primera vez te lo ofrece): Nora, la guía, te enseña sala a sala lo
+básico y luego lo propio del modo, haciendo las cosas y sin poder perder. Con T, un clic o R3
+saltas un paso; con N o L3, sales.
+
 Tres dificultades (Fácil, Normal, Difícil), cada una con sus récords. Los jefes van de menos a más: el primero es suave
 y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el principio.
 
@@ -99,7 +103,9 @@ y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el prin
   con cada ticket (2 por ticket), también en las misiones y en la Defensa de torres.
 - **Premios extra:** primera victoria del día (el primer jefe o nivel de la Defensa de torres; más con días seguidos) y
   premio por rendimiento al acabar la partida según lo lejos que llegues.
-- **Pokédex**, misiones y logros, historial de partidas y tutorial.
+- **Huerto:** plantas semillas que crecen con cada partida; las bayas maduras se usan solas en la siguiente.
+- **Encargos:** en el Centro y en la tienda hay ocho vecinos que te piden cosas a cambio de tickets.
+- **Pokédex**, misiones y logros, historial de partidas.
 - **Cuentas opcionales** (Firebase): el progreso se guarda en la nube. Como invitado se puede jugar, pero no se guarda.
 
 ## Controles
@@ -114,8 +120,8 @@ y los del piso 5 en adelante pelean con todo. En Difícil aprietan desde el prin
 | Esquiva | Mayús | Doble clic derecho o clic en su cuadro | Cruceta abajo |
 | Pausa | Esc o P | Botón ❚❚ | Start |
 
-La partida ocupa toda la pantalla, con los datos en las esquinas. Si prefieres la sala pequeña con columnas a los lados,
-está en **Ajustes > Interfaz de partida**.
+La partida ocupa toda la pantalla en todos los modos, también en el móvil: los datos y los botones van en las esquinas y
+sobre las paredes, sin tapar el suelo ni las puertas.
 
 En **Ajustes > Ayudas y accesibilidad** puedes bajar el daño que recibes, frenar el juego, activar el apuntado automático y
 quitar las sacudidas y los destellos.

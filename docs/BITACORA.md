@@ -3155,3 +3155,32 @@ tickets que no se guardan. Queda por probar con un mando de verdad y en un móvi
 - Los destellos de pantalla completa van a un tercio de fuerza (`flashEffect.alpha`): con los combos tapaban la sala.
 - Fuera lo que ya no usaba nadie: `hdFx.ts`, `elementArt.ts`, las texturas de círculos y las importaciones sueltas.
 - El daño, el alcance, las recargas y los cuerpos de colisión no cambian.
+
+## 26/12/2026 · Menú, interfaz, tutoriales y lo que faltaba por dibujar (rama `rediseno`)
+Encargo de Roberto: menú principal y selección de modo a la altura de lo demás, una sola interfaz de partida sin nada por
+fuera, tutorial de verdad en cada modo y «pulir todo que no falte nada».
+
+- **Menú principal** (`townArt.ts`): un pueblo donde cada edificio es una opción, y el logo dibujado. **Marco nuevo** de todos
+  los menús (azul noche con metal labrado), pantalla de modos con ocho escenas (`modeArt.ts`), VS de los jefes y cartel de piso
+  con una panorámica por bioma.
+- **Una sola interfaz de partida**: a pantalla completa en todos los modos, también en móvil y en la Defensa de torres. Se
+  quita la clásica y su ajuste («Interfaz de partida»). Los datos y botones van sobre las paredes: nunca tapan suelo ni puertas.
+- **Tutorial con Nora** (`bossTutorial.ts`, `tutorialPanel.ts`, `tutorialProps.ts`): sala a sala, cada paso se hace de verdad y no
+  se puede perder. Los siete modos de salas comparten lo básico (solo la primera vez) y añaden lo suyo: rondas, trampilla,
+  avisos del jefe, trampas de la Torre, diario y código. La Defensa tiene el suyo (`towerDefense/lessons.ts`). Los pasos se
+  comparan por identidad, así que `tutorialSteps()` devuelve siempre las mismas listas.
+- **Derrumbe del jefe** (`level/collapse.ts`, `art/collapse.ts`): en la fase 2 el suelo de verdad se fotografía, se parte en
+  losas y cae a la arena de abajo; cada uno de los quince temas rompe a su manera. `FALL_SHAKE_MS` pasa de 1500 a 1800.
+- **Torre** (`towerHall.ts`, `towerArt.ts`): gran salón de descanso, puesto de suministros, pinchos, lava, hielo y la columna
+  de luz para subir.
+- **Defensa de torres** (`tdGround.ts`, `tdThings.ts`, puestos por `tdStage.ts`): todo el suelo del nivel es un solo dibujo a 32
+  píxeles por casilla (camino de cada bioma, casillas libres, marcas del tipo y 23 terrenos), y encima el refugio con sus
+  daños, los remolinos, las peanas por nivel, los obstáculos de cada tipo, barreras y trampas. Antes se repintaban con
+  `Graphics` en cada fotograma; ahora son imágenes y solo se redibuja lo que se mueve.
+- **Pies en el suelo** (`spriteFeet.ts`): la medida de los pies de cada fotograma sale de GameScene y la usa también la Defensa:
+  los enemigos flotaban sobre su sombra y las torres sobre su peana.
+- **Centro Pokémon** (`centerArt.ts`), los **ocho vecinos** de los encargos con su aspecto (`folk.ts`; el que ves es el que te va
+  a hablar), la **guarida del legendario** y las pistas (`lairPixels.ts`), el **huerto** (`gardenPixels.ts`) y las salas secretas.
+- Detalles: hojas y tallos al cortar la hierba, ojos inclinados que parpadean en la sala a oscuras, sombras con píxeles finos
+  (las pequeñas eran un rectángulo) y las flores que quedaban a medias bajo una charca ya no se ven.
+- Sin dependencias nuevas. `RunSave` no cambia. Daños, vidas, recargas y cuerpos de colisión, tampoco.

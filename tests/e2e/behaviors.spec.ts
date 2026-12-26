@@ -31,7 +31,8 @@ test('tirador, mina, escudado y curandero', async ({ page }) => {
   await until(page, '(window.__healed.active ? window.__healed.getData("hp") : 999) > 1', 15);
 
   // Mina: junto al jugador se arma y estalla
-  await game(page, 'const m = g.enemies.getChildren().find((o) => o.active && o.getData("t51") === "mine"); m.body.reset(g.player.x + 50, g.player.y); window.__mine = m;');
+  // (se pone una nueva si la del principio ya había estallado: sale en un sitio al azar y puede caer cerca)
+  await game(page, 'const m = g.enemies.getChildren().find((o) => o.active && o.getData("t51") === "mine") ?? g.spawnEnemy(g.foeKinds[0], "mine"); m.body.reset(g.player.x + 50, g.player.y); window.__mine = m;');
   await until(page, 'window.__mine.active === false', 20);
 
   // Tirador en círculo: dispara
