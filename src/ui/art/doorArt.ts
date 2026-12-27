@@ -14,6 +14,8 @@ const LONG = 96;
 const DEEP = 32;
 /** Aire alrededor de las hojas (los pinchos de la del jefe salen por ahí). */
 export const LEAF_PAD = 6;
+/** Lo hondo del dibujo de las hojas. */
+export const LEAF_DEEP = DEEP + LEAF_PAD * 2;
 
 const K = 0x10141f;
 const STEEL = [0x232b40, 0x3c4862, 0x5d6c8a, 0x8494b0, 0xb0c0d4, 0xe4eef8] as const;
@@ -33,6 +35,8 @@ const LEAF: Readonly<Record<string, readonly number[]>> = { bosque: BARK, pantan
 const WOODEN: ReadonlySet<string> = new Set(['bosque', 'pantano', 'cueva']);
 /** Lo que el umbral alumbra ya dentro de la sala. */
 const SILL = 14;
+/** Lo hondo del dibujo del umbral. */
+export const SILL_DEEP = DEEP + SILL;
 
 /** Color de la luz según a dónde lleva la puerta. */
 export const DOOR_LIGHT: Record<DoorKind, number> = { normal: 0x8fb4ff, boss: 0xff4a3a, item: 0xffc83a, center: 0xff86b4, shop: 0x4ad87a, challenge: 0xe4ecf8, secret: 0xb47aff, foe: 0xff7a4a };
@@ -76,7 +80,7 @@ const BONE = [0x5a4048, 0x86606a, 0xb88e8e, 0xe8ccc0] as const;
 
 /** Puerta cerrada entera. En la textura, la primera mitad es la hoja de la izquierda (o la de arriba) y la segunda, la otra. */
 export function leafPixels(kind: DoorKind, across: boolean, biome = '', long: number = LONG): Painted {
-  const [w, h] = across ? [long, DEEP + LEAF_PAD * 2] : [DEEP + LEAF_PAD * 2, long];
+  const [w, h] = across ? [long, LEAF_DEEP] : [LEAF_DEEP, long];
   const b = new Board(w, h);
   const boss = kind === 'boss';
   const wood = !boss && WOODEN.has(biome);
@@ -138,7 +142,7 @@ export function leafPixels(kind: DoorKind, across: boolean, biome = '', long: nu
 /** Paso y umbral de la puerta, debajo de sus pilares: se oscurece hacia fuera y lleva el dibujo de adónde va. `side`: pared en la que está. */
 export function sillPixels(kind: DoorKind, side: Side, biome = '', long: number = LONG): Painted {
   const across = side === 'up' || side === 'down';
-  const [L, D] = [long, DEEP + SILL];
+  const [L, D] = [long, SILL_DEEP];
   const [w, h] = across ? [L, D] : [D, L];
   const b = new Board(w, h, true);
   const t = kind === 'boss' ? IRON : LEAF[biome] ?? STEEL;

@@ -203,14 +203,16 @@ export interface ShadeCell {
   gapY: number;
 }
 
+/** Lo que mide el dibujo de la sombra de una sala o de una casilla. */
+export const shadeSize = (cell?: ShadeCell): [number, number] => [ROOM_W + (cell?.left ? cell.gapX : 0) + (cell?.right ? cell.gapX : 0), ROOM_H + (cell?.up ? cell.gapY : 0) + (cell?.down ? cell.gapY : 0)];
+
 /**
  * Los bordes del suelo más oscuros, sobre todo bajo la pared de arriba, en escalones tramados. `c`: color de la sombra;
  * `k`: fuerza. En una sala grande, cada casilla pinta también la mitad del hueco que la une con cada vecina, y casan.
  */
 export function shadePixels(c: number, k: number, cell?: ShadeCell): Painted {
-  const [l, r] = [cell?.left ? cell.gapX : 0, cell?.right ? cell.gapX : 0];
-  const [u, d] = [cell?.up ? cell.gapY : 0, cell?.down ? cell.gapY : 0];
-  const [W, H] = [ROOM_W + l + r, ROOM_H + u + d];
+  const [l, u] = [cell?.left ? cell.gapX : 0, cell?.up ? cell.gapY : 0];
+  const [W, H] = shadeSize(cell);
   const b = new Board(W, H);
   const tips = (cell?.tips ?? []).map((t) => ({ x: t[1] === 'w' ? 0 : ROOM_W, y: t[0] === 'n' ? 0 : ROOM_H, w: t[1] === 'w' ? 1 : -1, n: t[0] === 'n' }));
   // Lo que deja pasar cada pared solo depende de la fila o de la columna: se calcula una vez para todas
@@ -567,7 +569,7 @@ function wetSand(b: Board, base: number) {
 }
 
 export type Patch = 'mud' | 'ice' | 'gravel' | 'oil' | 'manhole' | 'drain' | 'wet' | 'flowers' | 'ring' | 'fossil' | 'ash' | 'hopscotch' | 'towel' | 'tracks' | 'stars';
-const PATCH_SIZE: Record<Patch, readonly [number, number]> = { mud: [92, 60], ice: [88, 48], gravel: [40, 22], oil: [56, 26], manhole: [34, 34], drain: [26, 10], wet: [ROOM_W, 200],
+export const PATCH_SIZE: Readonly<Record<Patch, readonly [number, number]>> = { mud: [92, 60], ice: [88, 48], gravel: [40, 22], oil: [56, 26], manhole: [34, 34], drain: [26, 10], wet: [ROOM_W, 200],
   flowers: [98, 60], ring: [92, 62], fossil: [92, 44], ash: [84, 42], hopscotch: [36, 98], towel: [56, 62], tracks: [104, 40], stars: [104, 70],
 };
 export function patchPixels(kind: Patch, seed: number, base: number): Painted {
@@ -586,6 +588,7 @@ export function patchPixels(kind: Patch, seed: number, base: number): Painted {
 
 const DW = 30;
 const DH = 26;
+export const DECAL_SIZE = [DW, DH] as const;
 /** Donde se apoya un detalle dentro de su lienzo. */
 const FX = DW / 2;
 const FY = DH - 7;

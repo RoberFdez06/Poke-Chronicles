@@ -3,7 +3,7 @@
 //  - en el suelo, manchas de color y detalles sueltos (flores, matojos, piedrecitas, conchas, cristales…);
 //  - sombra de la pared sobre el suelo para dar profundidad.
 // Todo es dibujo: no choca con nada. Se repite igual en cada visita a la sala (semilla por sala).
-import { corridor, DECAL_FOOT, DECALS, decalPixels, type Exits, exitsKey, type Patch, patchPixels, shadePixels, TRAIL_OF, trailPixels } from './groundArt';
+import { corridor, DECAL_FOOT, DECAL_SIZE, DECALS, decalPixels, type Exits, exitsKey, type Patch, PATCH_SIZE, patchPixels, ROOM_H, ROOM_W, shadePixels, shadeSize, TRAIL_OF, trailPixels } from './groundArt';
 import { OUT_TILE, type Outside, outsidePixels } from './outsideArt';
 import { boardTexture, tileTexture } from './pixTexture';
 import { shade, type BiomeLook } from './tiles';
@@ -101,13 +101,13 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
   const at = (x: number, y: number) => [room.x0 + Math.round((x - room.x0) / GP) * GP, room.y0 + Math.round((y - room.y0) / GP) * GP] as const;
   const put = (kind: Patch, x: number, y: number, kinds = 3) => {
     const n = 1 + Math.floor(r() * kinds);
-    const img = scene.add.image(...at(x, y), boardTexture(scene, `suelo-${b.id}-${kind}-${n}`, () => patchPixels(kind, n * 37, f))).setScale(GP).setDepth(0.07);
+    const img = scene.add.image(...at(x, y), boardTexture(scene, `suelo-${b.id}-${kind}-${n}`, () => patchPixels(kind, n * 37, f), PATCH_SIZE[kind])).setScale(GP).setDepth(0.07);
     return r() < 0.5 && kinds > 1 ? img.setFlipX(true) : img;
   };
   const trail = TRAIL_OF[b.id];
   if (trail && Object.values(exits).some(Boolean)) {
     const v = Math.floor(r() * 2);
-    scene.add.image(room.x0, room.y0, boardTexture(scene, `camino-${b.id}-${exitsKey(exits)}-${v}`, () => trailPixels(trail, exits, v * 53 + 7))).setOrigin(0).setScale(GP).setDepth(0.06);
+    scene.add.image(room.x0, room.y0, boardTexture(scene, `camino-${b.id}-${exitsKey(exits)}-${v}`, () => trailPixels(trail, exits, v * 53 + 7), [ROOM_W, ROOM_H])).setOrigin(0).setScale(GP).setDepth(0.06);
   }
   // Un sitio en cada cuarto de la sala, lejos del cruce y de los caminos
   const quarters = [[0, 0], [1, 0], [0, 1], [1, 1]].sort(() => r() - 0.5);
@@ -146,7 +146,7 @@ function addFloorFeatures(scene: Phaser.Scene, b: BiomeLook, room: Rect, r: () =
       // Arena mojada hasta la pared de abajo. En las salas grandes no: se vería el corte de una casilla a otra
       if (open.left || open.right || open.up || open.down) break;
       const y = at(0, room.y0 + h * (0.55 + r() * 0.22))[1];
-      const img = scene.add.image(room.x0, y, boardTexture(scene, 'suelo-mar-wet', () => patchPixels('wet', 1, f))).setOrigin(0).setScale(GP).setDepth(0.06);
+      const img = scene.add.image(room.x0, y, boardTexture(scene, 'suelo-mar-wet', () => patchPixels('wet', 1, f), PATCH_SIZE.wet)).setOrigin(0).setScale(GP).setDepth(0.06);
       img.setCrop(0, 0, w / GP, (room.y1 - y) / GP);
       break;
     }
@@ -205,7 +205,7 @@ function addWallLights(scene: Phaser.Scene, b: BiomeLook, room: Rect, wall: numb
   const pools = lights.flatMap((l) => {
     const tone = bright ? mixC(l.c[1], 0xffffff, 0.8) : l.c[1];
     const spot = (what: string, y: number, pw: number, ph: number, power: number) =>
-      scene.add.image(sn(l.x), sn(y), boardTexture(scene, `luz-${what}-${tone.toString(16)}`, () => poolPixels(tone, pw, ph, power))).setScale(GP).setBlendMode(bright ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
+      scene.add.image(sn(l.x), sn(y), boardTexture(scene, `luz-${what}-${tone.toString(16)}`, () => poolPixels(tone, pw, ph, power), [pw, ph])).setScale(GP).setBlendMode(bright ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD);
     return [spot('suelo', Math.max(l.y, room.y0) + 18, 176, 102, bright ? 0.42 : 0.2), spot('pared', l.y, 50, 44, 0.26)];
   });
   return { lights, pool: pools.length ? scene.add.container(0, 0, pools).setDepth(0.28) : undefined };
@@ -278,7 +278,7 @@ export function decorateRoom(
     const y = grouped ? Math.max(room.y0 + 30, Math.min(room.y1 - 14, gy + (r() - 0.5) * 60)) : gy;
     const flip = r() < 0.5;
     if (trodden((x - room.x0) / GP, (y - room.y0) / GP)) continue;
-    scene.add.image(Math.round(x / GP) * GP, Math.round(y / GP) * GP, boardTexture(scene, `detalle-${b.id}-${k}`, () => decalPixels(b.id, k, b.colors.floor))).setOrigin(0.5, DECAL_FOOT).setScale(GP).setDepth(0.1).setFlipX(flip);
+    scene.add.image(Math.round(x / GP) * GP, Math.round(y / GP) * GP, boardTexture(scene, `detalle-${b.id}-${k}`, () => decalPixels(b.id, k, b.colors.floor), DECAL_SIZE)).setOrigin(0.5, DECAL_FOOT).setScale(GP).setDepth(0.1).setFlipX(flip);
     if (set[k].shiny) shiny.push([x, y - 6]);
   }
 
@@ -303,7 +303,7 @@ export function decorateRoom(
   const [halfX, halfY] = [gapX / 2, gapY / 2];
   const sides = { left: open.left, right: open.right, up: open.up, down: open.down, tips: open.tips, gapX: halfX / GP, gapY: halfY / GP };
   const tag = whole ? '' : `-${(['left', 'right', 'up', 'down'] as const).map((d) => (open[d] ? d[0] : '')).join('')}-${(open.tips ?? []).join('')}`;
-  scene.add.image(room.x0 - (open.left ? halfX : 0), room.y0 - (open.up ? halfY : 0), boardTexture(scene, `luz-sala-${dim.toString(16)}${tag}`, () => shadePixels(dim, strength, whole ? undefined : sides)))
+  scene.add.image(room.x0 - (open.left ? halfX : 0), room.y0 - (open.up ? halfY : 0), boardTexture(scene, `luz-sala-${dim.toString(16)}${tag}`, () => shadePixels(dim, strength, whole ? undefined : sides), shadeSize(whole ? undefined : sides)))
     .setOrigin(0).setDisplaySize(w + (open.left ? halfX : 0) + (open.right ? halfX : 0), h + (open.up ? halfY : 0) + (open.down ? halfY : 0)).setDepth(0.29);
   // Las paredes: tiras del bioma partidas en las puertas. En las salas grandes cada casilla pinta hasta la siguiente
   const px = wall / WALL_T;

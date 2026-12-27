@@ -223,7 +223,7 @@ import { bakeItemIcons, itemIconKey } from '../ui/art/itemIcons';
 import { bakeFloor, type BiomeLook, TILE as ART_TILE } from '../ui/art/tiles';
 import { addFissure, addGrass, addPillar, addPools, addRock, addStubble, addTileWarn, arenaLook, dropRock, hazardLook, leafBurst } from '../ui/art/obstacles';
 import type { OpenSides } from '../ui/art/poolArt';
-import { addTiled } from '../ui/art/pixTexture';
+import { addTiled, paintLater } from '../ui/art/pixTexture';
 import { addOutside, decorateRoom, midGaps } from '../ui/art/roomDecor';
 import { WALL_T } from '../ui/art/roomWalls';
 import { addWallStrip } from '../ui/art/wallSet';
@@ -725,6 +725,8 @@ export class GameScene extends Phaser.Scene {
    * siguiente mientras pasas la puerta); antes pintaba todas las del piso cada fotograma.
    */
   private roomObjs = new Map<number, Phaser.GameObjects.GameObject[]>();
+  /** Salas montadas con dibujos aún por pintar: cómo tenerlos ya (se llama antes de enseñarlas). */
+  private roomArt = new Map<number, (() => void)[]>();
   /** Tope de partículas por momento (con efectos bajos, ninguna) y contador de FPS (Ajustes). */
   private fxBudget = new FxBudget();
   private fpsText?: Phaser.GameObjects.Text;
@@ -2304,6 +2306,10 @@ export class GameScene extends Phaser.Scene {
   private showRooms(ids: number[]) {
     const cam = this.cameras.main.id;
     const all = new Set(ids.flatMap((id) => this.groupIds(this.floor.rooms[id])));
+    for (const id of all) {
+      this.roomArt.get(id)?.forEach((paint) => paint());
+      this.roomArt.delete(id);
+    }
     for (const [id, objs] of this.roomObjs) {
       const show = all.has(id);
       for (const o of objs) {
@@ -2954,9 +2960,10 @@ export class GameScene extends Phaser.Scene {
     openStages(this);
     // Los destellos de pantalla, a un tercio de fuerza: en plena pelea tapaban la sala (y cansan la vista)
     this.cameras.main.flashEffect.alpha = 0.3;
+    this.roomArt.clear();
     this.floor.rooms.forEach((r) => {
       const before = this.children.list.length;
-      this.buildRoom(r);
+      this.buildFor(r, () => this.buildRoom(r));
       this.roomObjs.set(r.id, this.children.list.slice(before));
     });
     // Minijefe del piso (Normal e Infinito): la sala de combate más lejos de la entrada
@@ -3189,7 +3196,8 @@ export class GameScene extends Phaser.Scene {
     // Tienda: al continuar, lo que quedaba; si no, artículos nuevos para este piso
     if (this.floor.shopId !== undefined) {
       if (this.shop.length === 0) this.shop = rollShop(this.rng(RNG.shop), new Set(this.passives), this.movePool, this.passivePool(), this.floorNum);
-      this.buildShop(this.floor.rooms[this.floor.shopId]);
+      const shop = this.floor.rooms[this.floor.shopId];
+      this.buildFor(shop, () => this.buildShop(shop));
     }
     // «Enter / A / clic: …» en un panel fijo abajo, en el centro (antes flotaba sobre cada cosa)
     this.prompt = new PromptPanel(this, BIG_PROMPT.x, BIG_PROMPT.y, BIG_PROMPT.maxW, (o) => this.toHud(o), 24, true);
@@ -4348,6 +4356,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       case 'right':
         return { x: i.x1, y: i.cy - DOOR / 2, w: WALL, h: DOOR };
     }
+  }
+
+  /** Monta cosas de una sala. Si no es en la que empiezas, sus dibujos se pintan después, en los ratos libres (o al ir a verla). */
+  private buildFor(room: Room, build: () => void) {
+    const start = this.floor.rooms[this.resume?.roomId ?? this.floor.startId] ?? this.floor.rooms[this.floor.startId];
+    if (this.groupIds(start).includes(room.id)) return build();
+    this.roomArt.set(room.id, [...(this.roomArt.get(room.id) ?? []), paintLater(this, build)]);
   }
 
   private buildRoom(room: Room) {

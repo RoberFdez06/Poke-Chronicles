@@ -36,10 +36,10 @@ export function addWallStrip(scene: Phaser.Scene, b: BiomeLook, edge: Edge, from
 /** Esquina de la sala: (x, y) es donde se juntan los bordes del suelo. */
 export function addWallCorner(scene: Phaser.Scene, b: BiomeLook, corner: Corner, x: number, y: number, depth: number, px: number): Phaser.GameObjects.Image {
   const k = WALL_T / WALL_CORNER;
-  return scene.add.image(x, y, boardTexture(scene, `esquina-${b.id}-${corner}`, () => wallCornerPixels(look(b), corner))).setOrigin(corner[1] === 'e' ? 1 - k : k, corner[0] === 's' ? 1 - k : k).setScale(px).setDepth(depth);
+  return scene.add.image(x, y, boardTexture(scene, `esquina-${b.id}-${corner}`, () => wallCornerPixels(look(b), corner), [WALL_CORNER, WALL_CORNER])).setOrigin(corner[1] === 'e' ? 1 - k : k, corner[0] === 's' ? 1 - k : k).setScale(px).setDepth(depth);
 }
 
 /** Saliente de la pared, con la punta en (x, y); `dx`, `dy`: hacia dónde queda la pared. */
 export function addWallTip(scene: Phaser.Scene, b: BiomeLook, x: number, y: number, dx: number, dy: number, depth: number, px: number): Phaser.GameObjects.Image {
-  return scene.add.image(x + dx * 9 * px, y + dy * 9 * px, boardTexture(scene, `saliente-${b.id}`, () => wallTipPixels(look(b)))).setDisplaySize(WALL_TIP * px, WALL_TIP * px).setDepth(depth);
+  return scene.add.image(x + dx * 9 * px, y + dy * 9 * px, boardTexture(scene, `saliente-${b.id}`, () => wallTipPixels(look(b)), [WALL_TIP, WALL_TIP])).setDisplaySize(WALL_TIP * px, WALL_TIP * px).setDepth(depth);
 }

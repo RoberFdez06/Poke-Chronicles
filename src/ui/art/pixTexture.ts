@@ -3,25 +3,93 @@ import Phaser from 'phaser';
 import type { Painted } from './board';
 import { Pix } from './pix';
 
+// --- Lo que todavía no se ve se pinta luego ---
+
+/** Dibujos pedidos y sin pintar: su textura ya existe, vacía y de su tamaño. */
+const waiting = new Map<string, () => void>();
+/** Lo que se está pidiendo sin prisa ahora mismo (`paintLater`). */
+let asked: Set<string> | null = null;
+/** Lo que se pinta de seguido en cada fotograma, como mucho (ms). */
+const SPARE_MS = 4;
+
+/** Pinta ya este dibujo, si estaba pendiente. */
+export function paintNow(key: string) {
+  const job = waiting.get(key);
+  waiting.delete(key);
+  job?.();
+}
+/**
+ * Monta algo que todavía no se ve (`build`): sus dibujos se dejan para los ratos libres, unos pocos por fotograma. Devuelve
+ * cómo tenerlos todos ya; hay que llamarlo antes de enseñarlo.
+ */
+export function paintLater(scene: Phaser.Scene, build: () => void): () => void {
+  const mine = new Set<string>();
+  asked = mine;
+  try {
+    build();
+  } finally {
+    asked = null;
+  }
+  pump(scene.game);
+  return () => {
+    if (waiting.size) mine.forEach(paintNow);
+    mine.clear();
+  };
+}
+let pumping = false;
+function pump(game: Phaser.Game) {
+  if (pumping || !waiting.size) return;
+  pumping = true;
+  const step = () => {
+    const end = performance.now() + SPARE_MS;
+    for (const key of waiting.keys()) {
+      paintNow(key);
+      if (performance.now() >= end) break;
+    }
+    if (waiting.size) return;
+    pumping = false;
+    game.events.off(Phaser.Core.Events.POST_RENDER, step);
+  };
+  game.events.on(Phaser.Core.Events.POST_RENDER, step);
+}
+/** ¿Ya hay textura con esa clave? Si alguien la quiere para ya y estaba pendiente, se pinta. */
+function known(scene: Phaser.Scene, key: string): boolean {
+  if (!scene.textures.exists(key)) return false;
+  if (asked) asked.add(key);
+  else if (waiting.size) paintNow(key);
+  return true;
+}
+/** Textura vacía que se pinta luego. */
+function blank(scene: Phaser.Scene, key: string, w: number, h: number, paint: (t: Phaser.Textures.CanvasTexture) => void): string {
+  const t = scene.textures.createCanvas(key, w, h);
+  if (!t) return key;
+  asked?.add(key);
+  waiting.set(key, () => {
+    if (!scene.textures.exists(key) || scene.textures.get(key) !== t) return;
+    paint(t);
+    // Al volver a subirla, Phaser la deja suavizada
+    t.refresh().setFilter(Phaser.Textures.FilterMode.NEAREST);
+  });
+  return key;
+}
+
 /** (ox, oy): dónde cae el (0, 0) del dibujo dentro del lienzo. */
 export function pixTexture(scene: Phaser.Scene, key: string, w: number, h: number, ox: number, oy: number, draw: (p: Pix) => void): string {
-  if (!scene.textures.exists(key)) {
-    const t = scene.textures.createCanvas(key, w, h);
-    if (!t) return key;
-    t.context.setTransform(1, 0, 0, 1, ox, oy);
-    draw(new Pix(t.context, w, h));
-    t.context.setTransform(1, 0, 0, 1, 0, 0);
-    t.refresh();
-    t.setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
+  if (known(scene, key)) return key;
+  const paint = (ctx: CanvasRenderingContext2D) => {
+    ctx.setTransform(1, 0, 0, 1, ox, oy);
+    draw(new Pix(ctx, w, h));
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  };
+  if (asked) return blank(scene, key, w, h, (t) => paint(t.context));
+  const canvas = Phaser.Display.Canvas.CanvasPool.create(scene.textures, w, h, Phaser.CANVAS, true);
+  paint(canvas.getContext('2d', { willReadFrequently: true })!);
+  scene.textures.addCanvas(key, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }
 
 /** Píxeles de board.ts (0xTTRRGGBB: el byte de arriba es lo transparente) en un lienzo, repetidos `nx` × `ny` veces. */
-function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, px: Uint32Array, nx: number, ny: number): string {
-  // El lienzo se pinta antes de dárselo al juego: así sube a la gráfica una vez y no dos (vacío y pintado)
-  const canvas = Phaser.Display.Canvas.CanvasPool.create(scene.textures, w * nx, h * ny, Phaser.CANVAS, true);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+function putPixels(ctx: CanvasRenderingContext2D, w: number, h: number, px: Uint32Array, nx = 1, ny = 1) {
   const tile = ctx.createImageData(w, h);
   const to = new Uint32Array(tile.data.buffer);
   for (let i = 0; i < px.length; i++) {
@@ -29,14 +97,27 @@ function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, 
     to[i] = ((255 - (c >>> 24)) << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255);
   }
   for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) ctx.putImageData(tile, x * w, y * h);
+}
+function paintedTexture(scene: Phaser.Scene, key: string, w: number, h: number, px: Uint32Array, nx: number, ny: number): string {
+  // El lienzo se pinta antes de dárselo al juego: así sube a la gráfica una vez y no dos (vacío y pintado)
+  const canvas = Phaser.Display.Canvas.CanvasPool.create(scene.textures, w * nx, h * ny, Phaser.CANVAS, true);
+  putPixels(canvas.getContext('2d', { willReadFrequently: true })!, w, h, px, nx, ny);
   scene.textures.addCanvas(key, canvas)?.setFilter(Phaser.Textures.FilterMode.NEAREST);
   return key;
 }
 /** Baldosa cuadrada pintada píxel a píxel (board.ts) → textura con la baldosa repetida `nx` × `ny` veces. */
-export const tileTexture = (scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1) => (scene.textures.exists(key) ? key : paintedTexture(scene, key, side, side, paint(), nx, ny));
-/** Dibujo pintado píxel a píxel, con huecos → textura. Solo se pinta la primera vez que se pide la clave. */
-export function boardTexture(scene: Phaser.Scene, key: string, draw: () => Painted): string {
-  if (scene.textures.exists(key)) return key;
+export const tileTexture = (scene: Phaser.Scene, key: string, side: number, paint: () => Uint32Array, nx = 1, ny = 1) => (known(scene, key) ? key : paintedTexture(scene, key, side, side, paint(), nx, ny));
+/**
+ * Dibujo pintado píxel a píxel, con huecos → textura. Solo se pinta la primera vez que se pide la clave. `size`: lo que mide,
+ * si se sabe sin pintarlo; hace falta para poder dejarlo para luego (`paintLater`).
+ */
+export function boardTexture(scene: Phaser.Scene, key: string, draw: () => Painted, size?: readonly [number, number]): string {
+  if (known(scene, key)) return key;
+  if (asked && size) return blank(scene, key, size[0], size[1], (t) => {
+    const { w, h, px } = draw();
+    if (w !== t.width || h !== t.height) console.error(`[arte] ${key} mide ${w} × ${h}, no ${t.width} × ${t.height}`);
+    putPixels(t.context, w, h, px);
+  });
   const { w, h, px } = draw();
   return paintedTexture(scene, key, w, h, px, 1, 1);
 }
@@ -47,8 +128,9 @@ interface Inside { displayTexture: Phaser.Textures.Texture; displayFrame: Phaser
 /** La copia que se repite de cada dibujo: una para todos los trozos que lo usan, mientras exista su textura. */
 const patterns = new WeakMap<Phaser.Textures.Texture, Wrapper>();
 function patternOf(renderer: Phaser.Renderer.WebGL.WebGLRenderer, t: Inside): Wrapper {
-  const known = patterns.get(t.displayTexture);
-  if (known) return known;
+  const old = patterns.get(t.displayTexture);
+  if (old) return old;
+  paintNow(t.displayTexture.key);
   // Igual que la hace Phaser (medidas en potencias de dos), pero con los píxeles nítidos
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [t.potWidth, t.potHeight];
