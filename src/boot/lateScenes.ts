@@ -1,6 +1,7 @@
 // Pantallas que llegan después del título. El juego arranca solo con el título; las demás se traen por detrás en cuanto se
 // ve y se añaden aquí en su sitio. Mientras una no ha llegado, abrirla (`start`, `run`, `switch`) queda apuntado y se hace al llegar.
 import type Phaser from 'phaser';
+import { withTimeout } from '../data/offline';
 import { reportError } from '../ui/errorScreen';
 import { SCENE_ORDER, SCENES_ADDED } from './sceneOrder';
 
@@ -8,6 +9,8 @@ import { SCENE_ORDER, SCENES_ADDED } from './sceneOrder';
 const GROUPS = [() => import('./scenesMenu'), () => import('./scenesOther'), () => import('./scenesRun'), () => import('./scenesTower')];
 /** Esperas entre intentos si un fichero no llega (ms). */
 const RETRIES = [400, 1500, 4000];
+/** Sin red y sin menú: cada cuánto se prueba otra vez (ms). */
+const NO_NET_RETRY_MS = 4000;
 
 type SceneClass = new () => Phaser.Scene;
 type Manager = Record<'start' | 'run' | 'switch' | 'stop', (...a: unknown[]) => unknown>;
@@ -103,8 +106,12 @@ export async function loadScenes(game: Phaser.Game, late: LateScenes): Promise<v
         }
       }
     } catch (err) {
-      // Sin red, o se ha publicado otra versión y ese fichero ya no está
-      if (!late.has('Menu') && reloadOnce()) return;
+      // Sin red se sigue intentando con el título puesto (recargar sería perder la página); si la web responde, es que se
+      // ha publicado otra versión y ese fichero ya no está
+      if (!late.has('Menu')) {
+        if (!(await webAnswers())) return void setTimeout(run, NO_NET_RETRY_MS);
+        if (reloadOnce()) return;
+      }
       if (late.giveUp() || !late.has('Menu')) reportError(game, err);
     } finally {
       running = false;
@@ -112,6 +119,15 @@ export async function loadScenes(game: Phaser.Game, late: LateScenes): Promise<v
   };
   late.onWanted = () => void run();
   await run();
+}
+
+/** ¿Contesta la web? (sin mirar la caché) */
+async function webAnswers(): Promise<boolean> {
+  try {
+    return (await withTimeout(fetch(location.href, { method: 'HEAD', cache: 'no-store' }), 6000)).ok;
+  } catch {
+    return false;
+  }
 }
 
 /** Vuelve a cargar la página una sola vez (en el título aún no se ha jugado nada, así que no se pierde nada). */

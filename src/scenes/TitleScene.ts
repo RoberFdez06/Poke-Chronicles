@@ -28,6 +28,8 @@ export class TitleScene extends Phaser.Scene {
   private leaving = false;
   private readyAt = 0;
   private logo?: Logo;
+  /** «Pulsa para empezar». */
+  private press?: Phaser.GameObjects.Text;
   /** Aún nadie ha pulsado nada. */
   untouched = true;
 
@@ -67,6 +69,7 @@ export class TitleScene extends Phaser.Scene {
       })
       .setOrigin(0.5).setDepth(6);
 
+    this.press = press;
     // El navegador no deja sonar hasta que el jugador hace algo: si aún no puede, un primer "pulsa para empezar"
     const intro = () => this.sys.isActive() && this.startIntro(ball, logo, sub, press);
     if (!audioReady()) this.gate(intro, account);
@@ -220,7 +223,9 @@ export class TitleScene extends Phaser.Scene {
     this.leaving = true;
     restoreMusicVolume(900);
     // El menú llega por detrás mientras se ve el título (boot/lateScenes.ts); si aún no está, se le espera aquí
-    const go = () => void (this.scene.manager.getScene('Menu') ? goTo(this, 'Menu') : this.game.events.once(SCENES_ADDED, go));
+    const here = () => !!this.scene.manager.getScene('Menu');
+    const go = () => void (here() ? goTo(this, 'Menu') : this.game.events.once(SCENES_ADDED, go));
     go();
+    if (!here()) this.time.delayedCall(500, () => !here() && this.press?.setText('Cargando…'));
   }
 }
