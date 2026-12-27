@@ -3251,5 +3251,6 @@ A Roberto se le rompió la sala final en el iPhone y luego la partida no estaba.
   se subía todo y un PC con el juego abierto de ayer pisaba lo de hoy en el móvil.
 - **«Volver al menú» tras un fallo** ya no recarga la página; si no queda otra, antes sube lo pendiente.
 - Escribir en un texto ya borrado (el reloj de la contrarreloj al salir de la sala) no para el juego.
+- Si en vez de un dibujo llega otra cosa (la página de entrada de un wifi), el enemigo ya no se queda sin dibujo (`spriteFallback.ts`).
 - Comprobado con un robot que juega al azar en todos los modos y pantallas, también con la red fallando y perdiendo la tarjeta gráfica.
   La versión de antes falla en 4 de 5 tandas; esta, en ninguna.
