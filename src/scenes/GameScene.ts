@@ -250,7 +250,6 @@ import { castPattern, setMotion, updateShots, type AttackHost, type ShootOpts, t
 import { basicShotFor, bossStyles, foeStyleFor, styleForMove, TYPE_STYLES, type Anim, type Motion, type MoveStyle } from '../data/movePatterns';
 import { askEarly, useEarly, type ImageFile } from '../ui/earlyImages';
 import { loadPmd, pmdAnimKey, pmdFiles, pmdKey, PmdSheet } from '../ui/pmdSprites';
-import '../ui/spriteFallback';
 import { dir8Row, pmdScale } from '../data/pmdAnim';
 import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';

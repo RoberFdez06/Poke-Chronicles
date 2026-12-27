@@ -19,6 +19,7 @@ import { installErrorScreen } from '../ui/errorScreen';
 import { accountInfo } from '../net/cloud';
 import type { Ahead } from './ahead';
 import { LateScenes, loadScenes } from './lateScenes';
+import '../ui/spriteFallback'; // antes de crear el juego: cada pantalla copia el cargador al nacer
 
 // T30: los menús se escalan ×1,6875 desde su diseño de 960×640; para que el texto no se vea borroso, todos los
 // textos se generan a doble resolución (Phaser los rasteriza en un canvas aparte).

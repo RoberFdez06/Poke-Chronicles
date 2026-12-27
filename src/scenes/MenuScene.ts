@@ -3,7 +3,6 @@ import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
 import { BAND, fitDesign, DCX, fromLeft, fromRight, U } from '../ui/layout';
 import { fetchPokemonCard } from '../data/pokeapi';
-import '../ui/spriteFallback';
 import { loadUnlocked } from '../data/save';
 import { openControls } from './ControlsScene';
 import { accountInfo } from '../net/cloud';
