@@ -226,6 +226,6 @@ export class TitleScene extends Phaser.Scene {
     const here = () => !!this.scene.manager.getScene('Menu');
     const go = () => void (here() ? goTo(this, 'Menu') : this.game.events.once(SCENES_ADDED, go));
     go();
-    if (!here()) this.time.delayedCall(500, () => !here() && this.press?.setText('Cargando…'));
+    if (!here()) this.time.delayedCall(500, () => !here() && this.press?.setText('Cargando…').setAlpha(1));
   }
 }
