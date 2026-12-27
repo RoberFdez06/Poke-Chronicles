@@ -310,15 +310,18 @@ junto al piso y con un aviso al empezar.
   pausa y desde Ajustes (encima de la pausa). Pestañas **Teclado**, **Ratón**, **Mando** y **Táctil** (esta solo en móvil o
   tableta) con todas las acciones; se cambia con izquierda/derecha, LB/RB o clic, y se cierra con Esc, B, Enter, A o
   "← Volver". Las teclas que enseña son las configuradas.
-- **Táctil** (`src/ui/touchControls.ts`): solo si la pantalla es táctil y no hay ratón (`touchOnlyDevice`; en PC nunca). Dos
-  joysticks que nacen donde toques (izquierda, moverse; derecha, apuntar) y un toque rápido a la derecha, que esquiva. En los
+- **Táctil** (`src/ui/touchControls.ts`): solo si la pantalla es táctil y no hay ratón (`touchOnlyDevice`; en PC nunca). A la izquierda,
+  un joystick que nace donde toques. A la derecha, el botón de atacar (mantener: al más cercano; arrastrar: apuntas) y los poderes
+  (tocar: al más cercano; arrastrar: apuntas y sale al soltar; volver al centro cancela). Las cuentas, en `data/touchPad.ts`. En los
   menús, tocar = clic. La página no hace zoom ni scroll al tocar (`touch-action: none` y viewport sin zoom en `index.html`).
-- **Colocación en un móvil alargado** (`phoneLayout` en `src/data/hudBig.ts`): todo se mide en px CSS y se pasa al diseño, porque
-  un px del diseño son 0,3. Letra de 11, botones de 44 y esquiva de 58. La esquina de abajo a la izquierda queda para el
-  pulgar. Los botones que no sirven (sin pociones, ranura vacía…) ni se dibujan ni cuentan como botón (`BigHud.buttons`).
+- **Colocación** (`touchLayoutBig` en `src/data/hudBig.ts`): una sola para todas las pantallas táctiles. Todo se mide en px CSS y se pasa
+  al diseño, porque en un móvil un px del diseño son 0,3. Atacar mide 84, la esquiva 58 y el resto de 42 a 50; los botones son redondos
+  y se tocan en su círculo (`onRound`). Los que no sirven (sin pociones, ranura vacía…) ni se dibujan ni cuentan (`BigHud.buttons`).
+- **Colocar los botones** (`scenes/TouchEditScene.ts`, desde Ajustes): lo movido se guarda en px CSS y con el tamaño (80-120 %) en
+  `data/touchEdits.ts`; `touchLayoutNow` lo suma a la colocación de serie, sin dejar que nada se salga de la pantalla.
 - **Cámara**: de serie, al 125 % (`data/mobileView.ts`; contra un jefe, la mitad de ese aumento). Se adelanta hacia el enemigo más
   cercano (`leadCamera`) y unas flechas rojas señalan a los que quedan fuera (`markFoes`).
-- **AUTO completo** (`data/autoMode.ts`, `data/autoMove.ts`): mueve, dispara, lanza poderes, esquiva (`autoDashDir`, solo cuando andando
+- **AUTO** (`data/autoMode.ts`, `data/autoMove.ts`) viene apagado. Completo: mueve, dispara, lanza poderes, esquiva (`autoDashDir`, solo cuando andando
   ya no da tiempo) y bebe una poción por debajo del 35 % de vida. Ve los disparos, las embestidas y las zonas de peligro: si
   añades un ataque enemigo nuevo, avisa de su zona con `danger(ms, …)` (GameScene) o `h.danger` (attacks.ts).
 

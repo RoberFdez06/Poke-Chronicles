@@ -3254,3 +3254,17 @@ con la barra de Safari): botones de 36 px y letra de 7.
 - **iPhone**: el juego llega hasta el borde de abajo y un aviso, una sola vez, cuenta cómo ponerlo a pantalla completa.
 - Arreglado de antes: al empezar otra partida tras salir de la sala de un jefe, `update()` buscaba la sala vieja en el piso nuevo y se
   rompía («reading 'gx'» o «'group'», el informe de noviembre). Prueba nueva: `restart.spec.ts`.
+
+## 27/12/2026 · Mandos redondos en el móvil (rama `mandos-redondos`)
+
+Roberto pide una interfaz «más jugable tipo Brawl Stars». Los dibujos son propios; lo que se toma es la forma de manejarlo.
+
+- **Atacar** es un botón grande: mantenerlo dispara al más cercano y arrastrarlo apunta. Los **poderes** van en arco a su alrededor:
+  un toque los lanza y arrastrándolos se apunta con una línea; si vuelves al centro no salen.
+- **AUTO apagado** de serie (lo eligió él). Lo guardado antes de este cambio no cuenta; el botón para encenderlo sigue.
+- **Nombre y vida encima** de tu Pokémon (`ui/art/playerTag.ts`), y fuera la barrita de debajo.
+- **Colocar los botones** en Ajustes: se arrastran y se cambia su tamaño; con teclado y mando también. En el móvil ocupa el sitio del
+  contador de FPS, que queda solo para el ordenador.
+- Una sola colocación táctil en vez de dos (`touchLayoutBig`). Un toque rápido espera medio segundo a que el ataque esté listo: con poca
+  cadencia se perdía.
+- Arreglado de antes: la sala final de Normal se rompía al entrar según el piso (`lastfloor.spec.ts`).
