@@ -1,6 +1,7 @@
 // Progreso guardado. La lógica usa una interfaz mínima de almacenamiento (storage.ts) para poder testearla sin
 // navegador; en el juego es memoria (invitado), la nube (cuenta, T45) o el navegador (pruebas).
 
+import { MONEY_CAPS } from './safeData.ts';
 import { parseAudio, type AudioSettings } from './sounds.ts';
 import { parseShinies } from './shiny.ts';
 import { parseDarks } from './darkMon.ts';
@@ -146,7 +147,7 @@ export function loadCandies(storage: StorageLike | null = browserStorage()): num
 
 function saveCandies(n: number, storage: StorageLike | null) {
   try {
-    storage?.setItem(CANDIES_KEY, String(n));
+    storage?.setItem(CANDIES_KEY, String(Math.min(n, MONEY_CAPS[CANDIES_KEY])));
   } catch {
     // sin almacenamiento: no se guarda
   }
@@ -154,7 +155,7 @@ function saveCandies(n: number, storage: StorageLike | null) {
 
 export function addCandies(amount: number, storage: StorageLike | null = browserStorage()): number {
   if (isCheatRun()) return loadCandies(storage);
-  const total = loadCandies(storage) + (Number.isInteger(amount) && amount > 0 ? amount : 0);
+  const total = Math.min(MONEY_CAPS[CANDIES_KEY], loadCandies(storage) + (Number.isInteger(amount) && amount > 0 ? amount : 0));
   saveCandies(total, storage);
   return total;
 }
@@ -186,7 +187,7 @@ export function loadTickets(storage: StorageLike | null = browserStorage()): num
 
 function saveTickets(n: number, storage: StorageLike | null) {
   try {
-    storage?.setItem(TICKETS_KEY, String(n));
+    storage?.setItem(TICKETS_KEY, String(Math.min(n, MONEY_CAPS[TICKETS_KEY])));
   } catch {
     // sin almacenamiento: no se guarda
   }
@@ -195,7 +196,7 @@ function saveTickets(n: number, storage: StorageLike | null) {
 /** Suma tickets (ignora cantidades no válidas) y devuelve el total. */
 export function addTickets(amount: number, storage: StorageLike | null = browserStorage()): number {
   if (isCheatRun()) return loadTickets(storage);
-  const total = loadTickets(storage) + (Number.isInteger(amount) && amount > 0 ? amount : 0);
+  const total = Math.min(MONEY_CAPS[TICKETS_KEY], loadTickets(storage) + (Number.isInteger(amount) && amount > 0 ? amount : 0));
   saveTickets(total, storage);
   return total;
 }

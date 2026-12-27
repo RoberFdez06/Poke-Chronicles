@@ -7,7 +7,7 @@ import { withTimeout } from '../data/offline';
 import { accountStart } from '../data/session';
 import { sessionTraces, setDistrust } from '../boot/session';
 import { isAdminEmail, setAdminAccount } from '../data/admin';
-import { parseStringMap, sanitizeName, sanitizeStringMap } from '../data/safeData';
+import { clampMoney, parseStringMap, sanitizeName, sanitizeStringMap } from '../data/safeData';
 import { DEV_LOCAL_FLAG, gameData, MemoryStorage, pickInitialData, setActiveStorage, SyncedStorage } from '../data/storage';
 
 export type AccountMode = 'local' | 'guest' | 'cloud';
@@ -22,6 +22,8 @@ export interface AccountInfo {
   imported?: 'guest' | 'legacy';
   /** Entraste, pero no se pudo leer la nube: se juega sin guardar hasta recargar. */
   loadFailed?: boolean;
+  /** La nube no acepta lo que se sube (o lleva varios intentos sin contestar): hay que avisar de que no se está guardando. */
+  notSaving?: boolean;
   /** Firebase no arrancó (sin red, configuración mala…). */
   error?: string;
 }
@@ -126,6 +128,8 @@ export async function initAccount(): Promise<AccountInfo> {
       info = { ...info, error: accountErrorMessage(err) };
     });
   } else if (r) setDistrust(false);
+  // Parecía haber sesión y no se ha podido saber: no es un invitado cualquiera, hay que decirle que recargue
+  else info = { ...info, loadFailed: true };
   return info;
 }
 
@@ -213,10 +217,12 @@ async function flush(): Promise<void> {
   pending = null;
   clearTimeout(timer);
   try {
-    await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, 'users', uid), { data, name: sanitizeName(info.name) ?? null, updatedAt: fb.fsMod.serverTimestamp() });
+    await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, 'users', uid), { data: clampMoney(data), name: sanitizeName(info.name) ?? null, updatedAt: fb.fsMod.serverTimestamp() });
     attempt = 0;
+    info = { ...info, notSaving: false };
   } catch (err) {
     console.warn('[Poké Chronicles] No se pudo guardar en la nube, se reintentará:', err);
+    if ((err as { code?: unknown })?.code === 'permission-denied' || attempt >= 2) info = { ...info, notSaving: true };
     // Si mientras tanto hubo otro cambio, gana el más nuevo
     pending ??= { uid, data };
     timer = setTimeout(() => void flush(), retryDelay(attempt++));
