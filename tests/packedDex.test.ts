@@ -25,7 +25,7 @@ test('cada especie y forma regional del juego está, con sus tipos y sus estadí
     assert.ok(m, `falta ${s.id}`);
     assert.deepEqual(m.types, s.types, `tipos de ${s.id}`);
     // La suma de las formas regionales va escrita a mano en regionalForms.ts
-    if (s.id < 10000) assert.equal(statTotal(m.stats), s.bst, `estadísticas de ${s.id}`);
+    assert.equal(statTotal(m.stats), s.bst, `estadísticas de ${s.id}`);
   }
   assert.equal(dex.mon(99999), undefined);
 });
