@@ -95,7 +95,7 @@ export const TOUCH_TIPS: Readonly<Partial<Record<TipId, string>>> = {
   shop: 'Gasta las monedas de la partida: acércate a un artículo y toca el botón de la mano, o písalo.',
   chest: 'Los cofres se abren con una llave. Las bombas (su botón sale si te quedan) rompen rocas y abren paredes.',
   defend: 'Toca el escudo justo antes del golpe (cuando la marca ! se pone blanca): lo anula y lo devuelve. La flecha es la esquiva: un impulso corto en el que nada te da.',
-  forms: 'Cuando el medidor de poder se llena, sale el botón de tu forma: tócalo para usarla. Mantenlo pulsado para cambiar entre Mega, Dinamax, Teracristal y Movimiento Z.',
+  forms: 'Cuando el medidor de poder se llena, se ilumina el botón de tu forma: tócalo para usarla. Mantenlo pulsado para cambiar entre Mega, Dinamax, Teracristal y Movimiento Z.',
 };
 
 /** Texto del consejo según el dispositivo (en táctil, sin «W A S D» ni botones del mando). */
