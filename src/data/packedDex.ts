@@ -15,6 +15,9 @@ export interface PokemonSprites {
 /** Qué trae PokeAPI de cada Pokémon (bits): sprites pixel, ilustración oficial y grito nuevo o antiguo. */
 export const HAS = { front: 1, back: 2, shinyFront: 4, shinyBack: 8, artwork: 16, cry: 32, oldCry: 64 } as const;
 
+/** Súbela si cambia el formato del fichero: va en su dirección, así un código nuevo nunca lee la copia vieja de una caché. */
+export const PACK_VERSION = 1;
+
 /** Fichero tal cual. Los números de tipo, habilidad y animación son posiciones en sus listas (-1 = no tiene). */
 export interface PackedDexFile {
   /** Nombres de los tipos en PokeAPI. */

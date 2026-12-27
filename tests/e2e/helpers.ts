@@ -40,7 +40,7 @@ export const useLocalSave = (page: Page) =>
 export async function mockPokeApi(page: Page) {
   await useLocalSave(page);
   // Sin el fichero compacto, el juego pregunta a PokeAPI (aquí, la falsa)
-  await page.route('**/data/pokedata.json', (route) => route.fulfill({ status: 404, body: '' }));
+  await page.route(/\/data\/pokedata\.json/, (route) => route.fulfill({ status: 404, body: '' }));
   await page.route('https://pokeapi.co/**', async (route) => {
     const url = route.request().url();
     let body: unknown = {};
