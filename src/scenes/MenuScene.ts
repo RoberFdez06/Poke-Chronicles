@@ -1,3 +1,5 @@
+import { HOME_SCREEN_TIP, homeScreenTipDue } from '../ui/screenFit';
+import { ToastStack } from '../ui/toast';
 import { clearCheatRun } from '../data/admin';
 import Phaser from 'phaser';
 import { addHelpBar } from '../ui/helpBar';
@@ -100,6 +102,8 @@ export class MenuScene extends Phaser.Scene {
     this.nav = new NavInput(this);
     this.selected = -1;
     this.select(this.items.findIndex((o) => o.place === 'estadio'));
+
+    if (homeScreenTipDue()) new ToastStack(this, DCX - 220, 176, 440, (c) => c.setDepth(20)).show(`Pantalla completa en el iPhone\n${HOME_SCREEN_TIP}`, { kind: 'info', ms: 12000 });
 
     // Pokémon de tu colección paseando por el camino. Se cargan en segundo plano.
     this.addWalkers().catch(() => undefined);

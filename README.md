@@ -126,6 +126,11 @@ La partida ocupa toda la pantalla en todos los modos, también en el móvil: los
 sobre las paredes, sin tapar las puertas. Cada bioma tiene sus paredes, sus puertas y su suelo, y la luz de cada puerta dice
 adónde lleva: azul, otra sala; rojo, el jefe; dorado, un objeto; verde, la tienda; rosa, el Centro; blanco, un reto.
 
+**En el móvil** la cámara va más cerca y la letra y los botones son más grandes. El pulgar izquierdo mueve desde donde toques, la
+esquiva es el botón grande bajo el derecho (o un toque rápido en ese lado) y solo salen los botones que puedes usar. Con
+**AUTO** tu Pokémon se mueve, dispara, lanza poderes, esquiva y bebe pociones solo; en cuanto tocas el joystick, mandas tú. En
+**Ajustes** se cambian el zoom, la letra y AUTO. En el iPhone se ve más grande si lo añades a la pantalla de inicio.
+
 En **Ajustes > Ayudas y accesibilidad** puedes bajar el daño que recibes, frenar el juego, activar el apuntado automático y
 quitar las sacudidas y los destellos.
 

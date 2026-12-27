@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { shrinkTo } from '../data/columns';
-import { enterFullscreen, exitFullscreen, setAutoFullscreenPref } from '../ui/screenFit';
+import { enterFullscreen, exitFullscreen, HOME_SCREEN_TIP, needsHomeScreen, setAutoFullscreenPref } from '../ui/screenFit';
 import { addHelpBar } from '../ui/helpBar';
 import { fitDesign, COVER_H, COVER_W, DCX, DCY } from '../ui/layout';
 import { openControls } from './ControlsScene';
@@ -55,9 +55,9 @@ const HINT: Partial<Record<Row, string>> = {
   texts: 'Cuántos números y rótulos salen durante la pelea.',
   guide: 'Flechas en el borde que señalan al jefe y a la trampilla.',
   fps: 'Fotogramas por segundo, en una esquina de la partida.',
-  roomZoom: 'Cuánto se acerca la cámara a la sala.',
+  roomZoom: 'Cuánto se acerca la cámara. A 100 % se ve más sala y todo más pequeño.',
   uiSize: 'Tamaño de la letra de los datos de la partida.',
-  autoMode: 'Tu Pokémon dispara (y se mueve) solo.',
+  autoMode: 'Completo: se mueve, dispara, lanza poderes, esquiva y bebe pociones solo.',
   reset: 'Borra Pokémon, tickets, monedas y récords. Pide confirmación dos veces.',
 };
 type RowGeo = { w: number; h: number; gap: number; top: number; cols?: number };
@@ -178,7 +178,7 @@ export class SettingsScene extends Phaser.Scene {
       case 'sfx':
         return `Efectos   ◀ ${pct(a.sfx)} ▶`;
       case 'fullscreen':
-        return `Pantalla completa: ${this.scale.isFullscreen ? 'Sí' : 'No'}`;
+        return needsHomeScreen() ? 'Pantalla completa: cómo ponerla' : `Pantalla completa: ${this.scale.isFullscreen ? 'Sí' : 'No'}`;
       case 'assist':
         return 'Ayudas y accesibilidad';
       case 'aDamage':
@@ -237,7 +237,7 @@ export class SettingsScene extends Phaser.Scene {
     const row = this.list[this.selected];
     // Con la partida en pausa, estos cambios se ven al cargar el siguiente piso
     const later = this.args.overlay && (row === 'effects' || row === 'fps');
-    this.hint.setText(`${HINT[row] ?? ''}${later ? ' Se aplica en el siguiente piso.' : ''}`);
+    this.hint.setText(`${row === 'fullscreen' && needsHomeScreen() ? HOME_SCREEN_TIP : (HINT[row] ?? '')}${later ? ' Se aplica en el siguiente piso.' : ''}`);
   }
 
   private select(i: number) {
@@ -307,6 +307,7 @@ export class SettingsScene extends Phaser.Scene {
     else if (this.isAssist(row)) this.stepAssist(row, 1);
     else if (row === 'assist') this.scene.restart({ ...this.args, assist: true });
     else if (row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
+    else if (row === 'fullscreen' && needsHomeScreen()) this.refresh();
     else if (row === 'fullscreen') {
       // El navegador solo lo permite tras un gesto (Enter, A o clic lo son)
       // Si el jugador la quita a mano se guarda y no se vuelve a forzar en móvil; si la pone, vuelve a ser automática

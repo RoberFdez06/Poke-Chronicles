@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BIG_HUD as B, BIG_MIN_FONT, bigItemGrid, itemRadius, nextNotice, noticeParts, queueNotice, zoneAlpha, type BigZone, type Notice } from '../data/hudBig';
+import { BIG_HUD as B, BIG_MIN_FONT, BIG_W, bigItemGrid, itemRadius, nextNotice, noticeParts, queueNotice, zoneAlpha, type BigZone, type Notice } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { iconKey, drawPixelGrid, type IconName } from '../ui/art/icons';
 import { itemIconKey } from '../ui/art/itemIcons';
@@ -41,6 +41,8 @@ export interface BigForm {
   icon: string;
   mega: boolean;
   label: string;
+  /** Hay que elegir cuál: el botón sirve aunque no haya ninguna lista. */
+  pick?: boolean;
   state: 'used' | 'idle' | 'ready' | 'on';
   fill: number;
   color: number;
@@ -77,6 +79,8 @@ export interface BigHudState {
   fighting: boolean;
   /** Dónde está el jugador en pantalla (coordenadas del diseño), para apagar la esquina que tenga encima. */
   at: { x: number; y: number };
+  /** Con dedos: dónde están los enemigos, para que los botones no los escondan. */
+  foesAt: { x: number; y: number }[];
 }
 
 export interface BigHudHost {
@@ -112,7 +116,7 @@ function plate(g: Phaser.GameObjects.Graphics, r: HudRect, edge = EDGE, on = fal
 
 type Txt = Phaser.GameObjects.Text;
 /** Lado de la casilla de los iconos de los botones con dedos (13 × 13), según lo grande que sea el botón. */
-const cellOf = (r: HudRect): number => (r.w >= 108 ? 5 : r.w >= 92 ? 4 : 3);
+const cellOf = (r: HudRect): number => (r.w >= 108 ? Math.floor((r.w - 26) / 15) : r.w >= 92 ? 4 : 3);
 
 interface Tile { g: Phaser.GameObjects.Graphics; label: Txt; secs?: Txt; icon?: Phaser.GameObjects.Image; over?: Phaser.GameObjects.Graphics; shown: string }
 
@@ -141,6 +145,8 @@ export class BigHud {
   private foesText: Txt;
   private actions: Tile[] = [];
   private formImg: Phaser.GameObjects.Image;
+  /** El aro de la forma de poder: con dedos crece con su botón. */
+  private formG: Phaser.GameObjects.Graphics;
   private activeG: Phaser.GameObjects.Graphics;
   private activeIcon: Phaser.GameObjects.Image;
   private powers: Tile[] = [];
@@ -148,7 +154,7 @@ export class BigHud {
   private itemsTitle: Txt;
   /** Con dedos: el botón de usar, y el brillo de lo que se acaba de tocar. */
   private useG?: Phaser.GameObjects.Graphics;
-  private countG: Phaser.GameObjects.Graphics;
+  private countG: Phaser.GameObjects.Graphics[];
   private glyphs: Phaser.GameObjects.GameObject[] = [];
   private glyphSig = '';
   // Avisos
@@ -167,10 +173,13 @@ export class BigHud {
     // --- Arriba a la izquierda ---
     const pauseG = this.add(TL, s.add.graphics());
     plate(pauseG, B.pause);
-    const [px, py] = [B.pause.x + B.pause.w / 2, B.pause.y + B.pause.h / 2];
-    pauseG.fillStyle(INK, 1).fillRect(px - 13, py - 13, 12, 30).fillRect(px + 2, py - 13, 12, 30);
-    pauseG.fillStyle(0xffffff, 1).fillRect(px - 12, py - 15, 9, 27).fillRect(px + 3, py - 15, 9, 27);
-    pauseG.fillStyle(0xa8b8e8, 1).fillRect(px - 12, py + 9, 9, 3).fillRect(px + 3, py + 9, 9, 3);
+    const [px, py, u] = [B.pause.x + B.pause.w / 2, B.pause.y + B.pause.h / 2, B.pause.h >= 100 ? 1.7 : 1];
+    const bar = (c: number, x: number, y: number, w: number, h: number) => pauseG.fillStyle(c, 1).fillRect(px + x * u, py + y * u, w * u, h * u);
+    for (const x of [-12, 3]) {
+      bar(INK, x - 1, -13, 12, 30);
+      bar(0xffffff, x, -15, 9, 27);
+      bar(0xa8b8e8, x, 9, 9, 3);
+    }
     this.button(TL, B.pause, 'pause');
     plate(this.add(TL, s.add.graphics()), B.hp);
     this.faceG = this.add(TL, s.add.graphics());
@@ -183,12 +192,12 @@ export class BigHud {
     this.adrText = this.text(TL, B.adrenaline.x + B.adrenaline.w / 2, B.adrenaline.y + B.adrenaline.h / 2, BIG_MIN_FONT, '#ffffff', 0.5).setStroke('#0b1120', 5);
     this.meterG = this.add(TL, s.add.graphics());
     this.meterText = this.text(TL, B.meter.x + B.meter.w / 2, B.meter.y + B.meter.h / 2, BIG_MIN_FONT, '#ffffff', 0.5).setStroke('#0b1120', 5).setText('Poder');
-    this.countG = this.add(B.touch ? BL : TL, s.add.graphics());
+    this.countG = B.counters.slice(2).map((r) => this.add(B.touch ? this.side(r) : TL, s.add.graphics()));
     const chips = this.add(TL, s.add.graphics());
     (['coin', 'key', 'bomb', 'potion'] as IconName[]).forEach((id, i) => {
       const r = B.counters[i];
       const keyed = i >= 2;
-      const zone = keyed && B.touch ? BL : TL;
+      const zone = keyed && B.touch ? this.side(r) : TL;
       if (!(keyed && B.touch)) plate(chips, r);
       const y = r.y + (keyed ? 24 : r.h / 2);
       const icon = this.add(zone, s.add.image(r.x + (B.touch ? 30 : 22), y, iconKey(id)));
@@ -217,22 +226,24 @@ export class BigHud {
     this.activeIcon = this.add(BL, s.add.image(B.active.x + 60, B.active.y + 62, iconKey('pokeball')).setScale(4).setVisible(false));
     this.button(BL, B.active, 'active');
     if (B.use) {
-      this.useG = this.add(BL, s.add.graphics()).setVisible(false);
+      this.useG = this.add(this.side(B.use), s.add.graphics()).setVisible(false);
       this.tile(this.useG, B.use, 0x3fbf6a, 0);
       this.pixIcon(this.useG, 'use', B.use);
-      this.button(BL, B.use, 'use');
+      this.button(this.side(B.use), B.use, 'use');
     }
     const names = ['Esquiva', 'Parry', 'Captura', ''];
     (['dash', 'parry', 'ball', 'form'] as BigAction[]).forEach((a, i) => {
       const r = B.actions[i];
-      const zone = B.touch && i < 2 ? BR : BL;
+      const zone = this.side(r);
       const g = this.add(zone, s.add.graphics());
       this.actions.push({ g, label: fitTextLine(this.text(zone, r.x + 56, r.y + r.h - 20, BIG_MIN_FONT, '#ffffff', 0).setText(names[i]), r.w - 66, 16).setVisible(!B.touch), shown: '' });
       const z = this.button(zone, r, a);
       if (a === 'form') z.on('wheel', (_p: unknown, _dx: number, dy: number) => dy !== 0 && host.wheelForm(dy > 0 ? 1 : -1));
     });
     const f = this.at(B.actions[3]);
-    this.formImg = this.add(BL, s.add.image(f.x, f.y, iconKey('pokeball')).setScale(1.7 * f.k).setVisible(false));
+    // En un móvil alargado las del pulgar izquierdo están a la derecha y se apagan con las suyas
+    this.formG = this.add(this.side(B.actions[3]), s.add.graphics());
+    this.formImg = this.add(this.side(B.actions[3]), s.add.image(f.x, f.y, iconKey('pokeball')).setScale(1.7 * f.k).setVisible(false));
 
     // --- Abajo a la derecha ---
     B.powers.forEach((r, i) => {
@@ -244,11 +255,16 @@ export class BigHud {
       this.powers.push({ g, label, secs, icon, over, shown: '' });
       const z = host.over(this.add(BR, s.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive({ useHandCursor: true })));
       z.on('pointerdown', (p: Phaser.Input.Pointer) => {
-        if (p.rightButtonDown()) return;
+        if (p.rightButtonDown() || this.off.has(r)) return;
         this.press(BR, r);
         host.cast(i);
       });
     });
+  }
+
+  /** Esquina de abajo a la que pertenece un botón. */
+  private side(r: HudRect): Phaser.GameObjects.Container {
+    return B.touch && r.x > BIG_W / 2 ? this.zones.bottomRight : this.zones.bottomLeft;
   }
 
   private add<T extends Phaser.GameObjects.GameObject>(zone: Phaser.GameObjects.Container, o: T): T {
@@ -284,7 +300,7 @@ export class BigHud {
     const z = this.host.over(this.add(zone, this.scene.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive({ useHandCursor: true })));
     z.on('pointerdown', (p: Phaser.Input.Pointer) => {
       if (a !== 'form' && p.rightButtonDown()) return;
-      if (a === 'use' && !this.useG?.visible) return;
+      if ((a === 'use' && !this.useG?.visible) || this.off.has(r)) return;
       this.press(zone, r);
       this.host.use(a, p);
     });
@@ -296,6 +312,20 @@ export class BigHud {
     if (this.shown[k] === v) return false;
     this.shown[k] = v;
     return true;
+  }
+
+  /** Con dedos, lo que ahora no sirve (sin pociones, sin objeto activo, ranura vacía…) no se dibuja ni estorba al dedo. */
+  private off = new Set<HudRect>();
+  private serve(r: HudRect, on: boolean, ...objs: (Phaser.GameObjects.Components.Visible | undefined)[]) {
+    if (!B.touch) return;
+    if (on) this.off.delete(r);
+    else this.off.add(r);
+    for (const o of objs) o?.setVisible(on);
+  }
+
+  /** Botones que se pueden tocar ahora mismo. */
+  buttons(): HudRect[] {
+    return [B.pause, B.active, B.counters[2], B.counters[3], ...B.actions, ...B.powers, ...(B.use && this.useG?.visible ? [B.use] : [])].filter((r) => !this.off.has(r));
   }
 
   // --- Cada fotograma ---
@@ -332,14 +362,13 @@ export class BigHud {
   /** Bomba y poción con dedos: botones que se apagan si no queda ninguna. */
   private paintCounts(st: BigHudState) {
     if (!this.changed('counts', `${st.bombs > 0}:${st.potions > 0}`)) return;
-    this.countG.clear();
     ([['bomb', st.bombs, 0xe05a4a], ['potion', st.potions, 0xa85ae0]] as const).forEach(([id, n, color], k) => {
       const r = B.counters[2 + k];
-      const g = this.countG;
-      plate(g, r, n > 0 ? color : DIM);
+      const g = this.countG[k].clear();
+      this.serve(r, n > 0, this.counts[2 + k].text);
+      if (n <= 0) return;
+      plate(g, r, color);
       this.pixIcon(g, id, r);
-      if (n <= 0) g.fillStyle(0x0b1120, 0.6).fillRect(r.x + 9, r.y + 9, r.w - 18, r.h - 18);
-      this.counts[2 + k].text.setAlpha(n > 0 ? 1 : 0.5);
     });
   }
 
@@ -364,7 +393,8 @@ export class BigHud {
   private fade(st: BigHudState) {
     if (this.hidden) return;
     for (const z of Object.keys(this.zones) as BigZone[]) {
-      const to = zoneAlpha(z, st.at.x, st.at.y);
+      const under = (z === 'bottomLeft' || z === 'bottomRight') && st.foesAt.some((f) => zoneAlpha(z, f.x, f.y, 0) < 1);
+      const to = Math.min(zoneAlpha(z, st.at.x, st.at.y), under ? 0.6 : 1);
       const a = this.alphas[z] + (to - this.alphas[z]) * 0.2;
       this.alphas[z] = Math.abs(to - a) < 0.01 ? to : a;
       if (this.zones[z].alpha !== this.alphas[z]) this.zones[z].setAlpha(this.alphas[z]);
@@ -469,6 +499,7 @@ export class BigHud {
     if (this.changed('ball', st.ball)) {
       const r = B.actions[2];
       const ok = st.ball === 'ok';
+      this.serve(r, st.ball !== 'done', ball.g);
       this.tile(ball.g, r, 0xe05a4a, ok ? 0 : 1);
       const c = this.at(r);
       drawBallIcon(ball.g, c.x, c.y, ok ? 1 : 0.4, st.ball === 'done', 18 * c.k);
@@ -479,14 +510,20 @@ export class BigHud {
     if (this.changed('form', f ? `${f.icon}:${f.mega}:${f.label}:${f.state}:${Math.round(f.fill * 20)}:${anim}` : 'no')) {
       const r = B.actions[3];
       form.g.clear();
+      // Sin poder usarla todavía, el botón solo estorba
+      this.formG.clear();
+      const useful = !!f && (f.state === 'ready' || f.state === 'on' || !!f.pick);
+      this.serve(r, useful);
+      if (B.touch && !useful) return void form.label.setVisible(false), void this.formImg.setVisible(false);
       form.label.setVisible(!!f && !B.touch);
       this.formImg.setVisible(false);
       if (!f) return;
       this.tile(form.g, r, f.state === 'ready' || f.state === 'on' ? f.color : EDGE, 0);
       const c = this.at(r);
-      if (f.mega) drawMegaStoneHud(form.g, c.x, c.y, f.state, f.fill, this.scene.game.loop.time);
+      this.formG.setPosition(c.x, c.y).setScale(B.touch ? c.k * 1.3 : 1);
+      if (f.mega) drawMegaStoneHud(this.formG, 0, 0, f.state, f.fill, this.scene.game.loop.time);
       else {
-        drawPowerSelHud(form.g, c.x, c.y, f.state, f.fill, this.scene.game.loop.time, f.color);
+        drawPowerSelHud(this.formG, 0, 0, f.state, f.fill, this.scene.game.loop.time, f.color);
         this.formImg.setTexture(this.scene.textures.exists(f.icon) ? f.icon : iconKey('pokeball')).setVisible(true).setAlpha(f.state === 'used' ? 0.45 : 1);
       }
       setFitLine(form.label, f.label, r.w - 64, 14).setAlpha(f.state === 'idle' || f.state === 'used' ? 0.55 : 1);
@@ -500,8 +537,10 @@ export class BigHud {
     if (!this.changed('active', a ? `${a.id}:${a.charge}/${a.max}:${beat}` : 'no')) return;
     const r = B.active;
     const g = this.activeG.clear();
-    plate(g, r, ready ? GOLD : EDGE, ready && !!beat);
     this.activeIcon.setVisible(!!a);
+    this.serve(r, !!a);
+    if (B.touch && !a) return;
+    plate(g, r, ready ? GOLD : EDGE, ready && !!beat);
     this.paintActiveBox(g, a, ready);
   }
 
@@ -529,10 +568,10 @@ export class BigHud {
     const r = B.powers[i];
     const secs = p && p.left > 0 && p.secs >= 0.15 ? p.secs.toFixed(1).replace('.', ',') : '';
     if (!this.changed(`p${i}`, p ? `${p.name}:${p.type}:${p.color}:${p.color2 ?? ''}:${Math.ceil(p.left * 30)}:${secs}` : 'no')) return;
+    this.serve(r, !!p);
     if (!p) {
-      plate(t.g.clear(), r, DIM);
-      // Con dedos, el hueco es solo su número
-      if (B.touch) t.g.fillStyle(0x0b1120, 0.45).fillRect(r.x + 9, r.y + 9, r.w - 18, r.h - 18);
+      t.g.clear();
+      if (!B.touch) plate(t.g, r, DIM);
       t.icon?.setVisible(false);
       t.over?.clear();
       t.secs?.setText('');
@@ -570,14 +609,14 @@ export class BigHud {
   private paintGlyphs(st: BigHudState) {
     const h = this.host;
     const device = h.device();
-    const sig = `${device === 'gamepad' || device === 'touch' ? device : 'key'}:${!!st.form}:${!!st.active}`;
+    const sig = `${device === 'gamepad' || device === 'touch' ? device : 'key'}:${!!st.form}:${!!st.active}:${this.off.size}`;
     if (sig === this.glyphSig) return;
     this.glyphSig = sig;
     this.glyphs.forEach((o) => o.destroy());
     this.glyphs = [];
     // Con dedos no hay teclas; con un mando enchufado a la tableta, su botón en la esquina de cada cuadro
     if (device === 'touch' || (B.touch && device !== 'gamepad')) return;
-    if (B.touch) return this.touchGlyphs(st);
+    if (B.touch) return this.touchGlyphs();
     const spec: [BigZone, number, number, number, number, string | null][] = [
       ['topLeft', B.counters[2].x + B.counters[2].w / 2, B.counters[2].y + 49, 20, 56, h.glyph('bomb')],
       ['topLeft', B.counters[3].x + B.counters[3].w / 2, B.counters[3].y + 49, 20, 56, h.glyph('potion')],
@@ -595,14 +634,14 @@ export class BigHud {
     }
   }
 
-  private touchGlyphs(st: BigHudState) {
+  private touchGlyphs() {
     const h = this.host;
-    const spec: [BigZone, HudRect, string | null][] = [
-      ['bottomLeft', B.counters[2], h.glyph('bomb')], ['bottomLeft', B.counters[3], h.glyph('potion')], ['bottomLeft', B.active, st.active ? h.glyph('active') : null],
-      ['bottomRight', B.actions[0], h.glyph('dash')], ['bottomRight', B.actions[1], h.glyph('parry')], ['bottomLeft', B.actions[2], h.glyph('ball')], ['bottomLeft', B.actions[3], st.form ? h.glyph('form') : null],
-      ...B.powers.map((r, i): [BigZone, HudRect, string] => ['bottomRight', r, h.glyph('power', i)]),
+    const spec: [HudRect, string][] = [
+      [B.counters[2], h.glyph('bomb')], [B.counters[3], h.glyph('potion')], [B.active, h.glyph('active')],
+      ...(['dash', 'parry', 'ball', 'form'] as const).map((a, i): [HudRect, string] => [B.actions[i], h.glyph(a)]),
+      ...B.powers.map((r, i): [HudRect, string] => [r, h.glyph('power', i)]),
     ];
-    for (const [zone, r, name] of spec) if (name) this.glyphs.push(h.adopt(h.drawGlyph(r.x + 24, r.y + 20, name, 26, 44), this.zones[zone]));
+    for (const [r, name] of spec) if (!this.off.has(r)) this.glyphs.push(h.adopt(h.drawGlyph(r.x + 24, r.y + 20, name, 26, 44), this.side(r)));
   }
 
   /** Quita todo (al cambiar de sitio: girar el móvil, barras del navegador). */
@@ -627,7 +666,7 @@ export class BigHud {
 
   setItems(title: string, list: readonly { id: string; n: number; level: number }[]) {
     // En la columna de la pared solo cabe la cuenta
-    this.itemsTitle.setText(B.itemsTitle.w < 100 ? title.replace(/^\D+/, '') : title);
+    this.itemsTitle.setText(B.touch && list.length === 0 ? '' : B.itemsTitle.w < 100 ? title.replace(/^\D+/, '') : title);
     this.items.removeAll(true);
     const s = this.scene;
     const cells = bigItemGrid(list.length);
@@ -696,7 +735,7 @@ export class BigHud {
   }
 
   /** Tarjeta clara con icono, título grande y texto; crece hacia abajo solo si el texto no cabe en la franja. */
-  private card(title: string, body: string, color: string, strip: number, icon: IconName | null, tint: number | undefined, w: number): Phaser.GameObjects.Container {
+  private card(title: string, body: string, color: string, strip: number, icon: IconName | null, tint: number | undefined, w: number, minH = 0): Phaser.GameObjects.Container {
     const s = this.scene;
     const r = B.notice;
     const tx = r.x + (icon ? 66 : 24);
@@ -706,10 +745,11 @@ export class BigHud {
     const text = s.add.text(tx, r.y + (body ? top : 0), body, { fontFamily: FONT, fontSize: `${Math.round(20 * B.font)}px`, color: HEX.text, lineSpacing: -2 });
     let h = r.h;
     if (body) {
-      // Una línea si cabe con letra de 17 o más; si no, las que hagan falta (hasta 4)
-      if (!body.includes('\n')) while (text.width > tw && parseInt(String(text.style.fontSize), 10) > 17) text.setFontSize(parseInt(String(text.style.fontSize), 10) - 1);
+      // Una línea si cabe con letra de 17 o más (28 en un móvil); si no, las que hagan falta (hasta 4)
+      const least = B.font >= 1.5 ? 28 : 17;
+      if (!body.includes('\n')) while (text.width > tw && parseInt(String(text.style.fontSize), 10) > least) text.setFontSize(parseInt(String(text.style.fontSize), 10) - 1);
       if (body.includes('\n') || text.width > tw) fitTextBox(text.setFontSize(Math.round(19 * B.font)), tw, 92 * B.font, 16);
-      h = Math.max(r.h, top + text.height + 12);
+      h = Math.max(r.h, minH, top + text.height + 12);
       if (!title) text.setY(r.y + (h - text.height) / 2);
     } else head.setY(r.y + (r.h - head.height) / 2);
     const g = drawBox(s.add.graphics(), r.x, r.y, r.w, h, { radius: 12 });
@@ -730,10 +770,13 @@ export class BigHud {
   showTip(title: string, body: string, labels: { ok: string; off: string }, close: (all: boolean) => void): Phaser.GameObjects.Container {
     const s = this.scene;
     const r = B.notice;
-    const btnW = 176;
-    const box = this.card(title, body, HEX.prize, 0xe0a800, null, undefined, r.w - btnW - 10);
+    // En un móvil, dos botones que se acierten con el dedo
+    const big = B.font >= 1.5;
+    const btnW = big ? 230 : 176;
+    const box = this.card(title, body, HEX.prize, 0xe0a800, null, undefined, r.w - btnW - 10, big ? 150 : 0);
     const button = (y: number, label: string, all: boolean) => {
-      const b = fitTextLine(s.add.text(r.x + r.w - 18, y, label, { fontFamily: FONT, fontSize: '20px', fontStyle: 'bold', color: HEX.prize }).setOrigin(1, 0.5), btnW, 14);
+      const b = fitTextLine(s.add.text(r.x + r.w - 18, y, label, { fontFamily: FONT, fontSize: big ? '33px' : '20px', fontStyle: 'bold', color: HEX.prize }).setOrigin(1, 0.5), btnW, 14);
+      if (big) b.setPadding(16, 16);
       b.setInteractive({ useHandCursor: true });
       b.on('pointerover', () => b.setColor(HEX.text));
       b.on('pointerout', () => b.setColor(HEX.prize));
@@ -743,8 +786,8 @@ export class BigHud {
       });
       this.host.adopt(b, box);
     };
-    button(r.y + 22, labels.ok, false);
-    button(r.y + 49, labels.off, true);
+    button(r.y + (big ? 42 : 22), labels.ok, false);
+    button(r.y + (big ? 112 : 49), labels.off, true);
     this.tip = box;
     box.once(Phaser.GameObjects.Events.DESTROY, () => this.tip === box && (this.tip = undefined));
     if (this.notice) box.setVisible(false);

@@ -14,6 +14,8 @@ export interface PadRect {
 /** Radio del joystick (base) y del pomo, en px de lienzo. */
 export const STICK_R = 110;
 export const STICK_KNOB = 46;
+/** Desde esta fracción del radio ya va a tope: con el pulgar no hace falta llegar al borde. */
+export const STICK_FULL = 0.7;
 /** Zona muerta (fracción del radio): por debajo el joystick da 0. */
 export const STICK_DEAD = 0.15;
 /** Si el dedo se aleja más de esto (× radio), la base lo sigue (así no hay que volver al centro). */
@@ -50,8 +52,8 @@ export function stickVector(
   if (!(len > 0) || l < r * dead) return { x: 0, y: 0, knobX: bx + (len > 0 ? (dx / len) * l : 0), knobY: by + (len > 0 ? (dy / len) * l : 0), baseX: bx, baseY: by };
   const ux = dx / len;
   const uy = dy / len;
-  // De la zona muerta al borde va de 0 a 1 (sin salto al salir de la zona muerta)
-  const mag = Math.min(1, (l - r * dead) / (r * (1 - dead)));
+  // De la zona muerta al tope va de 0 a 1 (sin salto al salir de la zona muerta)
+  const mag = Math.min(1, (l - r * dead) / (r * (STICK_FULL - dead)));
   return { x: ux * mag, y: uy * mag, knobX: bx + ux * l, knobY: by + uy * l, baseX: bx, baseY: by };
 }
 
@@ -65,6 +67,18 @@ export function stickZone(x: number, y: number, screenW: number, blocked: readon
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   if (blocked.some((b) => inRect(x, y, b))) return null;
   return x < screenW / 2 ? 'move' : 'aim';
+}
+
+/** Un toque es un dedo que se va antes de esto (ms)… */
+export const TAP_MS = 230;
+/** …sin haberse movido más de esto (× radio); si se ha movido más, es un gesto hacia un lado. */
+export const TAP_MOVE = 0.22;
+
+/** Dedo levantado del lado de apuntar: ¿ha sido un toque (`null`: sin dirección) o un gesto (su dirección)? Si no, `undefined`. */
+export function tapOf(from: { x: number; y: number }, to: { x: number; y: number }, ms: number, r = STICK_R): { x: number; y: number } | null | undefined {
+  if (ms > TAP_MS) return undefined;
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  return d <= r * TAP_MOVE ? null : { x: (to.x - from.x) / d, y: (to.y - from.y) / d };
 }
 
 /** Botones con dibujo propio (ui/art/touchIcons.ts). */

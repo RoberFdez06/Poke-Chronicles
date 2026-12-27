@@ -5,12 +5,17 @@
 // La parte pura está en data/touchPad.ts (vector y zonas) y data/touchPointers.ts (qué dedo lleva cada uno).
 import Phaser from 'phaser';
 import { OFF, W } from './layout';
-import { stickVector, stickZone, STICK_KNOB, STICK_R, type PadRect } from '../data/touchPad';
+import { stickVector, stickZone, tapOf, STICK_KNOB, STICK_R, type PadRect } from '../data/touchPad';
 import { lowFx } from './theme';
 import { noFingersLeft, StickArbiter, type Release, type StickSide } from '../data/touchPointers';
 
-/** Dónde se dibuja la pista tenue de cada joystick cuando no se toca (coordenadas del diseño, sobre el suelo). */
-const HINT = { move: { x: 385, y: 810 }, aim: { x: W - 385, y: 810 } };
+/** Radio y sitio de la pista tenue de cada joystick cuando no se toca (coordenadas del diseño, sobre el suelo). */
+export interface StickLayout {
+  r: number;
+  move: { x: number; y: number };
+  aim: { x: number; y: number };
+}
+const DEFAULT_LAYOUT: StickLayout = { r: STICK_R, move: { x: 385, y: 810 }, aim: { x: W - 385, y: 810 } };
 /** Opacidad de la pista (y de la base y el pomo mientras se usa). */
 const HINT_ALPHA = 0.2;
 const BASE_ALPHA = 0.32;
@@ -34,6 +39,9 @@ export class TouchControls {
   private dead = false;
   /** Escena en pausa o dormida: no nace ningún joystick. */
   private hidden = false;
+  private r = STICK_R;
+  /** Dónde y cuándo se apoyó el dedo de apuntar, para saber si ha sido un toque. */
+  private tapFrom?: { id: number; x: number; y: number; at: number };
 
   constructor(
     private scene: Phaser.Scene,
@@ -41,6 +49,9 @@ export class TouchControls {
     add: (o: Phaser.GameObjects.GameObject) => void,
     /** Zonas donde un dedo no hace nacer un joystick (botones, minimapa, consejo…); se piden en cada toque. */
     private blocked: () => readonly PadRect[] = () => [],
+    /** Toque rápido en el lado de apuntar, o gesto hacia un lado (con su dirección). */
+    private onTap: (dir: { x: number; y: number } | null) => void = () => undefined,
+    layout: StickLayout = DEFAULT_LAYOUT,
   ) {
     // Hasta 5 dedos: dos joysticks y botones a la vez (al rehacer los controles no se añaden más)
     const mgr = scene.input.manager;
@@ -51,7 +62,7 @@ export class TouchControls {
       return o;
     };
     const stick = (side: StickSide, color: number): Stick => {
-      const h = HINT[side];
+      const h = layout[side];
       return {
         color,
         hint: keep(scene.add.circle(h.x, h.y, STICK_R, 0xffffff, 0).setStrokeStyle(4, color, HINT_ALPHA)),
@@ -63,6 +74,7 @@ export class TouchControls {
       };
     };
     this.sticks = { move: stick('move', 0x8fd3ff), aim: stick('aim', 0xff9a7a) };
+    this.place(layout);
 
     scene.events.on(Phaser.Scenes.Events.PAUSE, this.onPause);
     scene.events.on(Phaser.Scenes.Events.SLEEP, this.onPause);
@@ -94,6 +106,21 @@ export class TouchControls {
     this.hidden = false;
   };
 
+  /** Tamaño y sitio de los joysticks (cambian al girar el móvil o al esconderse las barras del navegador). */
+  place(l: StickLayout) {
+    if (this.dead) return; // los de la partida anterior, mientras se monta la nueva
+    this.r = l.r;
+    for (const side of ['move', 'aim'] as const) {
+      const s = this.sticks[side];
+      s.hint.setRadius(l.r).setPosition(l[side].x, l[side].y);
+      s.base.setRadius(l.r);
+      s.knob.setRadius((STICK_KNOB * l.r) / STICK_R);
+    }
+  }
+
+  /** La pista de apuntar sobra si el Pokémon dispara solo. */
+  hintAim = true;
+
   /** Dirección de movimiento (largo 0 a 1). */
   get move(): Phaser.Math.Vector2 {
     return this.sticks.move.vec;
@@ -113,6 +140,7 @@ export class TouchControls {
     if (this.hidden) return;
     const x = p.x - OFF;
     const side = stickZone(x, p.y, W, this.blocked());
+    if (side === 'aim') this.tapFrom = { id: p.id, x, y: p.y, at: performance.now() };
     if (side && this.arb.down({ id: p.id, side, x, y: p.y, t: this.scene.time.now })) this.start(this.sticks[side], p.id, x, p.y);
   }
 
@@ -131,7 +159,7 @@ export class TouchControls {
     const side = this.arb.move(p.id, x, p.y, this.scene.time.now);
     if (!side) return;
     const s = this.sticks[side];
-    const v = stickVector(s.origin, { x, y: p.y });
+    const v = stickVector(s.origin, { x, y: p.y }, this.r);
     s.origin = { x: v.baseX, y: v.baseY };
     s.vec.set(v.x, v.y);
     s.base.setPosition(v.baseX, v.baseY);
@@ -139,6 +167,12 @@ export class TouchControls {
   }
 
   private onUp(p: Phaser.Input.Pointer) {
+    const t = this.tapFrom;
+    if (t && t.id === p.id) {
+      this.tapFrom = undefined;
+      const tap = this.hidden ? undefined : tapOf(t, { x: p.x - OFF, y: p.y }, performance.now() - t.at, this.r);
+      if (tap !== undefined) this.onTap(tap);
+    }
     const r = this.arb.up(p.id);
     if (r) this.applyRelease(r);
   }
@@ -160,6 +194,7 @@ export class TouchControls {
 
   private releaseAll = () => {
     if (this.dead) return;
+    this.tapFrom = undefined;
     this.arb.releaseAll();
     for (const s of Object.values(this.sticks)) if (s.pointer !== null) this.release(s);
   };
@@ -168,6 +203,7 @@ export class TouchControls {
     // Dedo perdido (sin pointerup): si Phaser ya no lo tiene pulsado, se suelta (y adopta el que espere)
     const ptrs = this.scene.input.manager?.pointers ?? [];
     for (const r of this.arb.sync((id) => ptrs.find((q) => q.id === id)?.isDown === true)) this.applyRelease(r);
+    this.sticks.aim.hint.setAlpha(this.hintAim ? 1 : 0);
     if (lowFx()) return;
     // Pista: respira muy suave para que se vea que ahí se toca
     const a = HINT_ALPHA * (0.75 + 0.25 * Math.sin(this.scene.time.now / 600));

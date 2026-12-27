@@ -9,7 +9,8 @@ export interface MobileView {
   uiSize: ViewPct;
 }
 
-export const DEFAULT_MOBILE_VIEW: Readonly<MobileView> = { roomZoom: 100, uiSize: 100 };
+/** 27/12: en un móvil se veía todo pequeño, así que de serie la cámara va más cerca. */
+export const DEFAULT_MOBILE_VIEW: Readonly<MobileView> = { roomZoom: 125, uiSize: 100 };
 export const MOBILE_VIEW_KEY = 'pokeisaac.mobileView';
 
 const isPct = (v: unknown): v is ViewPct => (VIEW_STEPS as readonly unknown[]).includes(v);

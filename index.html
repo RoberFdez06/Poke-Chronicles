@@ -24,12 +24,15 @@
       /* Móvil: el juego respeta el notch y las barras del sistema (zonas seguras) */
       /* Con márgenes fijos en vez de padding: Phaser mide la caja entera del padre (getBoundingClientRect) y con
          padding el lienzo podía meterse bajo el notch */
+      /* Abajo llega hasta el borde: la raya de inicio del iPhone va encima (es fina y va en medio) y a cambio todo se ve
+         más grande. Los botones de la partida se suben lo que mide (--raya, en hudBig.ts) */
+      :root { --raya: env(safe-area-inset-bottom, 0px); }
       #game { position: fixed; top: env(safe-area-inset-top, 0px); right: env(safe-area-inset-right, 0px);
-        bottom: env(safe-area-inset-bottom, 0px); left: env(safe-area-inset-left, 0px); }
+        bottom: 0; left: env(safe-area-inset-left, 0px); }
       /* Altura dinámica: en móvil 100dvh descuenta la barra del navegador mientras está visible (y la recupera al
          esconderse); donde no existe dvh se queda el cálculo con top/bottom de arriba */
       @supports (height: 100dvh) {
-        #game { bottom: auto; height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+        #game { bottom: auto; height: calc(100dvh - env(safe-area-inset-top, 0px)); }
       }
       /* Móvil en vertical: el juego es apaisado; se pide girar el móvil (dibujo pixel art, sin emojis) */
       #rotate { display: none; position: fixed; inset: 0; z-index: 10; background: #172036; color: #f8f8f0;

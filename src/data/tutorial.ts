@@ -90,11 +90,11 @@ export const TOUCH_TIPS: Readonly<Partial<Record<TipId, string>>> = {
   shoot: 'Pon el dedo en la mitad derecha y arrástralo hacia donde quieras disparar. Toca una ranura de poder (abajo a la derecha) y sale sola hacia el enemigo más cercano. Limpia la sala para abrir las puertas.',
   pause: 'Toca el botón ❚❚ de arriba a la izquierda. La partida se guarda sola.',
   powers: 'Los ataques de tu tipo van a las ranuras 1-4 de abajo a la derecha (apagadas mientras recargan). Toca una y el poder sale solo hacia el enemigo más cercano, sin soltar el joystick.',
-  active: 'Se carga limpiando salas. Úsalo con el botón de la estrella, abajo a la izquierda (se ilumina cuando está listo).',
+  active: 'Se carga limpiando salas. Úsalo con su botón, abajo a la izquierda (se ilumina cuando está listo).',
   center: 'Te cura la mitad de los PS una vez por piso: toca el botón de la mano (sale al acercarte) o pisa el mostrador.',
   shop: 'Gasta las monedas de la partida: acércate a un artículo y toca el botón de la mano, o písalo.',
   chest: 'Los cofres se abren con una llave. Las bombas (botón «Bomba») rompen rocas y abren paredes.',
-  defend: 'Toca el botón del escudo justo antes del golpe (cuando la marca ! se pone blanca): lo anula y lo devuelve. El de la flecha esquiva: un impulso corto invulnerable hacia donde te mueves.',
+  defend: 'Toca el botón del escudo justo antes del golpe (cuando la marca ! se pone blanca): lo anula y lo devuelve. Para esquivar, un toque rápido en la mitad derecha (o el botón de la flecha): un impulso corto en el que nada te da.',
   forms: 'Abajo tienes el selector de formas: toca una casilla (Mega, Dinamax, Teracristal o Movimiento Z) para elegirla. Luego toca el icono junto a la Poké Ball para usar solo la elegida (mantenerlo pulsado también cambia). Se llenan con el medidor de poder.',
 };
 

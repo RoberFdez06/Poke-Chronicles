@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BIG_BOSS, BIG_H, BIG_HUD, BIG_PROMPT, BIG_W, BIG_WALL, BIG_ZONES, NOTICE_QUEUE, NOTICE_WAIT_MS, bigBounds, bigDoors, bigFloor, bigItemGrid, bigRects, bigTutorial, coverZoom, itemRadius, nextNotice,
+  BIG_BOSS, bigBoss, BIG_H, BIG_HUD, BIG_PROMPT, BIG_W, BIG_WALL, BIG_ZONES, NOTICE_QUEUE, NOTICE_WAIT_MS, bigBounds, bigDoors, bigFloor, bigItemGrid, bigRects, bigTutorial, coverZoom, itemRadius, nextNotice,
   noticeParts, pcLayoutBig, queueNotice, roomCovers, roomFits, setBigLayout, touchLayoutBig, zoneAlpha, type BigLayout, type BigZone, type Notice,
 } from '../src/data/hudBig.ts';
 import type { HudRect } from '../src/data/hudLayout.ts';
@@ -21,7 +21,7 @@ test('la sala se ve entera y ocupa mucho más que antes', () => {
 /** Con ratón o mando (pantallas cada vez más anchas) y con dedos: en tableta o 16:9, en móviles más largos y con la letra al máximo. */
 const LAYOUTS: { name: string; l: BigLayout; off: number; css: number }[] = [
   ...[0, 40, 140, 330].map((off) => ({ name: `ordenador +${off}`, l: pcLayoutBig(off), off, css: 1 })),
-  ...[0, 20, 60, 100, 140, 149, 150, 180, 208, 260, 400, 660].flatMap((off) =>
+  ...[0, 20, 60, 100, 109, 110, 128, 150, 180, 208, 260, 400, 660].flatMap((off) =>
     [[1, 0.36], [1.5, 0.36], [1, 0.53], [1, 0.3]].map(([ui, css]) => ({ name: `móvil +${off} ×${ui} (${css})`, l: touchLayoutBig(off, ui, css), off, css })),
   ),
 ];
@@ -77,17 +77,50 @@ test('con dedos, los botones son cuadrados, grandes y están a los lados', () =>
       assert.ok(b.w >= (off >= 180 ? 111 : 80), `${name}: ${b.w}`);
       if (css >= 0.36) assert.ok(b.w * css >= 36, `${name}: ${b.w * css}`);
       // Pegados a los lados: en medio, donde se pelea, no hay ninguno
-      assert.ok(b.x + b.w <= BIG_W * 0.21 || b.x >= BIG_W * 0.79, `${name}: ${b.x}`);
+      assert.ok(b.x + b.w <= BIG_W * 0.21 || b.x >= BIG_W * (off >= 110 ? 0.62 : 0.79), `${name}: ${b.x}`);
     }
     // Moverse con la izquierda y pelear con la derecha
     for (const b of [...l.powers, l.actions[0], l.actions[1]]) assert.ok(b.x > BIG_W / 2, name);
-    for (const b of [l.active, l.use!, l.actions[2], l.actions[3]]) assert.ok(b.x < BIG_W / 2, name);
+    assert.ok(l.active.x < BIG_W / 2, name);
+  }
+});
+
+test('en un móvil alargado, el pulgar izquierdo tiene sitio y la esquiva es el botón más grande', () => {
+  for (const { name, l, off, css } of LAYOUTS.filter((x) => x.l.touch && x.off >= 110)) {
+    const btns = [l.active, l.use!, ...l.actions, ...l.powers, l.counters[2], l.counters[3]];
+    const left = btns.filter((b) => b.x < BIG_W / 2);
+    // De los de la izquierda, solo una columna pegada al borde: a 50 px CSS de él ya se puede mover
+    for (const b of left) assert.ok(b.x === 12 - off && b.w <= Math.max(124, 47 / css), `${name}: ${b.x}`);
+    // Donde se insinúa el joystick no hay ningún botón, y cabe entero en su mitad
+    const { move, r } = l.stick!;
+    for (const b of left) assert.ok(move.x - r >= b.x + b.w, `${name}: joystick`);
+    assert.ok(move.x + r < BIG_W / 2);
+    const dash = l.actions[0];
+    for (const b of btns) if (b !== dash) assert.ok(b.w < dash.w, name);
+    if (css <= 0.36) assert.ok(dash.w * css >= 53 && l.actions[1].w * css >= 43, `${name}: ${dash.w * css}`);
+    // Con la raya de inicio del iPhone, los de abajo se suben lo que mide
+    const up = touchLayoutBig(off, 1, css, 50);
+    assert.equal(up.actions[0].y, l.actions[0].y - 50);
+  }
+});
+
+test('la cámara del móvil se acerca de verdad en cualquier pantalla, y la mitad contra un jefe', () => {
+  for (const off of [0, 208, 309]) {
+    const w = BIG_W + off * 2;
+    const z = (kind: 'room' | 'boss', k: number) => coverZoom(kind, 880, 480, w, BIG_H, k);
+    assert.ok(Math.abs(z('room', 1.25) / z('room', 1) - 1.25) < 1e-9, String(off));
+    assert.ok(Math.abs(z('boss', 1.25) / z('boss', 1) - 1.125) < 1e-9, String(off));
   }
 });
 
 test('la barra del jefe va por debajo de la franja de arriba y centrada', () => {
   const { bar, callout } = BIG_BOSS;
-  for (const { name, l } of LAYOUTS) for (const [k, r] of Object.entries(bigRects(l))) assert.ok(!hit(bar, r), `${name}: ${k}`);
+  for (const { name, l } of LAYOUTS) {
+    const p = bigBoss(l);
+    for (const [k, r] of Object.entries(bigRects(l))) assert.ok(!hit(p.bar, r), `${name}: ${k}`);
+    assert.equal(p.bar.x + p.bar.w / 2, BIG_W / 2, name);
+    assert.ok(p.callout.y > p.bar.y + p.bar.h, name);
+  }
   assert.equal(bar.x + bar.w / 2, BIG_W / 2);
   assert.ok(callout.y > bar.y + bar.h);
   assert.equal(BIG_PROMPT.x, BIG_W / 2);

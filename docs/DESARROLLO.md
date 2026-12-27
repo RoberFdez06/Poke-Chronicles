@@ -310,10 +310,17 @@ junto al piso y con un aviso al empezar.
   pausa y desde Ajustes (encima de la pausa). Pestañas **Teclado**, **Ratón**, **Mando** y **Táctil** (esta solo en móvil o
   tableta) con todas las acciones; se cambia con izquierda/derecha, LB/RB o clic, y se cierra con Esc, B, Enter, A o
   "← Volver". Las teclas que enseña son las configuradas.
-- **Táctil** (`src/ui/touchControls.ts`): solo si la pantalla es táctil y no hay ratón (`touchOnlyDevice`; en PC nunca).
-  Joystick izquierdo para moverse, joystick derecho para disparar hacia donde lo empujes, botones 1-4 (poderes),
-  Activo, Bomba y Usar; la pausa es el botón ❚❚ del HUD. En los menús, tocar = clic. La página no hace zoom ni
-  scroll al tocar (`touch-action: none` y viewport sin zoom en `index.html`).
+- **Táctil** (`src/ui/touchControls.ts`): solo si la pantalla es táctil y no hay ratón (`touchOnlyDevice`; en PC nunca). Dos
+  joysticks que nacen donde toques (izquierda, moverse; derecha, apuntar) y un toque rápido a la derecha, que esquiva. En los
+  menús, tocar = clic. La página no hace zoom ni scroll al tocar (`touch-action: none` y viewport sin zoom en `index.html`).
+- **Colocación en un móvil alargado** (`phoneLayout` en `src/data/hudBig.ts`): todo se mide en px CSS y se pasa al diseño, porque
+  un px del diseño son 0,3. Letra de 11, botones de 44 y esquiva de 58. La esquina de abajo a la izquierda queda para el
+  pulgar. Los botones que no sirven (sin pociones, ranura vacía…) ni se dibujan ni cuentan como botón (`BigHud.buttons`).
+- **Cámara**: de serie, al 125 % (`data/mobileView.ts`; contra un jefe, la mitad de ese aumento). Se adelanta hacia el enemigo más
+  cercano (`leadCamera`) y unas flechas rojas señalan a los que quedan fuera (`markFoes`).
+- **AUTO completo** (`data/autoMode.ts`, `data/autoMove.ts`): mueve, dispara, lanza poderes, esquiva (`autoDashDir`, solo cuando andando
+  ya no da tiempo) y bebe una poción por debajo del 35 % de vida. Ve los disparos, las embestidas y las zonas de peligro: si
+  añades un ataque enemigo nuevo, avisa de su zona con `danger(ms, …)` (GameScene) o `h.danger` (attacks.ts).
 
 ## Salas sorpresa
 

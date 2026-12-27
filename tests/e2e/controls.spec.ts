@@ -67,3 +67,34 @@ test.describe('Móvil', () => {
     expect(errors).toEqual([]);
   });
 });
+
+test.describe('Móvil alargado (iPhone con la barra de Safari)', () => {
+  test.use({ viewport: { width: 750, height: 340 }, hasTouch: true, isMobile: true });
+
+  test('el pulgar izquierdo mueve desde la esquina, un toque a la derecha esquiva y lo vacío no estorba', async ({ page }) => {
+    test.setTimeout(150_000);
+    await mockPokeApi(page);
+    await page.addInitScript(() => localStorage.setItem('pokeisaac.autoMode', JSON.stringify({ mode: 'shoot', last: 'shoot' })));
+    const errors = collectErrors(page);
+    await toGame(page);
+    await until(page, 'g.bigHud && g.touch', 20);
+    // En px CSS: el lienzo llena la ventana
+    const box = (await page.locator('canvas').boundingBox())!;
+    expect(box.height).toBeGreaterThan(330);
+    const [x, y] = [box.x + 100, box.y + box.height - 60];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 45, y, { steps: 4 });
+    await until(page, 'g.player.body.velocity.x > 50');
+    await page.mouse.up();
+    await until(page, 'Math.abs(g.player.body.velocity.x) < 1');
+    // Toque rápido donde estaría una ranura vacía: esquiva
+    const uses = () => gameProp(page, (g) => (g as unknown as { dash: { uses: number } }).dash.uses);
+    const before = await uses();
+    await page.touchscreen.tap(box.x + box.width - 25, box.y + box.height - 25);
+    await until(page, `g.dash.uses === ${before + 1}`, 5);
+    // La cámara va cerca de serie, pero sin perder al Pokémon
+    await until(page, 'g.cameras.main.worldView.contains(g.player.x, g.player.y)');
+    expect(errors).toEqual([]);
+  });
+});
