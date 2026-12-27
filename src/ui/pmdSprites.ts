@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import { animDataUrl, animSheetUrl, parseAnimData, ticksToMs, type AnimInfo } from '../data/pmdAnim';
 import { packed } from '../data/pokeData';
+import { useEarly, type ImageFile } from './earlyImages';
 import { decodePmd, hueRotatePixels, pmdAvailable, pmdPlain, shinyHue } from '../data/pmdForms';
 
 export interface PmdSheet {
@@ -83,8 +84,8 @@ async function recut(scene: Phaser.Scene, s: Pending): Promise<boolean> {
   return true;
 }
 
-/** Carga lo que falte de estos Pokémon y devuelve los que se pueden animar (por id, codificado o no). */
-export async function loadPmd(scene: Phaser.Scene, ids: readonly number[]): Promise<Map<number, PmdSheet>> {
+/** Las hojas que hacen falta para animar a estos Pokémon (los que tienen). */
+async function sheetsFor(ids: readonly number[]): Promise<Pending[]> {
   const unique = [...new Set(ids)].filter((id) => pmdAvailable(id));
   const datas = await Promise.all(unique.map((id) => fetchAnimData(id)));
   // Shiny sin hoja propia: se usa la normal (y luego se recolorea)
@@ -96,6 +97,22 @@ export async function loadPmd(scene: Phaser.Scene, ids: readonly number[]): Prom
     if (!d?.Walk) return;
     sheets.push({ id, src: own ? id : pmdPlain(id), walk: d.Walk, idle: d.Idle ?? d.Walk, hasIdle: !!d.Idle });
   });
+  return sheets;
+}
+
+/** Los ficheros de una hoja. */
+function filesOf(s: Pending): ImageFile[] {
+  const file = (anim: 'walk' | 'idle', a: AnimInfo, name: string) => ({ key: pmdKey(s.src, anim), url: animSheetUrl(s.src, name), frame: { frameWidth: a.frameWidth, frameHeight: a.frameHeight } });
+  return [file('walk', s.walk, 'Walk'), ...(s.hasIdle ? [file('idle', s.idle, 'Idle')] : [])];
+}
+
+/** Los ficheros que pedirá `loadPmd` para estos Pokémon (para ir pidiéndolos antes, ver earlyImages.ts). */
+export const pmdFiles = async (ids: readonly number[]): Promise<ImageFile[]> => (await sheetsFor(ids)).flatMap(filesOf);
+
+/** Carga lo que falte de estos Pokémon y devuelve los que se pueden animar (por id, codificado o no). */
+export async function loadPmd(scene: Phaser.Scene, ids: readonly number[]): Promise<Map<number, PmdSheet>> {
+  const sheets = await sheetsFor(ids);
+  await useEarly(scene, sheets.flatMap(filesOf));
   if (!scene.scene.isActive() && !scene.scene.isPaused()) return new Map();
 
   await new Promise<void>((resolve) => {
@@ -103,15 +120,12 @@ export async function loadPmd(scene: Phaser.Scene, ids: readonly number[]): Prom
     let queued = 0;
     const asked = new Set<string>();
     for (const s of sheets) {
-      const parts: ['walk' | 'idle', AnimInfo, string][] = [['walk', s.walk, 'Walk']];
-      if (s.hasIdle) parts.push(['idle', s.idle, 'Idle']);
-      for (const [anim, info, file] of parts) {
-        const key = pmdKey(s.src, anim);
-        if (scene.textures.exists(key) || scene.textures.exists(pmdKey(s.id, anim)) || asked.has(key)) continue;
+      filesOf(s).forEach(({ key, url, frame }, i) => {
+        if (scene.textures.exists(key) || scene.textures.exists(pmdKey(s.id, i ? 'idle' : 'walk')) || asked.has(key)) return;
         asked.add(key);
-        scene.load.spritesheet(key, animSheetUrl(s.src, file), { frameWidth: info.frameWidth, frameHeight: info.frameHeight });
+        scene.load.spritesheet(key, url, frame);
         queued++;
-      }
+      });
     }
     if (queued === 0) return resolve();
     scene.load.once(Phaser.Loader.Events.COMPLETE, () => resolve());

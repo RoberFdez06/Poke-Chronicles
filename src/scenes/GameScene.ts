@@ -73,7 +73,8 @@ import { FISH_MAX_CASTS, FISH_PRIZE_LABEL, FISH_RARE_HP_MUL, canCast, fishBiteDe
 import { SLOT_BETS, SLOT_MAX_SPINS, SLOT_OUTCOME_LABEL, canSpin, spinSlot } from '../level/slotMachine';
 import { applyDifficulty, scaleHeal, scaleTickets, withDifficulty, type Difficulty } from '../data/difficulty';
 import { loadCollectionIndex, loadSpeciesIndex } from '../data/speciesIndex';
-import { applyRegionalForms, regionalForm } from '../data/regionalForms';
+import { castArceusHelpers, castFloor, castFoes, castGuardians, castSummons } from '../data/floorCast';
+import { regionalForm } from '../data/regionalForms';
 import {
   bossTicketsFor,
   difficultyFor,
@@ -193,7 +194,7 @@ import { zImpactFx, zMoveFx } from '../ui/art/formsFx';
 import { darkAura, darkBurst } from '../ui/art/darkFx';
 import { darkBossEnrages, darkCooldown, darkEnemyStats, darkName, darkOdds, darkPlayerStats, darkTickets, darkWarning, darkProgress, decideDark, DARK_BOSS_RAGE, DARK_COLORS, DARK_ITEM_CHANCE, DARK_REWARD, rollDark } from '../data/darkMon';
 import { guardianReward, MEGA_DESCENT_MS, megaAltarMode, megaGuardianBeatenKey } from '../level/megaAltar';
-import { guardianKindLabel, MEGA_GUARDIAN, minibossHp, pickGuardian } from '../data/guardians';
+import { guardianKindLabel, MEGA_GUARDIAN, minibossHp } from '../data/guardians';
 import { drawMegaCine, megaCineBurst, playerFormAura } from '../ui/art/megaFx';
 import { megaCamRestore, megaCineFrame, megaCinePlan, megaTypeStyle, type MegaCamHome } from './megaCinematic';
 import { formCineFrame, formCinePlan, formCineSwapAt, type FormCineKind } from './formCinematic';
@@ -242,12 +243,13 @@ import { buildAltarDais, buildTowerHall } from '../ui/art/towerHall';
 import {
   iceVelocity, isTowerFinale, TOWER_ALTAR_COUNT, TOWER_HALL, TOWER_SHOP_SOLD, TOWER_SUPPLY, towerAltarItems, towerCheckpointKit, towerMinibossItem, towerShopOffer,
 } from '../level/towerExtras';
-import { ADAPT_WARN_MS, adaptEveryMs, adaptText, arceusAttacks, arceusCanSummon, arceusDamage, arceusHelperIds, arceusHp, ARCEUS_ID, ARCEUS_SUPREME, adaptType, isArceus, pickArceusCompanions, recordAttack, type AttackHistory } from '../data/arceus';
+import { ADAPT_WARN_MS, adaptEveryMs, adaptText, arceusAttacks, arceusCanSummon, arceusDamage, arceusHp, ARCEUS_ID, ARCEUS_SUPREME, adaptType, isArceus, pickArceusCompanions, recordAttack, type AttackHistory } from '../data/arceus';
 import { FINALE_BONUS, GIANT_HP_MUL, GIANT_RAGE_AT, GIANT_SIZE, isFinalFloor, isFinaleGate, pickFinale, TRIO_HP_MUL, type Finale } from '../data/finale';
 import type { FinalChoice } from './FinalPromptScene';
 import { castPattern, setMotion, updateShots, type AttackHost, type ShootOpts, type Side } from './attacks';
 import { basicShotFor, bossStyles, foeStyleFor, styleForMove, TYPE_STYLES, type Anim, type Motion, type MoveStyle } from '../data/movePatterns';
-import { loadPmd, pmdAnimKey, pmdKey, PmdSheet } from '../ui/pmdSprites';
+import { askEarly, useEarly, type ImageFile } from '../ui/earlyImages';
+import { loadPmd, pmdAnimKey, pmdFiles, pmdKey, PmdSheet } from '../ui/pmdSprites';
 import '../ui/spriteFallback';
 import { dir8Row, pmdScale } from '../data/pmdAnim';
 import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
@@ -362,10 +364,10 @@ import { canAfford, describeEffects, optionLabel, pickStory, resolveChoice, type
 import { GARDEN_BERRIES, GARDEN_HEAL, GARDEN_SHIELD, growGarden, rollSeed, SEED_CHANCE, shouldAutoHeal, useCarried, type GardenBerryId } from '../data/berries';
 import { clampToBounds as clampInArena, clampVelocity, clipBeamToBounds, outOfBounds } from '../level/bounds';
 import { generateFloor, repairBossArena, recoverRoomBase, mulberry32, doorKey, DIRS, OPPOSITE, sameGroup, Dir, Floor, Room } from '../level/floorGen';
-import { biomeBossPool, biomeById, biomeEnemyPool, biomeFor, Biome, BIOMES, pickBossWeighted, pickMixedFoes } from '../level/biomes';
+import { biomeBossPool, biomeById, biomeFor, Biome, BIOMES, pickBossWeighted } from '../level/biomes';
 import { forcedEventRng, hasRoutes, ROUTE_EVENT, routeLabel, routeMul, routeOptions, type RouteOption } from '../level/routes';
 import type { RouteSceneData } from './RouteScene';
-import { behaviorFor, behaviorForSpecies, enemyStats, pickFloorEnemies, EnemyBehavior, FALLBACK_ENEMIES,
+import { behaviorFor, behaviorForSpecies, enemyStats, EnemyBehavior, FALLBACK_ENEMIES,
   HEAL_EVERY_MS,
   HEAL_PART,
   HEAL_RANGE,
@@ -471,6 +473,9 @@ export type FloorCarry = Pick<
   /** PS recuperados al descansar entre pisos (solo para el aviso). */
   rested?: number;
 };
+
+/** Los dibujos de frente y de espalda de un Pokémon, con sus claves. */
+const imageFiles = (key: string, urls: { front: string; back: string }): ImageFile[] => (['front', 'back'] as const).map((side) => ({ key: `${key}-${side}`, url: urls[side] }));
 
 /** Secuencias de azar del desafío diario (ver GameScene.rng). */
 const RNG = { rooms: 0, boss: 1, items: 2, chest: 3, shop: 4, clear: 5 } as const;
@@ -1494,20 +1499,16 @@ export class GameScene extends Phaser.Scene {
     const legendCard = lairOnFloor(this.hunt, this.floorNum) ? await fetchPokemonCard(this.hunt.legendId).catch(() => null) : null;
     this.legendKind = legendCard ? this.toFoeKinds([legendCard], index)[0] : undefined;
     // Enemigos del piso: más fuertes cuanto más hondo; la semilla del piso los fija (no hace falta guardarlos)
-    // Una especie del tipo del bioma y el resto de cualquier tipo (biomes.ts)
-    // T83: alguno puede salir en su forma regional (más si encaja con el bioma)
-    const foeIds = applyRegionalForms(pickMixedFoes(index, this.level(), this.biome, this.foeRng(this.level()), onlyBundled), this.biome.types, this.foeRng(this.level() + 131));
+    const spot = { mode: this.mode, level: this.level(), biome: this.biome, floorSeed: this.floorSeed };
+    const foeIds = castFoes(index, spot, onlyBundled);
     const [starter, boss, foeCards] = await Promise.all([
       fetchPokemon(this.formId),
       fetchPokemon(bossId),
       Promise.all(foeIds.map((id) => fetchPokemonCard(id).catch(() => null))),
     ]);
-    // Minijefe y guardián de la Mega Piedra: pseudolegendarios y ultraentes (guardians.ts), fijos por piso con su
-    // propia semilla (no tocan el resto del azar del piso)
-    const gRng = mulberry32((this.floorSeed ^ 0x51ed27a3) >>> 0);
+    // Minijefe y guardián de la Mega Piedra, fijos por piso con su propia semilla (no tocan el resto del azar del piso)
     const okGuard = (id: number) => !bundled || bundled.has(id);
-    const miniId = pickGuardian(gRng, [], okGuard);
-    const guardId = pickGuardian(gRng, [miniId], okGuard);
+    const [miniId, guardId] = castGuardians(this.floorSeed, okGuard);
     const [miniCard, guardCard] = await Promise.all([fetchPokemonCard(miniId).catch(() => null), fetchPokemonCard(guardId).catch(() => null)]);
     this.minibossKind = miniCard ? this.toFoeKinds([miniCard], index)[0] : undefined;
     this.guardianKind = guardCard ? this.toFoeKinds([guardCard], index)[0] : undefined;
@@ -1518,7 +1519,7 @@ export class GameScene extends Phaser.Scene {
       if (this.finale.kind === 'giant') this.finale.name = this.finaleMembers[0]?.name ?? '';
     }
     const summonTypes = this.finale ? [...new Set(this.finaleMembers.flatMap((m) => m.types))] : boss.types;
-    const summonIds = pickFloorEnemies(onlyBundled(biomeEnemyPool(index, this.level(), { ...this.biome, types: summonTypes })), this.foeRng(this.level() + 77), 3);
+    const summonIds = castSummons(index, spot, summonTypes, onlyBundled);
     const summonCards = (await Promise.all(summonIds.map((id) => fetchPokemonCard(id).catch(() => null)))).filter((c) => c !== null);
     let foes = foeCards.filter((c) => c !== null);
     if (foes.length === 0) foes = [await fetchPokemonCard(FALLBACK_ENEMIES[0])];
@@ -1565,13 +1566,12 @@ export class GameScene extends Phaser.Scene {
         [`foe-${c.id}-s`, pickSprites(c.sprites, true)] as [string, { front: string; back: string }],
       ]),
     ];
-    for (const [key, urls] of sheets) {
-      if (!this.textures.exists(`${key}-front`)) this.load.image(`${key}-front`, urls.front);
-      if (!this.textures.exists(`${key}-back`)) this.load.image(`${key}-back`, urls.back);
-    }
+    const images = sheets.flatMap(([key, urls]) => imageFiles(key, urls));
+    await useEarly(this, images);
+    for (const { key, url } of images) if (!this.textures.exists(key)) this.load.image(key, url);
     // Sprites animados de 8 direcciones (T31), a la vez que los de PokeAPI. El shiny usa la hoja shiny de SpriteCollab (o la
     // normal recoloreada)
-    const pmdIds = [bossId!, ...this.finaleMembers.map((m) => m.id), ...foes.map((c) => c.id), ...summonCards.map((c) => c.id), ...(legendCard ? [legendCard.id] : []), ...[miniCard, guardCard].flatMap((c) => (c ? [c.id] : [])), ...(helpers ? this.arceusHelpers(okGuard) : []), this.playerPmdId()];
+    const pmdIds = [bossId!, ...this.finaleMembers.map((m) => m.id), ...foes.map((c) => c.id), ...summonCards.map((c) => c.id), ...(legendCard ? [legendCard.id] : []), ...[miniCard, guardCard].flatMap((c) => (c ? [c.id] : [])), ...(helpers ? castArceusHelpers(this.floorSeed, okGuard) : []), this.playerPmdId()];
     const pmd = loadPmd(this, pmdIds).catch(() => new Map<number, PmdSheet>());
     this.load.once(Phaser.Loader.Events.COMPLETE, () => {
       // Sprites pixel: escalado sin suavizar para que se vean nítidos
@@ -2846,12 +2846,6 @@ export class GameScene extends Phaser.Scene {
     return bossRamp(this.level(), this.diff);
   }
 
-  /** Semilla de las especies enemigas (en Oleadas cambia con el nivel, en el resto con el piso). */
-  private foeRng(level: number) {
-    const base = this.floorSeed ^ 0x5bd1e995;
-    return mulberry32(this.mode === 'waves' ? base + level * 7919 : base);
-  }
-
   private toFoeKinds(cards: readonly PokemonCard[], index: readonly SpeciesFact[]): FoeKind[] {
     return cards.map((c) => ({
       key: `foe-${c.id}`,
@@ -2868,7 +2862,7 @@ export class GameScene extends Phaser.Scene {
   private async reloadFoes(level: number) {
     const index = await loadSpeciesIndex().catch(() => [] as SpeciesFact[]);
     this.biome = biomeFor(this.mode, level);
-    const ids = applyRegionalForms(pickMixedFoes(index, level, this.biome, this.foeRng(level)), this.biome.types, this.foeRng(level + 131));
+    const ids = castFoes(index, { mode: this.mode, level, biome: this.biome, floorSeed: this.floorSeed });
     const cards = (await Promise.all(ids.map((id) => fetchPokemonCard(id).catch(() => null)))).filter((c) => c !== null);
     if (cards.length === 0 || !this.scene.isActive()) return;
     await new Promise<void>((resolve) => {
@@ -7428,12 +7422,9 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.scene.pause();
   }
 
-  /** Ayudantes de Arceus de este piso (legendarios/singulares y ultraentes). */
-  private arceusHelpers = (ok: (id: number) => boolean) => arceusHelperIds(mulberry32((this.floorSeed ^ 0x493a7c15) >>> 0), 6, ok);
-
-  /** Carga los ayudantes de Arceus. */
+  /** Carga los ayudantes de Arceus (legendarios/singulares y ultraentes). */
   private async loadArceusHelpers(ok: (id: number) => boolean, index: readonly SpeciesFact[]) {
-    const cards = (await Promise.all(this.arceusHelpers(ok).map((id) => fetchPokemonCard(id).catch(() => null)))).filter((c) => c !== null);
+    const cards = (await Promise.all(castArceusHelpers(this.floorSeed, ok).map((id) => fetchPokemonCard(id).catch(() => null)))).filter((c) => c !== null);
     // Sus sprites (como en adminBossHere), a la vez que los del piso
     await new Promise<void>((done) => {
       let n = 0;
@@ -10549,6 +10540,36 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.scene.pause();
   }
 
+  /**
+   * El piso siguiente sale de la semilla: sus dibujos se van pidiendo mientras caes, y al llegar ya están. Sin semilla
+   * (partidas guardadas antiguas) o sin conexión se piden al llegar, como siempre.
+   */
+  private async askNextFloor(n: number, route: RouteOption | null) {
+    if (!this.seeded || usingOfflineData() || navigator.onLine === false) return;
+    const tower = this.mode === 'tower';
+    const spot = {
+      mode: this.mode,
+      level: tower ? towerLevel(n) : n,
+      biome: tower ? towerFloorSpec(n, this.towerSeed).biome : route ? biomeById(route.biomeId) : biomeFor(this.mode, n),
+      floorSeed: tower ? this.towerFloorSeed(n) : seedFloorSeed(this.seeded.seed, n),
+    };
+    const index = await loadSpeciesIndex();
+    const types = new Map(index.map((s) => [s.id, s.types ?? []]));
+    const seen = this.hunt.legendId ? [...this.bossHistory, this.hunt.legendId] : this.bossHistory;
+    const final = isFinalFloor(this.mode, n) ? 'trio' : isTowerFinale(this.mode, n) ? 'giant' : null;
+    const cast = castFloor(index, spot, seedRng(this.seeded.seed, n, RNG.boss), seen, (id) => types.get(id) ?? [], final);
+    const foes = [...new Set([...cast.foes, ...(lairOnFloor(this.hunt, n) ? [this.hunt.legendId] : [])])];
+    const images = async (prefix: string, ids: number[], shiny: boolean) =>
+      (await Promise.all(ids.map((id) => fetchPokemonCard(id)))).flatMap((c) => imageFiles(`${prefix}-${c.id}${shiny ? '-s' : ''}`, pickSprites(c.sprites, shiny)));
+    askEarly(this, (await Promise.all([
+      images('boss', cast.bosses, false), images('foe', foes, false), images('foe', foes, true), images('foe', cast.helpers, false),
+      pmdFiles([...cast.bosses, ...foes, ...cast.helpers]),
+    ])).flat());
+  }
+
+  /** Semilla del piso `n` de la Torre: la de la subida mezclada con el número. */
+  private towerFloorSeed = (n: number): number => (this.towerSeed ^ (Math.imul(n, 0x9e3779b1) >>> 0)) >>> 0;
+
   private descendBy(route: RouteOption | null) {
     const door = this.trapdoor;
     this.transitioning = true;
@@ -10599,6 +10620,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       route,
       routesTaken: [...this.routesTaken.map((x) => ({ ...x })), ...(route ? [{ ...route }] : [])],
     };
+    void this.askNextFloor(this.floorNum + 1, route).catch(() => undefined);
     // Caída por la trampilla: se coloca encima, gira encogiéndose hacia el agujero y la cámara se acerca
     const p = this.player;
     sfx('fall');
