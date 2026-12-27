@@ -17,6 +17,7 @@ import { H, U } from '../ui/layout';
 import { PLACEHOLDER_SPRITE } from '../data/offline';
 import { installErrorScreen } from '../ui/errorScreen';
 import { accountInfo } from '../net/cloud';
+import type { Ahead } from './ahead';
 import { LateScenes, loadScenes } from './lateScenes';
 
 // T30: los menús se escalan ×1,6875 desde su diseño de 960×640; para que el texto no se vea borroso, todos los
@@ -62,11 +63,16 @@ function lowHint(next?: boolean): boolean {
   }
 }
 
+/** Lo más que se espera a los dibujos del título. */
+const AHEAD_WAIT_MS = 250;
+
 export interface BootWork {
   /** La fuente de letra (o su plazo). */
   font: Promise<unknown>;
   /** Cuando se sabe dónde se guarda: navegador, invitado o la nube. */
   account: Promise<unknown>;
+  /** Los dibujos del título, pintados por delante. */
+  ahead: Ahead;
   /** Con el título pintado y todas las pantallas traídas. `untouched`: nadie ha pulsado nada todavía. */
   settled(untouched: () => boolean): void;
 }
@@ -140,7 +146,10 @@ export function startGame(o: BootWork) {
   // El título, cuando están el juego y la fuente. Si aún no se sabe qué progreso toca (hay sesión y se está leyendo la
   // nube), sale ya, pero no deja pasar hasta saberlo
   const ready = new Promise<void>((ok) => void game.events.once(READY, () => ok()));
-  void Promise.all([ready, o.font]).then(() => {
+  void Promise.all([ready, o.font]).then(async () => {
+    // Lo que quede por pintar en el otro hilo tarda menos que empezarlo aquí de cero; con un tope, por si se atasca
+    await Promise.race([o.ahead.done, new Promise((r) => setTimeout(r, AHEAD_WAIT_MS))]);
+    o.ahead.handOver(game);
     late.add([TitleScene]);
     game.scene.start('Title', accountReady ? {} : { account });
     // Barra con los botones del mando, siempre encima de los menús (se pone en cuanto llegue)
