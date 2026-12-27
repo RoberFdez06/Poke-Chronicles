@@ -1,5 +1,5 @@
 // Mide lo que tarda el juego de verdad: arranque, cada pantalla, entrar en partida, cambiar de sala y el coste por fotograma.
-//   npm run build && node scripts/medir.mjs [todo|arranque|pantallas|partida|salas|fotograma|corte] [--dist dist] [--veces 3] [--solo Menu,Gacha] [--json salida.json]
+//   npm run build && node scripts/medir.mjs [todo|arranque|pantallas|dibujos|partida|bajar|salas|fotograma|corte] [--dist dist] [--veces 3] [--solo Menu,Gacha] [--json salida.json]
 // No toca nada de fuera: PokeAPI y los sprites salen de una copia en disco (`.bench/cache`, se baja la primera vez) y todo lo
 // demás que no sea esta máquina se corta y se apunta. Con `corte` se comprueba ese corte con datos inventados.
 import { chromium } from '@playwright/test';
@@ -160,6 +160,50 @@ const TESTS = {
     }
     table('pantallas', rows);
   },
+  /** Desde que se abre la pantalla hasta que está puesto el último de sus Pokémon (`pantallas` no lo ve si llegan en dos tandas). */
+  async dibujos() {
+    const MONS = { Menu: '^starter-\\d+-', Starter: '^starter-\\d+-', Gacha: '^starter-\\d+-', Pokedex: '^dex-\\d+$', Upgrades: '^starter-\\d+-' };
+    const rows = {};
+    for (const [key, data] of SCREENS.filter(([k]) => MONS[k] && (!ONLY.length || ONLY.includes(k)))) {
+      const l = [];
+      for (let k = 0; k < TIMES; k++) {
+        const o = await open({ storage: SAVE });
+        await boot(o); await o.page.waitForTimeout(3600);
+        l.push(await o.page.evaluate(async ([key, data, mons]) => {
+          const g = window.__POKEISAAC__, is = new RegExp(mons), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+          g.scene.getScenes(true).forEach((s) => s.scene.key !== 'PadLegend' && g.scene.stop(s.scene.key)); await wait(120);
+          let last = 0, n = 0; const t0 = performance.now(); g.textures.on('addtexture', (t) => { if (is.test(t)) { last = performance.now() - t0; n++; } });
+          g.scene.start(key, data ?? undefined); await wait(4000);
+          return { ultimo_ms: last, dibujos: n };
+        }, [key, data ?? null, MONS[key]]));
+        await o.browser.close();
+      }
+      rows[key] = mid(l);
+    }
+    table('dibujos', rows);
+  },
+  /** Bajar por la trampilla: desde que se pisa hasta que se puede andar por el piso siguiente (la caída incluida). */
+  async bajar() {
+    const l = [];
+    for (let k = 0; k < TIMES; k++) {
+      const o = await open({ storage: SAVE });
+      await boot(o); await enter(o.page, 'Game', { starterId: 6, slot: 0, mode: 'normal', difficulty: 'normal', seed: 977 }); await o.page.waitForTimeout(2500);
+      l.push(await o.page.evaluate(async () => {
+        const g = window.__POKEISAAC__, s = g.scene.getScene('Game'), r = {};
+        for (const piso of [2, 3, 4]) {
+          if (g.scene.isActive('FloorIntro')) g.scene.stop('FloorIntro');
+          if (g.scene.isPaused('Game')) g.scene.resume('Game');
+          s.invulnUntil = Infinity; await new Promise((q) => setTimeout(q, 600));
+          s.trapdoor = { x: s.player.x, y: s.player.y, armed: false }; const t0 = performance.now(); s.descendBy(null);
+          await new Promise((ok) => { const f = () => { const now = g.scene.getScene('Game'); if (now.floorNum !== piso || now.transitioning || !now.player?.active) return; g.events.off('postrender', f); ok(); }; g.events.on('postrender', f); });
+          r[`piso_${piso}_ms`] = performance.now() - t0;
+        }
+        return r;
+      }));
+      if (o.errors.length) console.log('  errores:', o.errors.slice(0, 2)); await o.browser.close();
+    }
+    table('bajar', { 'bajar de piso': mid(l) });
+  },
   /** Entrar en cada sala de un piso: lo que se para el juego. */
   async salas() {
     const l = [];
@@ -227,7 +271,7 @@ const TESTS = {
   },
 };
 TESTS.partida = async () => { ONLY.push('Game', 'TowerDefense'); await TESTS.pantallas(); };
-for (const t of what === 'todo' ? ['arranque', 'pantallas', 'salas', 'fotograma'] : what.split(',')) await TESTS[t]();
+for (const t of what === 'todo' ? ['arranque', 'pantallas', 'dibujos', 'bajar', 'salas', 'fotograma'] : what.split(',')) await TESTS[t]();
 const odd = [...new Set(blocked)];
 if (what !== 'corte' && odd.length) console.log('\nCortado (no ha salido):', odd.slice(0, 10));
 if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify(out, null, 1));
