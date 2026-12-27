@@ -8,7 +8,7 @@ import {
   minibossFor, themesOf, unitRoll, visitorTypes,
 } from '../src/data/towerDefense/themes.ts';
 import { THEME_FOES } from '../src/data/towerDefense/themes.ts';
-import { bossSpecies, darkChance, darkWaveCap, isBossWave, isChiefWave, levelSpeciesIds, waveSpawns, wavesInLevel } from '../src/data/towerDefense/waves.ts';
+import { bossSpecies, darkChance, darkWaveCap, isBossWave, isChiefWave, levelSpeciesIds, waveSpawns, waveSpeciesIds, wavesInLevel } from '../src/data/towerDefense/waves.ts';
 import { BOSS_POOL, CHIEF_NAMES, MINIBOSS_POOL, bigMonLabel, isBossMon, isMinibossMon } from '../src/data/towerDefense/chiefs.ts';
 import { MAP_FOES, tdTypesOf, type TdMon } from '../src/data/towerDefense/species.ts';
 import { PSEUDO_LEGENDARY_IDS, ULTRA_IDS } from '../src/data/guardians.ts';
@@ -206,6 +206,20 @@ test('equilibrio: con los tipos que sugiere el aviso, cada fase se gana (primer 
     for (const lv of [1, m.levels]) {
       const g = autoplay(new TdGame({ map: m, level: lv, team: teamFor(levelTheme(m, lv), lv), seed: 7 }), { upgrades: true, abilities: true });
       assert.equal(g.phase, 'won', `${m.id} nv. ${lv} (${levelTheme(m, lv)})`);
+    }
+  }
+});
+
+test('para cargar por tandas: cada oleada dice todo lo que puede salir en ella, y nada que no esté en el nivel', () => {
+  for (const m of TD_MAPS) for (const level of [1, 3, m.levels]) {
+    const all = new Set([...levelSpeciesIds(m, level), ...Object.values(MAP_FOES[m.biome]).flat()]);
+    for (let w = 1; w <= wavesInLevel(level, m.levels); w++) {
+      const ids = waveSpeciesIds(m, level, w);
+      const spawns = waveSpawns(m, level, w);
+      for (const s of spawns) assert.ok(ids.includes(s.species), `${m.id} ${level}/${w}: falta ${s.species}`);
+      if (spawns.some((s) => s.kind === 'splitter')) assert.ok(ids.includes(MAP_FOES[m.biome].splitter[0]), `${m.id} ${level}/${w}: faltan las crías`);
+      if (spawns.some((s) => s.kind === 'boss' || s.kind === 'chief')) for (const k of ['fast', 'normal', 'healer'] as const) assert.ok(ids.includes(MAP_FOES[m.biome][k][0]), `${m.id} ${level}/${w}: faltan los esbirros`);
+      for (const id of ids) assert.ok(all.has(id), `${m.id} ${level}/${w}: sobra ${id}`);
     }
   }
 });

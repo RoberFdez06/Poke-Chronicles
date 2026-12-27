@@ -1,10 +1,17 @@
 import type { MoveInfo } from './items';
 import { isUsableMove, localName, pickMoveIds, typeMoveIds } from './moves';
-import { loadCollectionIndex, loadSpeciesIndex } from './speciesIndex';
+import { loadSpeciesIndex, loadSpeciesNames } from './speciesIndex';
 import { parseApiStats, type BaseStats } from './pokeStats';
 import { evolutionsLeft, nextEvolutionIds, type ChainLink } from './evolution';
 import { ABILITY_EFFECTS, pickAbility } from './abilities';
 import { NETWORK_TIMEOUT_MS, offlinePath, substitutePokemon, withTimeout } from './offline';
+import { packed } from './pokeData';
+import type { PokemonSprites } from './packedDex';
+
+export type { PokemonSprites };
+
+// Todo sale de public/data/pokedata.json (pokeData.ts), sin esperar a la red. Lo que no esté allí (o si no carga) se
+// pregunta a PokeAPI como siempre.
 
 const BASE = 'https://pokeapi.co/api/v2';
 
@@ -12,7 +19,7 @@ const BASE = 'https://pokeapi.co/api/v2';
 let offlineUsed = false;
 const offlineListeners = new Set<() => void>();
 
-/** Se ha tenido que tirar de datos guardados (PokeAPI no respondía). */
+/** Se ha tenido que tirar de datos guardados (no había red). */
 export const usingOfflineData = (): boolean => offlineUsed;
 
 /** Aviso la primera vez que se usan datos guardados (devuelve cómo quitar el aviso). */
@@ -21,7 +28,8 @@ export function onOfflineData(cb: () => void): () => void {
   return () => offlineListeners.delete(cb);
 }
 
-function markOffline() {
+/** No hay red para algo que hacía falta (una ficha o un sprite, ver ui/spriteFallback.ts). */
+export function markOffline() {
   if (offlineUsed) return;
   offlineUsed = true;
   console.warn('[Poké Chronicles] PokeAPI no responde: usando datos guardados');
@@ -91,18 +99,11 @@ function spritesOf(p: any): PokemonSprites {
   return { front, back, shinyFront, shinyBack: p.sprites.back_shiny ?? shinyFront };
 }
 
-export interface PokemonSprites {
-  front: string;
-  back: string;
-  shinyFront: string;
-  shinyBack: string;
-}
-
 /** Los sprites de frente y espalda que tocan (shiny o no). */
 export const pickSprites = (s: PokemonSprites, shiny: boolean) =>
   shiny ? { front: s.shinyFront, back: s.shinyBack } : { front: s.front, back: s.back };
 
-/** Lo que usamos de cada Pokémon: una petición (más el nombre en español, que suele venir del índice). */
+/** Lo que usamos de cada Pokémon. */
 export interface PokemonCard {
   id: number;
   name: string;
@@ -117,8 +118,14 @@ export interface PokemonCard {
 export type PokemonData = PokemonCard;
 
 export async function fetchPokemonCard(id: number): Promise<PokemonCard> {
-  const [p, name] = await Promise.all([getPokemonRaw(id), fetchSpeciesName(id)]);
-  return { id, name, types: typesOf(p), sprites: spritesOf(p), stats: parseApiStats(p.stats) };
+  const data = async () => {
+    const hit = await packed((d) => d.mon(id));
+    if (hit) return hit;
+    const p = await getPokemonRaw(id);
+    return { types: typesOf(p), sprites: spritesOf(p), stats: parseApiStats(p.stats) };
+  };
+  const [{ types, sprites, stats }, name] = await Promise.all([data(), fetchSpeciesName(id)]);
+  return { id, name, types, sprites, stats };
 }
 
 const speciesNameCache = new Map<number, Promise<string>>();
@@ -129,8 +136,7 @@ const speciesNameCache = new Map<number, Promise<string>>();
  */
 export function fetchSpeciesName(id: number): Promise<string> {
   return cached(speciesNameCache, id, async () => {
-    const index = await loadCollectionIndex().catch(() => []);
-    const fromIndex = index.find((s) => s.id === id)?.nameEs;
+    const fromIndex = await loadSpeciesNames().then((names) => names.get(id), () => undefined);
     if (fromIndex) return fromIndex;
     try {
       const sp = await getJson(`${BASE}/pokemon-species/${id}`);
@@ -149,6 +155,8 @@ const leftCache = new Map<number, Promise<number>>();
 /** Cuántas evoluciones le quedan a la especie `id` en su cadena (0 si no evoluciona). */
 export function fetchEvolutionsLeft(id: number): Promise<number> {
   return cached(leftCache, id, async () => {
+    const hit = await packed((d) => d.evolutionsLeft(id));
+    if (hit !== undefined) return hit;
     const species = await getJson(`${BASE}/pokemon-species/${id}`);
     const url = species.evolution_chain?.url as string | undefined;
     if (!url) return 0;
@@ -159,6 +167,8 @@ export function fetchEvolutionsLeft(id: number): Promise<number> {
 
 export function fetchNextEvolutions(id: number): Promise<number[]> {
   return cached(chainCache, id, async () => {
+    const hit = await packed((d) => d.nextEvolutions(id));
+    if (hit) return hit;
     const species = await getJson(`${BASE}/pokemon-species/${id}`);
     const url = species.evolution_chain?.url as string | undefined;
     if (!url) return [];
@@ -169,6 +179,8 @@ export function fetchNextEvolutions(id: number): Promise<number[]> {
 
 /** URL del grito del Pokémon (`cries.latest`, ogg) o null si no tiene. */
 export async function fetchCryUrl(id: number): Promise<string | null> {
+  const hit = await packed((d) => d.cry(id));
+  if (hit !== undefined) return hit;
   const p = await getPokemonRaw(id);
   return (p.cries?.latest as string | undefined) ?? (p.cries?.legacy as string | undefined) ?? null;
 }
@@ -194,7 +206,11 @@ const typeMovesCache = new Map<string, Promise<number[]>>();
 
 /** Ids de los movimientos de un tipo (`/type/{tipo}`). */
 export function fetchTypeMoveIds(type: string): Promise<number[]> {
-  return cached(typeMovesCache, type, async () => typeMoveIds((await getJson(`${BASE}/type/${type}`)).moves));
+  return cached(
+    typeMovesCache,
+    type,
+    async () => (await packed((d) => d.typeMoves(type))) ?? typeMoveIds((await getJson(`${BASE}/type/${type}`)).moves),
+  );
 }
 
 const moveCache = new Map<number, Promise<MoveInfo>>();
@@ -202,6 +218,8 @@ const moveCache = new Map<number, Promise<MoveInfo>>();
 /** Un movimiento con su nombre en español (potencia 0 si no tiene). */
 export function fetchMoveInfo(id: number): Promise<MoveInfo> {
   return cached(moveCache, id, async () => {
+    const hit = await packed((d) => d.move(id));
+    if (hit) return hit;
     const m = await getJson(`${BASE}/move/${id}`);
     return { id: m.id, name: localName(m.names, m.name.replace(/-/g, ' ')), type: m.type.name, power: m.power ?? 0 };
   });
@@ -235,6 +253,8 @@ const abilityCache = new Map<number, Promise<{ id: string; nameEs?: string } | n
  */
 export function fetchAbility(id: number): Promise<{ id: string; nameEs?: string } | null> {
   return cached(abilityCache, id, async () => {
+    const hit = await packed((d) => d.ability(id));
+    if (hit !== undefined) return hit;
     const p = await getPokemonRaw(id);
     const list = ((p.abilities ?? []) as { ability: { name: string }; is_hidden: boolean; slot: number }[]).map((a) => ({
       name: a.ability.name,
@@ -263,8 +283,12 @@ export function fetchFormSprites(name: string): Promise<PokemonSprites | null> {
   if (!formSpriteCache.has(name)) {
     formSpriteCache.set(
       name,
-      getJson(`${BASE}/pokemon/${name}`)
-        .then((p: any) => (p?.sprites?.front_default ? spritesOf(p) : null))
+      packed((d) => d.form(name))
+        .then(async (hit) => {
+          if (hit !== undefined) return hit;
+          const p = await getJson(`${BASE}/pokemon/${name}`);
+          return p?.sprites?.front_default ? spritesOf(p) : null;
+        })
         .catch(() => {
           formSpriteCache.delete(name); // se podrá reintentar en la próxima
           return null;

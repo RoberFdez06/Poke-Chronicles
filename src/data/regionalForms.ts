@@ -79,8 +79,8 @@ export const REGIONAL_FORMS: readonly RegionalForm[] = [
   f(10179, 562, 'galar', 'yamask', 'Yamask', ['ground', 'ghost'], 303),
   f(10180, 618, 'galar', 'stunfisk', 'Stunfisk', ['ground', 'steel'], 471),
   // Hisui (gachareg)
-  f(10229, 58, 'hisui', 'growlithe', 'Growlithe', ['fire', 'rock'], 450),
-  f(10230, 59, 'hisui', 'arcanine', 'Arcanine', ['fire', 'rock'], 565),
+  f(10229, 58, 'hisui', 'growlithe', 'Growlithe', ['fire', 'rock'], 350),
+  f(10230, 59, 'hisui', 'arcanine', 'Arcanine', ['fire', 'rock'], 555),
   f(10231, 100, 'hisui', 'voltorb', 'Voltorb', ['electric', 'grass'], 330),
   f(10232, 101, 'hisui', 'electrode', 'Electrode', ['electric', 'grass'], 490),
   f(10233, 157, 'hisui', 'typhlosion', 'Typhlosion', ['fire', 'ghost'], 534),

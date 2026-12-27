@@ -23,3 +23,14 @@ export function loadSpeciesIndex(): Promise<SpeciesFact[]> {
 export async function loadCollectionIndex(): Promise<SpeciesFact[]> {
   return withRegionalForms(await loadSpeciesIndex());
 }
+
+let names: Promise<Map<number, string | undefined>> | null = null;
+
+/** Nombre en español de cada especie y forma regional. */
+export function loadSpeciesNames(): Promise<Map<number, string | undefined>> {
+  names ??= loadCollectionIndex().then((index) => new Map(index.map((s) => [s.id, s.nameEs]))).catch((err) => {
+    names = null; // se podrá reintentar
+    throw err;
+  });
+  return names;
+}

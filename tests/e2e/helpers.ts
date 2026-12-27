@@ -39,6 +39,8 @@ export const useLocalSave = (page: Page) =>
 /** Responde a PokeAPI y a los sprites con datos falsos (las pruebas no dependen de internet). */
 export async function mockPokeApi(page: Page) {
   await useLocalSave(page);
+  // Sin el fichero compacto, el juego pregunta a PokeAPI (aquí, la falsa)
+  await page.route(/\/data\/pokedata\.json/, (route) => route.fulfill({ status: 404, body: '' }));
   await page.route('https://pokeapi.co/**', async (route) => {
     const url = route.request().url();
     let body: unknown = {};
@@ -93,8 +95,10 @@ export function activeScenes(page: Page): Promise<string[]> {
  * Phaser.Game). Sin tarjeta gráfica el juego va a 4-10 fotogramas por segundo y su reloj, a cámara lenta: una intro de 5 s
  * tardaba más de un minuto y las pruebas fallaban por tiempo sin que hubiera ningún fallo.
  */
-export const advance = (page: Page, sec: number, until = '') =>
-  page.evaluate(
+export async function advance(page: Page, sec: number, until = ''): Promise<boolean> {
+  // Phaser llega un poco después que la página (boot/startGame.ts)
+  await page.waitForFunction(() => (window as unknown as { __POKEISAAC__?: Phaser.Game }).__POKEISAAC__?.isRunning);
+  return page.evaluate(
     async ([s, code]) => {
       const game = (window as unknown as { __POKEISAAC__: Phaser.Game }).__POKEISAAC__;
       const cond = code ? (new Function('g', 'game', `return !!(${code})`) as (g: unknown, game: Phaser.Game) => boolean) : null;
@@ -125,6 +129,7 @@ export const advance = (page: Page, sec: number, until = '') =>
     },
     [sec, until] as const,
   );
+}
 
 /** Ejecuta código en la partida (`g` = GameScene). */
 export const game = (page: Page, code: string): Promise<unknown> =>

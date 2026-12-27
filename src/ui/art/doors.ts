@@ -1,9 +1,9 @@
 // Puertas de las salas puestas en su sitio: el umbral, los pilares con su luz que late, el dintel de las de arriba y las dos
 // hojas que corren hasta meterse en la pared (el dibujo está en doorArt.ts). Y la pared agrietada que esconde una sala.
 import Phaser from 'phaser';
-import { ARCH_BOX, archPixels, DOOR_LIGHT, type DoorKind, leafPixels, POST_BOX, postPixels, type Side, sillPixels } from './doorArt';
+import { ARCH_BOX, archPixels, DOOR_LIGHT, type DoorKind, LEAF_DEEP, leafPixels, POST_BOX, postPixels, type Side, SILL_DEEP, sillPixels } from './doorArt';
 import { dustBurst } from './combatFx';
-import { CRACK_BACK, crackPixels, crackStone, rubblePixels } from './crackArt';
+import { CRACK_BACK, CRACK_DEEP, CRACK_LONG, crackPixels, crackStone, rubblePixels } from './crackArt';
 import { chunksFx } from './foeFx';
 import { animate } from './pixelFx';
 import { boardTexture } from './pixTexture';
@@ -27,12 +27,12 @@ type Leaves = Phaser.GameObjects.Image[];
 export function addGate(scene: Phaser.Scene, r: Gap, side: Side, kind: DoorKind, biome: string, px = PX, step = 0): Phaser.GameObjects.GameObject[] {
   const across = side === 'up' || side === 'down';
   const long = Math.round((across ? r.w : r.h) / px);
-  const sill = scene.add.image(0, 0, boardTexture(scene, `umbral-${biome}-${kind}-${side}-${long}`, () => sillPixels(kind, side, biome, long))).setScale(px).setDepth(0.44);
+  const sill = scene.add.image(0, 0, boardTexture(scene, `umbral-${biome}-${kind}-${side}-${long}`, () => sillPixels(kind, side, biome, long), across ? [long, SILL_DEEP] : [SILL_DEEP, long])).setScale(px).setDepth(0.44);
   // El umbral empieza en la cara de fuera y entra un poco en la sala
   sill.setOrigin(side === 'right' ? 1 : 0, side === 'down' ? 1 : 0).setPosition(side === 'right' ? r.x + r.w : r.x, side === 'down' ? r.y + r.h : r.y);
   const [ox, oy] = { up: [0, step], down: [0, -step], left: [step, 0], right: [-step, 0] }[side];
   sill.setPosition(sill.x + ox, sill.y + oy);
-  const key = boardTexture(scene, `pilar-${biome}-${kind}`, () => postPixels(kind, biome));
+  const key = boardTexture(scene, `pilar-${biome}-${kind}`, () => postPixels(kind, biome), [POST_BOX.w, POST_BOX.h]);
   /** Pie de cada pilar y si queda por delante de los Pokémon. */
   const feet: [number, number, boolean][] = across
     ? [r.x - OUT * px, r.x + r.w + OUT * px].map((x) => [x, side === 'up' ? r.y + r.h + 5 * px + step : r.y + 12 * px - step, side === 'down'])
@@ -46,7 +46,7 @@ export function addGate(scene: Phaser.Scene, r: Gap, side: Side, kind: DoorKind,
   });
   objs.push(glow);
   if (!lowFx()) scene.tweens.add({ targets: glow, alpha: 0.35, duration: 1100, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  if (side === 'up') objs.push(scene.add.image(r.x + r.w / 2, feet[0][1] - ARCH_BOX.up * px, boardTexture(scene, `dintel-${biome}-${kind}-${long}`, () => archPixels(kind, biome, long))).setOrigin(0.5, 0).setScale(px).setDepth(6.5));
+  if (side === 'up') objs.push(scene.add.image(r.x + r.w / 2, feet[0][1] - ARCH_BOX.up * px, boardTexture(scene, `dintel-${biome}-${kind}-${long}`, () => archPixels(kind, biome, long), [long + ARCH_BOX.extra, ARCH_BOX.h])).setOrigin(0.5, 0).setScale(px).setDepth(6.5));
   return objs;
 }
 
@@ -61,7 +61,7 @@ export function addDoor(scene: Phaser.Scene, r: Gap, side: Side, kind: DoorKind,
 export function addLeaves(scene: Phaser.Scene, r: Gap, across: boolean, kind: DoorKind, biome: string, px = PX): { bars: Phaser.GameObjects.Container; leaves: Leaves } {
   const long = Math.round((across ? r.w : r.h) / px / 2) * 2;
   const half = long / 2;
-  const key = boardTexture(scene, `hojas-${biome}-${kind}-${across ? 'h' : 'v'}-${long}`, () => leafPixels(kind, across, biome, long));
+  const key = boardTexture(scene, `hojas-${biome}-${kind}-${across ? 'h' : 'v'}-${long}`, () => leafPixels(kind, across, biome, long), across ? [long, LEAF_DEEP] : [LEAF_DEEP, long]);
   const tex = scene.textures.get(key);
   if (!tex.has('a')) {
     const { width: w, height: h } = tex.getSourceImage();
@@ -87,6 +87,7 @@ export function slideLeaves(leaves: Leaves, across: boolean, open: number) {
 /** Lo que dura el fogonazo al volar el muro. */
 const BREAK_MS = 620;
 
+const crackSize = (side: Side): [number, number] => (side === 'up' || side === 'down' ? [CRACK_LONG, CRACK_DEEP] : [CRACK_DEEP, CRACK_LONG]);
 /** Sitio de un dibujo de crackArt.ts: centrado en el hueco y algo salido hacia la sala, que por fuera lo corta la pantalla. */
 function placeCrack(scene: Phaser.Scene, r: Gap, side: Side, key: string) {
   const [ox, oy] = { up: [0.5, 0], down: [0.5, 1], left: [0, 0.5], right: [1, 0.5] }[side];
@@ -100,8 +101,8 @@ function placeCrack(scene: Phaser.Scene, r: Gap, side: Side, key: string) {
  * chinas y, si te acercas (`near`: a cuánto está el jugador), tiembla. Devuelve lo que hay que quitar al romperla.
  */
 export function addCrack(scene: Phaser.Scene, r: Gap, side: Side, look: WallLook, near: () => number = () => Infinity): Phaser.GameObjects.GameObject[] {
-  const wall = placeCrack(scene, r, side, boardTexture(scene, `grieta-${look.id}-${side}`, () => crackPixels(look, side, 'wall'))).setDepth(0.46);
-  const glow = placeCrack(scene, r, side, boardTexture(scene, `grieta-luz-${look.id}-${side}`, () => crackPixels(look, side, 'glow'))).setDepth(0.461).setAlpha(0.8);
+  const wall = placeCrack(scene, r, side, boardTexture(scene, `grieta-${look.id}-${side}`, () => crackPixels(look, side, 'wall'), crackSize(side))).setDepth(0.46);
+  const glow = placeCrack(scene, r, side, boardTexture(scene, `grieta-luz-${look.id}-${side}`, () => crackPixels(look, side, 'glow'), crackSize(side))).setDepth(0.461).setAlpha(0.8);
   if (lowFx()) return [wall, glow];
   scene.tweens.add({ targets: glow, alpha: { from: 0.45, to: 1 }, duration: 1300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   const [x0, y0] = [wall.x, wall.y];

@@ -150,6 +150,7 @@ npm run dev      # abre la URL que muestra Vite (normalmente http://localhost:51
 npm test         # pruebas de la lógica (node --test)
 npm run e2e      # pruebas en navegador con Playwright
 npm run build    # compila para producción
+node scripts/medir.mjs   # mide lo que tarda cada cosa (después de compilar; ver OPTIMIZACION.md)
 ```
 
 Las **cuentas en la nube** son opcionales: sin configurar nada, el juego funciona como invitado. Para activarlas hay
@@ -163,6 +164,8 @@ que crear un proyecto de Firebase y poner sus claves en un `.env.local` (que no 
 - **Arte y sonido generados por código.** El pixel art y la música se crean en tiempo de ejecución (Canvas y Web Audio), así el juego no depende de archivos de imagen ni de audio y carga rápido.
 - **Pixel art con un shader propio.** Los ataques se dibujan con formas normales y un filtro WebGL los pasa a la rejilla del mundo, con una paleta común y contorno. Así 115 ataques animados tienen el mismo tamaño de píxel y el mismo estilo que los personajes.
 - **Invitado primero, cuenta opcional.** El juego funciona sin registrarse. Firebase (Auth y Firestore) solo guarda el progreso en la nube si el jugador lo quiere, y las reglas de Firestore limitan cada jugador a sus propios datos.
+- **Datos en un fichero propio.** PokeAPI manda 200-500 KB por Pokémon y el juego usa 1 KB. `scripts/buildPokeData.ts` lo reúne todo en `public/data/pokedata.json` (46 KB comprimido), así que entrar en una partida pasó de 3,2 s a 0,8 s. Hay que repetirlo si sale una generación nueva. Si el fichero falta, se pregunta a PokeAPI.
+- **Primero el título.** La web baja solo Phaser y el título; las demás pantallas y Firebase llegan por detrás (`src/boot/`).
 - **Despliegue automático con pruebas.** Cada `push` a `main` pasa `npm test` y `npm run build` antes de publicar en GitHub Pages, de modo que una versión rota no llega a la web.
 
 ## Por dentro

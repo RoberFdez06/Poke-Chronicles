@@ -3,7 +3,7 @@
 // Nada choca, así que nada lleva contorno negro ni relieve que lo haga parecer un obstáculo o un objeto. Un píxel son
 // 1,25 unidades del mundo, como en las baldosas. Sin Phaser: se prueba con node --test.
 import { mulberry32 } from '../../level/floorGen.ts';
-import { Board, clamp, CLEAR, type Painted, veil } from './board.ts';
+import { Board, clamp, CLEAR, hyp, type Painted, remember, veil } from './board.ts';
 import { shards } from './outsideArt.ts';
 import { mixColor } from './tint.ts';
 
@@ -29,18 +29,22 @@ function route(e: Exits, seed: number, half: number, wavy: number) {
     const len = vert ? cy : cx;
     // El vaivén se apaga en la puerta y en el centro, para que los tramos casen
     const bend = (t: number) => Math.sin(t * Math.PI) * a + Math.sin(t * TAU) * c;
-    return { d, vert, len, bend };
+    // A cada paso desde la puerta: lo que se aparta el eje y lo que alarga la cuesta (desde -2: se mira algo más allá)
+    const steps = Array.from({ length: len + 5 }, (_, i) => {
+      const t = clamp((i - 2) / len, 0, 1);
+      return { bend: bend(t), long: hyp(1, (bend(Math.min(1, t + 0.01)) - bend(Math.max(0, t - 0.01))) / (0.02 * len)) };
+    });
+    return { d, vert, len, steps };
   });
   return (x: number, y: number) => {
-    let best = { s: Infinity, u: 0, v: 0, vert: false };
+    const best = { s: Infinity, u: 0, v: 0, vert: false };
     for (const m of arms) {
       const along = m.d === 'up' ? y : m.d === 'down' ? ROOM_H - 1 - y : m.d === 'left' ? x : ROOM_W - 1 - x;
       if (along > m.len + 2) continue;
-      const t = clamp(along / m.len, 0, 1);
-      const v = (m.vert ? x - cx : y - cy) + 0.5 - m.bend(t);
-      const slope = (m.bend(Math.min(1, t + 0.01)) - m.bend(Math.max(0, t - 0.01))) / (0.02 * m.len);
-      const s = Math.abs(v) / Math.hypot(1, slope) - half;
-      if (s < best.s) best = { s, u: along, v, vert: m.vert };
+      const at = m.steps[along + 2];
+      const v = (m.vert ? x - cx : y - cy) + 0.5 - at.bend;
+      const s = Math.abs(v) / at.long - half;
+      if (s < best.s) [best.s, best.u, best.v, best.vert] = [s, along, v, m.vert];
     }
     return best;
   };
@@ -52,6 +56,14 @@ export const corridor = (e: Exits, reach: number) => (x: number, y: number) => {
   const [mid, row] = [Math.abs(dx) <= reach, Math.abs(dy) <= reach];
   return (mid && row) || (mid && !!(dy < 0 ? e.up : e.down)) || (row && !!(dx < 0 ? e.left : e.right));
 };
+
+/** Lo mismo que `corridor`, por filas: de qué columna a cuál llega en esa fila (nada, si la segunda es menor). */
+function span(e: Exits, reach: number, y: number): [number, number] {
+  const dy = y - ROOM_H / 2;
+  const row = Math.abs(dy) <= reach;
+  if (!row && !(dy < 0 ? e.up : e.down)) return [0, -1];
+  return [row && e.left ? 0 : ROOM_W / 2 - reach, row && e.right ? ROOM_W - 1 : ROOM_W / 2 + reach];
+}
 
 const DIRT: Record<'dirt' | 'mud', { t: Ramp; blade: number }> = {
   dirt: { t: [0x8c7046, 0xac8e5e, 0xc4a874, 0xd6be8c, 0xe6d4a8], blade: 0x5a9a50 },
@@ -67,20 +79,24 @@ function dirt(b: Board, e: Exits, kind: 'dirt' | 'mud', seed: number) {
   const [cx, cy] = [ROOM_W / 2, ROOM_H / 2];
   const edge = (x: number, y: number) => {
     const p = at(x, y);
-    // Claro en el cruce
-    const hub = (Math.hypot((x - cx) / 1.35, y - cy) - 27) * 0.9;
+    // Claro en el cruce. Lejos de él gana el tramo; y lejos de los dos no hay nada que pintar
+    const over = Math.max(Math.abs(x - cx) / 1.35, Math.abs(y - cy));
+    const d = (over - 27) * 0.9 >= p.s ? p.s : Math.min(p.s, (hyp((x - cx) / 1.35, y - cy) - 27) * 0.9);
+    if (d > 10) return 99;
     // Flecos: en los bordes tumbados, briznas de pie; en los de lado, mordiscos
     const fr = p.vert ? (b.speck(3, y >> 1, seed) - 0.5) * 4 + (y & 1) : (b.speck(x >> 1, y < cy ? 1 : 2, seed) - 0.5) * 5 + (x & 1);
-    return Math.min(p.s, hub) + fr + (n(x, y) - 0.5) * 9;
+    return d + fr + (n(x, y) - 0.5) * 9;
   };
-  const near = corridor(e, 56);
   // Se calcula una vez por píxel (solo cerca de los tramos: lo demás está vacío) y luego se consulta a los vecinos
   const field = new Float32Array(ROOM_W * ROOM_H).fill(99);
-  for (let y = 0; y < ROOM_H; y++) for (let x = 0; x < ROOM_W; x++) if (near(x, y)) field[y * ROOM_W + x] = edge(x, y);
+  for (let y = 0; y < ROOM_H; y++) {
+    const [x0, x1] = span(e, 56, y);
+    for (let x = x0; x <= x1; x++) field[y * ROOM_W + x] = edge(x, y);
+  }
   // Pegado a la pared cuenta como más de lo mismo
   const s = (x: number, y: number) => field[clamp(y, 0, ROOM_H - 1) * ROOM_W + clamp(x, 0, ROOM_W - 1)];
   for (let y = 0; y < ROOM_H; y++) for (let x = 0; x < ROOM_W; x++) {
-    const d = s(x, y);
+    const d = field[y * ROOM_W + x];
     if (d > 2) continue;
     if (d > 0) {
       b.set(x, y, blade, d < 1 ? 0.62 : 0.28);
@@ -111,9 +127,7 @@ function carpet(b: Board, e: Exits, seed: number) {
   const wear = b.noise(seed + 4, 22, 22);
   const [cx, cy] = [ROOM_W / 2, ROOM_H / 2];
   const [K, D, M, L, G, GD] = [0x2c1238, 0x47195a, 0x642a78, 0x7f4094, 0xd8ac4c, 0x96682c];
-  const near = corridor(e, 51);
-  for (let y = 0; y < ROOM_H; y++) for (let x = 0; x < ROOM_W; x++) {
-    if (!near(x, y)) continue;
+  for (let y = 0; y < ROOM_H; y++) for (let [x, x1] = span(e, 51, y); x <= x1; x++) {
     const p = at(x, y);
     const hub = Math.max(Math.abs(x + 0.5 - cx), Math.abs(y + 0.5 - cy)) - 46;
     const s = Math.min(p.s, hub);
@@ -135,7 +149,7 @@ function carpet(b: Board, e: Exits, seed: number) {
     else if (inHub) {
       // Medallón: anillos y estrella de ocho puntas
       const [dx, dy] = [x + 0.5 - cx, y + 0.5 - cy];
-      const d = Math.hypot(dx, dy);
+      const d = hyp(dx, dy);
       const a = Math.atan2(dy, dx);
       const star = 25 * (0.62 + 0.38 * Math.abs(Math.cos(a * 4)));
       c = d < 5 ? G : d < 7 ? K : d < star ? (Math.cos(a * 8 + 0.6) > 0 ? L : 0x9a5cb0) : d < star + 1.4 ? G : d < 31 ? D : d < 32.5 ? GD : M;
@@ -189,34 +203,39 @@ export interface ShadeCell {
   gapY: number;
 }
 
+/** Lo que mide el dibujo de la sombra de una sala o de una casilla. */
+export const shadeSize = (cell?: ShadeCell): [number, number] => [ROOM_W + (cell?.left ? cell.gapX : 0) + (cell?.right ? cell.gapX : 0), ROOM_H + (cell?.up ? cell.gapY : 0) + (cell?.down ? cell.gapY : 0)];
+
 /**
  * Los bordes del suelo más oscuros, sobre todo bajo la pared de arriba, en escalones tramados. `c`: color de la sombra;
  * `k`: fuerza. En una sala grande, cada casilla pinta también la mitad del hueco que la une con cada vecina, y casan.
  */
 export function shadePixels(c: number, k: number, cell?: ShadeCell): Painted {
-  const [l, r] = [cell?.left ? cell.gapX : 0, cell?.right ? cell.gapX : 0];
-  const [u, d] = [cell?.up ? cell.gapY : 0, cell?.down ? cell.gapY : 0];
-  const [W, H] = [ROOM_W + l + r, ROOM_H + u + d];
+  const [l, u] = [cell?.left ? cell.gapX : 0, cell?.up ? cell.gapY : 0];
+  const [W, H] = shadeSize(cell);
   const b = new Board(W, H);
   const tips = (cell?.tips ?? []).map((t) => ({ x: t[1] === 'w' ? 0 : ROOM_W, y: t[0] === 'n' ? 0 : ROOM_H, w: t[1] === 'w' ? 1 : -1, n: t[0] === 'n' }));
+  // Lo que deja pasar cada pared solo depende de la fila o de la columna: se calcula una vez para todas
+  const [cols, rows] = [Array.from({ length: Math.ceil(W) }, (_, i) => i - l), Array.from({ length: Math.ceil(H) }, (_, j) => j - u)];
+  const byRow = Float64Array.from(rows, (y) => (cell?.up ? 1 : 1 - topShade(y)) * (cell?.down ? 1 : 1 - sideShade(ROOM_H - 1 - y) * 0.85));
+  const [west, east] = [Float64Array.from(cols, (x) => (cell?.left ? 1 : 1 - sideShade(x))), Float64Array.from(cols, (x) => (cell?.right ? 1 : 1 - sideShade(ROOM_W - 1 - x)))];
+  const tones = Array.from({ length: 13 }, (_, step) => veil(c, step * 0.045 * k));
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const [x, y] = [i - l, j - u];
-    let lit = 1;
-    if (!cell?.up) lit *= 1 - topShade(y);
-    if (!cell?.down) lit *= 1 - sideShade(ROOM_H - 1 - y) * 0.85;
-    if (!cell?.left) lit *= 1 - sideShade(x);
-    if (!cell?.right) lit *= 1 - sideShade(ROOM_W - 1 - x);
+    const x = i - l;
+    const y = j - u;
+    let lit = byRow[j] * west[i] * east[i];
     for (const t of tips) {
       // Lejos de la pared en cada dirección; las dos por dentro: ya es pared
-      const [dx, dy] = [(x + 0.5 - t.x) * t.w, (y + 0.5 - t.y) * (t.n ? 1 : -1)];
-      if (dx < 0 && dy < 0) continue;
-      const far = Math.hypot(Math.max(0, dx), Math.max(0, dy));
+      const dx = (x + 0.5 - t.x) * t.w;
+      const dy = (y + 0.5 - t.y) * (t.n ? 1 : -1);
+      if ((dx < 0 && dy < 0) || dx > 72 || dy > 72) continue;
+      const far = hyp(Math.max(0, dx), Math.max(0, dy));
       if (far > 72) continue;
       const v = far ? (Math.max(0, dy) / far) ** 2 : 1;
       lit *= 1 - (v * (t.n ? topShade(far) : sideShade(far) * 0.85) + (1 - v) * sideShade(far));
     }
     const step = b.step(((1 - lit) / 0.045) * 1.02 + 0.2, x + 128, y + 128, 12, 1);
-    if (step) b.px[j * W + i] = veil(c, step * 0.045 * k);
+    if (step) b.px[j * W + i] = tones[step];
   }
   return out(b);
 }
@@ -227,11 +246,14 @@ export function shadePixels(c: number, k: number, cell?: ShadeCell): Painted {
 function blot(cx: number, cy: number, rx: number, ry: number, seed: number) {
   const r = mulberry32(seed);
   const w = [2, 3, 5, 7].map((k) => ({ k, a: (0.2 / k) * (0.7 + r() * 0.8), p: r() * TAU }));
-  return (x: number, y: number) => {
+  // Cada píxel se mira varias veces (él y sus vecinos)
+  return remember((x, y) => {
     const [dx, dy] = [(x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry];
     const a = Math.atan2(dy, dx);
-    return 1 - Math.hypot(dx, dy) / (1 + w.reduce((s, o) => s + o.a * Math.sin(o.k * a + o.p), 0));
-  };
+    let s = 0;
+    for (const o of w) s += o.a * Math.sin(o.k * a + o.p);
+    return 1 - hyp(dx, dy) / (1 + s);
+  }, 0, -5, Math.ceil(cx * 2) + 8, Math.ceil(cy * 2) + 20);
 }
 
 /** Charca de lodo: hundida (la orilla de arriba le echa sombra), con reflejos, burbujas y unos juncos detrás. */
@@ -547,7 +569,7 @@ function wetSand(b: Board, base: number) {
 }
 
 export type Patch = 'mud' | 'ice' | 'gravel' | 'oil' | 'manhole' | 'drain' | 'wet' | 'flowers' | 'ring' | 'fossil' | 'ash' | 'hopscotch' | 'towel' | 'tracks' | 'stars';
-const PATCH_SIZE: Record<Patch, readonly [number, number]> = { mud: [92, 60], ice: [88, 48], gravel: [40, 22], oil: [56, 26], manhole: [34, 34], drain: [26, 10], wet: [ROOM_W, 200],
+export const PATCH_SIZE: Readonly<Record<Patch, readonly [number, number]>> = { mud: [92, 60], ice: [88, 48], gravel: [40, 22], oil: [56, 26], manhole: [34, 34], drain: [26, 10], wet: [ROOM_W, 200],
   flowers: [98, 60], ring: [92, 62], fossil: [92, 44], ash: [84, 42], hopscotch: [36, 98], towel: [56, 62], tracks: [104, 40], stars: [104, 70],
 };
 export function patchPixels(kind: Patch, seed: number, base: number): Painted {
@@ -566,6 +588,7 @@ export function patchPixels(kind: Patch, seed: number, base: number): Painted {
 
 const DW = 30;
 const DH = 26;
+export const DECAL_SIZE = [DW, DH] as const;
 /** Donde se apoya un detalle dentro de su lienzo. */
 const FX = DW / 2;
 const FY = DH - 7;

@@ -9,7 +9,7 @@ import { biomeById } from '../../level/biomes';
 import { BIOME_OF } from './arenaObstacles';
 import { dustBurst } from './combatFx';
 import { animate as play } from './pixelFx';
-import { around, FISSURE_FRAMES, FISSURE_KINDS, FISSURE_SIZE, fissurePixels, type Grid, type OpenSides, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN, type Warn, warnPixels } from './poolArt';
+import { around, FISSURE_FRAMES, FISSURE_KINDS, FISSURE_SIZE, fissurePixels, type Grid, type OpenSides, pitPixels, POND_FRAMES, pondPixels, POOL_MARGIN, POOL_SIZE, type Warn, warnPixels } from './poolArt';
 import type { BiomeLook } from './tiles';
 
 /** Lado de una casilla en píxeles del dibujo. */
@@ -56,14 +56,14 @@ function animate(scene: Phaser.Scene, obj: Image, keys: readonly string[], every
 /** Roca de la casilla con esquina en (x, y). `seed` elige forma y lado, para que un grupo no parezca una cuadrícula. */
 export function addRock(scene: Phaser.Scene, b: BiomeLook, x: number, y: number, tile: number, seed: number): Image {
   const kind = (seed >>> 4) % ROCK_KINDS;
-  const key = boardTexture(scene, `roca-${b.id}-${kind}`, () => rockPixels(b, kind));
+  const key = boardTexture(scene, `roca-${b.id}-${kind}`, () => rockPixels(b, kind), ROCK_SIZE);
   const k = tile / ART;
   return scene.add.image(x + tile / 2 + ((seed % 3) - 1) * k, y + tile, key).setOrigin(0.5, ROCK_FOOT / ROCK_SIZE[1]).setScale(k).setFlipX((seed & 64) !== 0).setDepth(1);
 }
 
 export function addPillar(scene: Phaser.Scene, b: BiomeLook, x: number, y: number, tile: number): Image {
   const n = pillarMoves(b.id) && !lowFx() ? PILLAR_FRAMES : 1;
-  const keys = Array.from({ length: n }, (_, f) => boardTexture(scene, `columna-${b.id}-${f}`, () => pillarPixels(b, f)));
+  const keys = Array.from({ length: n }, (_, f) => boardTexture(scene, `columna-${b.id}-${f}`, () => pillarPixels(b, f), PILLAR_SIZE));
   const im = scene.add.image(x + tile / 2, y + tile, keys[0]).setOrigin(0.5, PILLAR_FOOT / PILLAR_SIZE[1]).setScale(tile / ART).setDepth(2);
   if (n > 1) animate(scene, im, keys, 1, (x >> 3) % n);
   return im;
@@ -74,7 +74,7 @@ export function addPillar(scene: Phaser.Scene, b: BiomeLook, x: number, y: numbe
 /** Mata de la casilla con esquina en (x, y), con un cuerpo del tamaño justo de la casilla. */
 export function addGrass(scene: Phaser.Scene, group: Phaser.Physics.Arcade.StaticGroup, b: BiomeLook, x: number, y: number, tile: number, tx: number, ty: number): Sprite {
   const kind = (((tx * 7 + ty * 5) % GRASS_KINDS) + GRASS_KINDS) % GRASS_KINDS;
-  const keys = Array.from({ length: lowFx() ? 1 : GRASS_FRAMES }, (_, f) => boardTexture(scene, `hierba-${b.id}-${kind}-${f}`, () => grassPixels(b, kind, f)));
+  const keys = Array.from({ length: lowFx() ? 1 : GRASS_FRAMES }, (_, f) => boardTexture(scene, `hierba-${b.id}-${kind}-${f}`, () => grassPixels(b, kind, f), ROCK_SIZE));
   const k = tile / ART;
   const s = group.create(x + tile / 2, y + tile / 2, keys[0]) as Sprite;
   s.setOrigin(0.5, (ROCK_FOOT - ART / 2) / ROCK_SIZE[1]).setScale(k).setDepth(2).refreshBody();
@@ -122,6 +122,8 @@ export function addStubble(scene: Phaser.Scene, x: number, y: number, look: Biom
 
 // --- Fosos y charcas ---
 
+const POOL = [POOL_SIZE, POOL_SIZE] as const;
+
 /** Dibuja los fosos ('H') y las charcas ('W') de la sala; las casillas que se tocan se unen solas. `room`: esquina del suelo. */
 export function addPools(scene: Phaser.Scene, b: BiomeLook, grid: Grid, room: { x0: number; y0: number }, tile: number, open?: OpenSides): Image[] {
   const k = tile / ART;
@@ -131,8 +133,8 @@ export function addPools(scene: Phaser.Scene, b: BiomeLook, grid: Grid, room: { 
     const [ox, oy] = [(x & 1) * ART, (y & 1) * ART];
     const id = `${b.id}-${mask}-${x & 1}${y & 1}`;
     const keys = c === 'H'
-      ? [boardTexture(scene, `foso-${id}`, () => pitPixels(b, mask, ox, oy))]
-      : Array.from({ length: lowFx() ? 1 : POND_FRAMES }, (_, f) => boardTexture(scene, `charca-${id}-${f}`, () => pondPixels(b, mask, ox, oy, f)));
+      ? [boardTexture(scene, `foso-${id}`, () => pitPixels(b, mask, ox, oy), POOL)]
+      : Array.from({ length: lowFx() ? 1 : POND_FRAMES }, (_, f) => boardTexture(scene, `charca-${id}-${f}`, () => pondPixels(b, mask, ox, oy, f), POOL));
     const im = scene.add.image(room.x0 + x * tile - POOL_MARGIN * k, room.y0 + y * tile - POOL_MARGIN * k, keys[0]).setOrigin(0).setScale(k).setDepth(0.6);
     if (keys.length > 1) animate(scene, im, keys, 2);
     return [im];
