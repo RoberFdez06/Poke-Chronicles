@@ -5,8 +5,6 @@ import Phaser from 'phaser';
 import { offlineSprite, PLACEHOLDER_SPRITE } from '../data/offline';
 import { markOffline } from '../data/pokeapi';
 
-type Loader = Phaser.Loader.LoaderPlugin & { savedCopies?: boolean };
-
 /** Claves de los sprites que salen de una ficha (fetchPokemonCard). */
 const CARD_KEY = /^(starter|foe|boss|title)-/;
 
@@ -14,16 +12,18 @@ const CARD_KEY = /^(starter|foe|boss|title)-/;
 const types = {} as Pick<Phaser.Loader.LoaderPlugin, 'image'>;
 Phaser.Loader.FileTypesManager.install(types as Phaser.Loader.LoaderPlugin);
 const loadImage = types.image;
-Phaser.Loader.FileTypesManager.register('image', function (this: Loader, ...args: Parameters<typeof loadImage>) {
-  if (!this.savedCopies) {
-    this.savedCopies = true;
-    this.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
-      if (file.type !== 'image' || !CARD_KEY.test(file.key) || file.url === PLACEHOLDER_SPRITE) return;
-      const copy = offlineSprite(String(file.url));
-      // Un 404 es que ese dibujo no existe; lo demás, que no hay red o el servidor no responde
-      if (copy && (file.xhrLoader as XMLHttpRequest | null)?.status !== 404) markOffline();
-      loadImage.call(this, file.key, copy ?? PLACEHOLDER_SPRITE);
-    });
-  }
+/** Un sprite no ha llegado: se pide su copia guardada con la misma clave. */
+function useCopy(this: Phaser.Loader.LoaderPlugin, file: Phaser.Loader.File) {
+  if (file.type !== 'image' || !CARD_KEY.test(file.key) || file.url === PLACEHOLDER_SPRITE) return;
+  const copy = offlineSprite(String(file.url));
+  // Un 404 es que ese dibujo no existe; lo demás, que no hay red o el servidor no responde
+  if (copy && (file.xhrLoader as XMLHttpRequest | null)?.status !== 404) markOffline();
+  loadImage.call(this, file.key, copy ?? PLACEHOLDER_SPRITE);
+}
+
+Phaser.Loader.FileTypesManager.register('image', function (this: Phaser.Loader.LoaderPlugin, ...args: Parameters<typeof loadImage>) {
+  // Se mira cada vez: al cerrarse una pantalla, Phaser quita los oyentes de su cargador, que es el mismo cuando vuelve
+  const E = Phaser.Loader.Events.FILE_LOAD_ERROR;
+  if (!this.listeners(E).includes(useCopy)) this.on(E, useCopy, this);
   return loadImage.apply(this, args);
 });
