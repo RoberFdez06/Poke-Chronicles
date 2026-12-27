@@ -296,3 +296,13 @@ export function levelSpeciesIds(map: TdMap, level: number): number[] {
   for (let w = 1; w <= n; w++) for (const s of waveSpawns(map, level, w)) ids.add(s.species);
   return [...ids];
 }
+
+/** Las especies que pueden salir en una oleada: las suyas, las crías de los divisores y los esbirros que llama un jefe. */
+export function waveSpeciesIds(map: TdMap, level: number, wave: number): number[] {
+  const foes = MAP_FOES[map.biome] ?? MAP_FOES.bosque;
+  const spawns = waveSpawns(map, level, wave);
+  const ids = new Set(spawns.map((s) => s.species));
+  if (spawns.some((s) => s.kind === 'splitter')) ids.add(foeList(foes, 'brood')[0]);
+  if (spawns.some((s) => s.kind === 'chief' || s.kind === 'boss')) for (const id of [foes.fast[0], foes.normal[0], foes.healer[0]]) ids.add(id);
+  return [...ids];
+}

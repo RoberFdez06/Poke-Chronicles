@@ -81,7 +81,7 @@ import { TRAP_INFO, TRAP_KINDS, type TrapKind } from '../data/towerDefense/live'
 import { TRICK_INFO } from '../data/towerDefense/tricks';
 import { TRICK_KINDS, type TrickKind } from '../data/towerDefense/species';
 import { ENEMY_KIND_LABEL, MAP_FOES, TRIAL_TEAM, type EnemyKind } from '../data/towerDefense/species';
-import { levelSpeciesIds, waveSpawns } from '../data/towerDefense/waves';
+import { levelSpeciesIds, waveSpawns, waveSpeciesIds } from '../data/towerDefense/waves';
 import { isLevelUnlocked, loadTdProgress, starsFor, submitTdOutcome, type TdRewards } from '../data/towerDefense/progress';
 import { tdMonKey, type TowerDefenseData } from './TowerDefenseMenuScene';
 import { openConfirm } from './ConfirmScene';
@@ -203,6 +203,8 @@ export class TowerDefenseScene extends Phaser.Scene {
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private toasts!: ToastStack;
   private sheets = new Map<number, PmdSheet>();
+  /** Especies del nivel cuyo dibujo está de camino: las oleadas que las traen esperan a que llegue (`artReady`). */
+  private coming = new Set<number>();
   private names = new Map<number, string>();
   /** Oleada del último aviso de «Pokémon oscuro» normal (uno por oleada). */
   private darkToastWave = -1;
@@ -313,6 +315,8 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.coursePerk = false;
     this.map = TD_MAPS[this.args.mapIdx] ?? TD_MAPS[0];
     this.ready = false;
+    this.sheets = new Map();
+    this.coming = new Set();
     this.paused = false;
     this.ended = false;
     this.speedIdx = 0;
@@ -397,64 +401,16 @@ export class TowerDefenseScene extends Phaser.Scene {
   // --- Carga: estadísticas reales, evoluciones y sprites ---
 
   private async prepare() {
-    const book = loadUpgrades();
-    const team: TeamMon[] = await Promise.all(
-      this.args.team.map(async (p) => {
-        const trial = TRIAL_TEAM.find((t) => t.id === p.id);
-        let stats: BaseStats = trial?.stats ?? fromBst(p.bst);
-        let types: readonly string[] = p.types;
-        if (!this.args.trial || !trial) {
-          try {
-            const card = await withTimeout(fetchPokemonCard(p.id), 5000, 'estadísticas');
-            stats = card.stats;
-            if (card.types.length) types = card.types;
-          } catch {
-            // sin conexión: estadísticas aproximadas por su total
-          }
-        }
-        const lv = this.args.trial ? null : levelsFor(book, p.id);
-        let evolveId: number | null = null;
-        try {
-          let cur = p.id;
-          for (let i = 0; i < 2; i++) {
-            const next = await withTimeout(fetchNextEvolutions(cur), 4000, 'evolución');
-            if (!next.length) break;
-            cur = next[0];
-          }
-          evolveId = cur !== p.id ? cur : null;
-        } catch {
-          evolveId = null;
-        }
-        return { id: p.id, name: p.name, types, stats, rarity: p.rarity, evolveId, upgrades: lv ? { damage: lv.damage, rate: lv.rate, range: lv.range } : undefined };
-      }),
-    );
-    if (!this.scene.isActive()) return;
     const foes = MAP_FOES[this.map.biome] ?? MAP_FOES.bosque;
-    const evoIds = team.map((t) => t.evolveId).filter((n): n is number => !!n);
-    // Nivel temático: lo que sale de verdad en sus oleadas (tema, bioma, visitas, contra-tipos, minijefes y jefes)
-    const themed = levelSpeciesIds(this.map, this.args.level);
-    const ids = [...new Set([...team.map((t) => t.id), ...evoIds, ...Object.values(foes).flat(), ...themed])];
-    for (const id of evoIds) void fetchSpeciesName(id).then((n) => this.names.set(id, n)).catch(() => undefined);
-    try {
-      this.sheets = await withTimeout(loadPmd(this, ids), 15000, 'sprites');
-    } catch {
-      this.sheets = new Map();
-    }
-    // Sprite de PokeAPI para los que no tengan hoja animada (con CORS: procAnimate tiene que leer sus píxeles)
-    this.load.crossOrigin = 'anonymous';
-    let queued = 0;
-    for (const id of ids) {
-      if (this.sheets.has(id) || this.textures.exists(tdMonKey(id))) continue;
-      this.load.image(tdMonKey(id), spriteUrl(id));
-      queued++;
-    }
-    if (queued) {
-      await new Promise<void>((res) => {
-        this.load.once(Phaser.Loader.Events.COMPLETE, () => res());
-        this.load.start();
-      });
-    }
+    // Para empezar, el equipo y la primera oleada; lo demás llega por detrás mientras se colocan las torres
+    const first = [...new Set([...this.args.team.map((p) => p.id), ...waveSpeciesIds(this.map, this.args.level, 1)])];
+    const [team] = await Promise.all([this.teamData(), this.loadMons(first)]);
     if (!this.scene.isActive()) return;
+    const evoIds = team.map((t) => t.evolveId).filter((n): n is number => !!n);
+    for (const id of evoIds) void fetchSpeciesName(id).then((n) => this.names.set(id, n)).catch(() => undefined);
+    // Nivel temático: lo que sale de verdad en sus oleadas (tema, bioma, visitas, contra-tipos, minijefes y jefes)
+    const rest = [...new Set([...evoIds, ...levelSpeciesIds(this.map, this.args.level), ...Object.values(foes).flat()])].filter((id) => !first.includes(id));
+    void this.loadRest(rest, evoIds);
     this.td = new TdGame({ map: this.map, level: this.args.level, team, seed: Date.now() % 100000 });
     // El mapa de este nivel (rutas, rocas y terreno propios: variants.ts)
     this.map = this.td.map;
@@ -471,6 +427,80 @@ export class TowerDefenseScene extends Phaser.Scene {
     if (this.course) return;
     this.toast(`${v.name}: ${v.desc.charAt(0).toLowerCase()}${v.desc.slice(1)}`, v.id >= 3 ? 'warning' : 'info');
     this.showThemeBanner();
+  }
+
+  /** El equipo con sus estadísticas reales y en qué acaba evolucionando cada uno. */
+  private teamData(): Promise<TeamMon[]> {
+    const book = loadUpgrades();
+    return Promise.all(
+      this.args.team.map(async (p) => {
+        const trial = TRIAL_TEAM.find((t) => t.id === p.id);
+        const card = !this.args.trial || !trial ? withTimeout(fetchPokemonCard(p.id), 5000, 'estadísticas').catch(() => null) : null;
+        const last = async () => {
+          let cur = p.id;
+          for (let i = 0; i < 2; i++) {
+            const next = await withTimeout(fetchNextEvolutions(cur), 4000, 'evolución');
+            if (!next.length) break;
+            cur = next[0];
+          }
+          return cur !== p.id ? cur : null;
+        };
+        const [real, evolveId] = await Promise.all([card, last().catch(() => null)]);
+        // Sin conexión: estadísticas aproximadas por su total
+        const stats: BaseStats = real?.stats ?? trial?.stats ?? fromBst(p.bst);
+        const types: readonly string[] = real?.types.length ? real.types : p.types;
+        const lv = this.args.trial ? null : levelsFor(book, p.id);
+        return { id: p.id, name: p.name, types, stats, rarity: p.rarity, evolveId, upgrades: lv ? { damage: lv.damage, rate: lv.rate, range: lv.range } : undefined };
+      }),
+    );
+  }
+
+  /** Carga los dibujos de estas especies: la hoja animada o, si no la tienen, el sprite de PokeAPI. */
+  private async loadMons(ids: readonly number[]) {
+    const { sheets } = this;
+    try {
+      for (const [id, sheet] of await withTimeout(loadPmd(this, ids), 15000, 'sprites')) sheets.set(id, sheet);
+    } catch {
+      // sin hojas: valen los sprites de PokeAPI
+    }
+    // Se ha salido (o se ha vuelto a entrar) mientras tanto
+    if (sheets !== this.sheets || !(this.scene.isActive() || this.scene.isPaused())) return;
+    // Sprite de PokeAPI para los que no tengan hoja animada (con CORS: procAnimate tiene que leer sus píxeles)
+    this.load.crossOrigin = 'anonymous';
+    let queued = 0;
+    for (const id of ids) {
+      if (sheets.has(id) || this.textures.exists(tdMonKey(id))) continue;
+      this.load.image(tdMonKey(id), spriteUrl(id));
+      queued++;
+    }
+    if (!queued) return;
+    await new Promise<void>((res) => {
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => res());
+      this.load.start();
+    });
+  }
+
+  /** Lo que no hace falta para empezar, en dos tandas: la segunda oleada y las evoluciones, y luego todo lo demás. */
+  private async loadRest(ids: readonly number[], evoIds: readonly number[]) {
+    const { coming } = this;
+    for (const id of ids) coming.add(id);
+    const soon = new Set([...waveSpeciesIds(this.map, this.args.level, 2), ...evoIds]);
+    for (const part of [ids.filter((id) => soon.has(id)), ids.filter((id) => !soon.has(id))]) {
+      if (!part.length) continue;
+      await this.loadMons(part);
+      if (coming !== this.coming) return;
+      for (const id of part) coming.delete(id);
+    }
+  }
+
+  /** ¿Están los dibujos de lo que puede salir ahora? Si faltan, la partida espera: nadie sale con el dibujo provisional. */
+  private artReady(): boolean {
+    if (!this.coming.size) return true;
+    const { td, coming } = this;
+    if (td.towers.some((t) => t.evolved !== null && coming.has(t.evolved))) return false;
+    // En la preparación, solo cuando la oleada está a punto de salir sola
+    if (td.phase === 'prep' && td.prepLeft > 1) return true;
+    return !waveSpeciesIds(this.map, this.args.level, Math.max(1, td.phase === 'prep' ? td.wave + 1 : td.wave)).some((id) => coming.has(id));
   }
 
   /** Aviso del nivel temático arriba a la derecha del mapa (nunca en el centro): insignia, bonus y contra-tipos. */
@@ -1611,7 +1641,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.tmap?.update(delta);
     this.lessonTick();
     this.courseTick();
-    if (!this.paused && !this.ended && !this.overlay) {
+    if (!this.paused && !this.ended && !this.overlay && this.artReady()) {
       this.td.step((Math.min(delta, 100) / 1000) * SPEEDS[this.speedIdx]);
       for (const e of this.td.drainEvents()) this.onEvent(e);
       if (this.td.over) this.finish();
