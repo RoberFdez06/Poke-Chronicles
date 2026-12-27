@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { openTouchEdit } from './TouchEditScene';
 import { shrinkTo } from '../data/columns';
 import { enterFullscreen, exitFullscreen, HOME_SCREEN_TIP, needsHomeScreen, setAutoFullscreenPref } from '../ui/screenFit';
 import { addHelpBar } from '../ui/helpBar';
@@ -34,13 +35,13 @@ export interface SettingsData {
 }
 
 type AssistRow = 'aDamage' | 'aSpeed' | 'aAim' | 'aShake';
-type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
+type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'buttons' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
 const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'effects', 'texts', 'guide', 'assist', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
 /** Página de ayudas. En el móvil el apuntado automático ya está en «Modo automático». */
 const ROWS_ASSIST: Row[] = ['aDamage', 'aSpeed', 'aAim', 'aShake', 'back'];
 const ROW_ASSIST = { w: 560, h: 52, gap: 14, top: 170 };
-/** Solo en el móvil: van detrás de las flechas guía. La interfaz grande, en cambio, es solo del ordenador. */
-const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 6), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(6)];
+/** Solo en el móvil: van detrás de las flechas guía. Los FPS, en cambio, son solo del ordenador. */
+const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 6), 'roomZoom', 'uiSize', 'buttons', 'autoMode', ...ROWS.slice(6).filter((r) => r !== 'fps')];
 /** En dos columnas: en una sola ya no cabían con un tamaño cómodo (y en el móvil no se podían tocar bien). */
 const ROW = { w: 430, h: 44, gap: 7, top: 132, cols: 2 };
 const ROW_MOBILE = { w: 430, h: 50, gap: 4, top: 128, cols: 2 };
@@ -57,6 +58,7 @@ const HINT: Partial<Record<Row, string>> = {
   fps: 'Fotogramas por segundo, en una esquina de la partida.',
   roomZoom: 'Cuánto se acerca la cámara. A 100 % se ve más sala y todo más pequeño.',
   uiSize: 'Tamaño de la letra de los datos de la partida.',
+  buttons: 'Mueve cada botón de la partida a donde te venga bien y cambia su tamaño.',
   autoMode: 'Completo: se mueve, dispara, lanza poderes, esquiva y bebe pociones solo.',
   reset: 'Borra Pokémon, tickets, monedas y récords. Pide confirmación dos veces.',
 };
@@ -201,6 +203,8 @@ export class SettingsScene extends Phaser.Scene {
         return `Zoom de la sala   ◀ ${loadMobileView().roomZoom} % ▶`;
       case 'uiSize':
         return `Tamaño de la interfaz   ◀ ${loadMobileView().uiSize} % ▶`;
+      case 'buttons':
+        return 'Colocar los botones';
       case 'autoMode':
         return `Modo automático   ◀ ${AUTO_MODE_LABEL[loadAutoMode().mode]} ▶`;
       case 'account': {
@@ -320,7 +324,8 @@ export class SettingsScene extends Phaser.Scene {
         // no disponible
       }
       this.time.delayedCall(150, () => this.refresh());
-    } else if (row === 'controls') {
+    } else if (row === 'buttons') openTouchEdit(this);
+    else if (row === 'controls') {
       // Desde el menú se pueden cambiar las teclas (T44); encima de la pausa solo se enseñan
       if (this.args.overlay) this.showControls();
       else {

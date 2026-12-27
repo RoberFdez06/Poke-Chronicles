@@ -22,8 +22,9 @@ import { AdminScene } from '../scenes/AdminScene';
 import { SynergyBookScene } from '../scenes/SynergyBookScene';
 import { TutorTalkScene } from '../scenes/TutorTalkScene';
 import { LegalScene } from '../scenes/LegalScene';
+import { TouchEditScene } from '../scenes/TouchEditScene';
 
 export default [
   SlotsScene, StarterScene, GachaScene, FirstStarterScene, ModeScene, SettingsScene, PokedexScene, UpgradeScene, MissionsScene, GardenScene, RunDexScene,
-  SummaryScene, HistoryScene, KeysScene, ItemChoiceScene, ConfirmScene, ControlsScene, SeedCodeScene, AccountScene, AdminScene, SynergyBookScene, LegalScene, TutorTalkScene,
+  SummaryScene, HistoryScene, KeysScene, ItemChoiceScene, ConfirmScene, ControlsScene, SeedCodeScene, AccountScene, AdminScene, SynergyBookScene, LegalScene, TutorTalkScene, TouchEditScene,
 ];
