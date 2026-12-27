@@ -13207,7 +13207,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Monedas de la partida al limpiar la sala (solo si hay tienda en el piso)
     if (this.floor.shopId !== undefined) {
       const i = this.interior(room);
-      this.dropLoot(i.cx - 60, i.cy + 40, { kind: 'coin', value: roomClearCoins(Math.random, this.floorNum) });
+      const value = roomClearCoins(Math.random, this.floorNum);
+      if (value > 0) this.dropLoot(i.cx - 60, i.cy + 40, { kind: 'coin', value });
     }
 
     // A veces la sala limpiada deja un objeto, como en Isaac

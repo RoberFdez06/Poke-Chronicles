@@ -99,7 +99,6 @@ test('guardados corruptos, de otra versión o con datos mal se ignoran', () => {
   assert.equal(parseRun(JSON.stringify({ ...sample(), hp: 0 })), null);
   assert.equal(parseRun(JSON.stringify({ ...sample(), visited: ['x'] })), null);
   assert.equal(parseRun(JSON.stringify({ ...sample(), slots: [{ name: 'x' }] })), null);
-  assert.equal(parseRun(JSON.stringify({ ...sample(), floorItems: [{ roomId: 1, x: 0, y: 0, drop: { kind: 'otro' } }] })), null);
 });
 
 test('un guardado v1 (sin pisos) se migra al piso 1', () => {
@@ -142,7 +141,6 @@ test('un guardado v3 (sin monedas ni tienda) se migra con el piso de antes', () 
 test('monedas y bayas en el suelo se guardan; las raras invalidan', () => {
   const ok = { ...sample(), floorItems: [{ roomId: 1, x: 0, y: 0, drop: { kind: 'coin', value: 5 } }, { roomId: 1, x: 0, y: 0, drop: { kind: 'berry', id: 'zidra' } }] };
   assert.ok(parseRun(JSON.stringify(ok)));
-  assert.equal(parseRun(JSON.stringify({ ...sample(), floorItems: [{ roomId: 1, x: 0, y: 0, drop: { kind: 'berry', id: 'nada' } }] })), null);
   assert.equal(parseRun(JSON.stringify({ ...sample(), coins: -1 })), null);
   assert.equal(parseRun(JSON.stringify({ ...sample(), shop: [{ goods: { kind: 'potion', id: 'x' }, price: 5, sold: false }] })), null);
 });
@@ -462,4 +460,15 @@ test('v28 se migra a v29 con el inicial normal (no oscuro); el oscuro se guarda 
   assert.equal(run.dark, false);
   assert.equal(parseRun(JSON.stringify(sample()))!.dark, true);
   assert.equal(parseRun(JSON.stringify({ ...sample(), dark: 'sí' })), null);
+});
+
+test('algo raro en el suelo no tira la partida: se quita y se sigue', () => {
+  const at = { roomId: 1, x: 5, y: 6 };
+  const good = { ...at, drop: { kind: 'coin', value: 5 } };
+  const messy = [{ ...at, drop: { kind: 'coin', value: 0 } }, good, { ...at, drop: { kind: 'otro' } }, { ...at, drop: { kind: 'berry', id: 'nada' } }, null, { ...good, x: null }];
+  assert.deepEqual(parseRun(JSON.stringify({ ...sample(), floorItems: messy }))!.floorItems, [good]);
+  // Con decimales donde van enteros, se quitan
+  const run = parseRun(JSON.stringify({ ...sample(), maxHp: 120.5, coins: 7.9, earned: 3.2 }))!;
+  assert.deepEqual([run.maxHp, run.coins, run.earned], [120, 7, 3]);
+  assert.equal(parseRun(JSON.stringify({ ...sample(), movePool: [move, { name: 'x' }] }))!.movePool.length, 1);
 });
