@@ -1120,6 +1120,8 @@ export class GameScene extends Phaser.Scene {
 
   create() {
     // scene.restart reutiliza la instancia: reiniciamos el estado
+    // Sin sala hasta que el piso esté montado: con la de la partida anterior, update() buscaba sus casillas en el piso nuevo
+    this.current = undefined as unknown as Room;
     this.passives = [];
     this.base = { ...BASE_STATS };
     this.stats = this.calcStats();
