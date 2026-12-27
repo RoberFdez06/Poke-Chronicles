@@ -63,6 +63,32 @@ export class SyncedStorage extends MemoryStorage {
     super.removeItem(key);
     this.onChange(this.snapshot());
   }
+
+  /** Cambia todo lo guardado sin avisar: viene de la nube, no hay que volver a subirlo. */
+  replaceAll(data: Record<string, string>): void {
+    this.map = new Map(Object.entries(data));
+  }
+}
+
+/**
+ * Lo que hay que mandar a la nube para que pase de `was` a `now`. Se sube solo lo que ha cambiado: subiéndolo todo, el PC con
+ * el juego abierto de ayer pisaba lo jugado hoy en el móvil.
+ */
+export function cloudDelta(was: Readonly<Record<string, string>>, now: Readonly<Record<string, string>>): { changed: Record<string, string>; gone: string[] } {
+  const changed: Record<string, string> = {};
+  for (const [k, v] of Object.entries(now)) if (was[k] !== v) changed[k] = v;
+  return { changed, gone: Object.keys(was).filter((k) => !(k in now)) };
+}
+
+/** Trae lo que ha cambiado en la nube desde otro sitio (`was` → `remote`). Lo que también ha cambiado aquí se queda como está. */
+export function mergeRemote(local: Readonly<Record<string, string>>, was: Readonly<Record<string, string>>, remote: Readonly<Record<string, string>>): Record<string, string> {
+  const out = { ...local };
+  for (const k of new Set([...Object.keys(was), ...Object.keys(remote)])) {
+    if (remote[k] === was[k] || local[k] !== was[k]) continue;
+    if (k in remote) out[k] = remote[k];
+    else delete out[k];
+  }
+  return out;
 }
 
 let active: StorageLike | null | undefined;

@@ -328,6 +328,7 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.placing = null;
     this.selected = null;
     this.teamSel = 0;
+    this.darkToastWave = -1;
     this.repeat = new HoldRepeat();
     this.help = [];
     this.helpKey = '';

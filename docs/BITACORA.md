@@ -3268,3 +3268,18 @@ Roberto pide una interfaz «más jugable tipo Brawl Stars». Los dibujos son pro
 - Una sola colocación táctil en vez de dos (`touchLayoutBig`). Un toque rápido espera medio segundo a que el ataque esté listo: con poca
   cadencia se perdía.
 - Arreglado de antes: la sala final de Normal se rompía al entrar según el piso (`lastfloor.spec.ts`).
+
+## 27/12/2026 · Partidas que se perdían y fallos entre salas (rama `fallos-guardado`)
+
+A Roberto se le rompió la sala final en el iPhone y luego la partida no estaba. Buscando más fallos de ese tipo:
+
+- **Una moneda de valor 0** (caía a veces al limpiar una sala, desde octubre) hacía que `parseRun` diera por mala la partida entera: el
+  hueco salía vacío. Ya no cae, y lo raro del suelo se quita sin tirar la partida (`tidy` en `runSave.ts`). Las guardadas así vuelven.
+- **Cada partida y cada piso empiezan de cero** (`GameScene.forget`): Phaser reutiliza la escena y lo que no se reiniciaba a mano seguía
+  con salas y dibujos que ya no existen. Un campo nuevo ya no hay que acordarse de reiniciarlo; lo que debe seguir va en `KEPT`.
+- **A la nube va solo lo que cambia** (`cloudDelta`) y al volver tras un rato se trae lo jugado en otro aparato (`mergeRemote`). Antes
+  se subía todo y un PC con el juego abierto de ayer pisaba lo de hoy en el móvil.
+- **«Volver al menú» tras un fallo** ya no recarga la página; si no queda otra, antes sube lo pendiente.
+- Escribir en un texto ya borrado (el reloj de la contrarreloj al salir de la sala) no para el juego.
+- Comprobado con un robot que juega al azar en todos los modos y pantallas, también con la red fallando y perdiendo la tarjeta gráfica.
+  La versión de antes falla en 4 de 5 tandas; esta, en ninguna.

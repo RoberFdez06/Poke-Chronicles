@@ -594,6 +594,9 @@ interface ShotOpts {
 /** Modo admin: formas de poder que se pueden forzar desde el panel. */
 const ADMIN_FORMS: readonly [PowerChoice, string][] = [['dynamax', 'Dinamax'], ['gigamax', 'Gigamax'], ['tera', 'Teracristal'], ['z', 'Movimiento Z']];
 
+/** Lo que GameScene conserva entre partidas y pisos: medidas y hojas ya cargadas, el panel de administrador, la cadena shiny y la semilla de la Torre (init y boot ya las renuevan). */
+const KEPT: ReadonlySet<string> = new Set(['bornWith', 'boxCache', 'pmdAsked', 'adminNames', 'adminUi', 'shinyChain', 'towerSeed']);
+
 export class GameScene extends Phaser.Scene {
   private player!: Sprite;
   private enemies!: Phaser.Physics.Arcade.Group;
@@ -1094,7 +1097,24 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
+  /**
+   * Phaser reutiliza la escena de una partida a otra y de un piso al siguiente: lo que no se reiniciaba a mano seguía ahí, con
+   * salas y dibujos que ya no existen (así se rompía la sala final). Aquí vuelve todo a como nace, menos lo de `KEPT`.
+   */
+  private bornWith?: Set<string>;
+  private forget() {
+    const own = this as unknown as Record<string, unknown>;
+    if (!this.bornWith) return void (this.bornWith = new Set([...Object.keys(own), 'bornWith']));
+    const fresh = new GameScene() as unknown as Record<string, unknown>;
+    for (const k of Object.keys(own)) {
+      if (KEPT.has(k)) continue;
+      if (!this.bornWith.has(k)) own[k] = undefined;
+      else if (k in fresh && k !== 'sys' && typeof fresh[k] !== 'function') own[k] = fresh[k];
+    }
+  }
+
   init(data?: GameData) {
+    this.forget();
     this.resume = data?.resume ?? null;
     this.carry = data?.carry ?? null;
     this.slot = data?.slot ?? 0;
@@ -2254,6 +2274,8 @@ export class GameScene extends Phaser.Scene {
     this.runaway = undefined;
     this.thief?.label.destroy();
     this.thief = undefined;
+    this.timeTrial?.label.destroy();
+    this.timeTrial = undefined;
     this.fishLine = undefined; // T69: al salir, la caña echada se recoge sola (sin premio)
   }
 
@@ -6249,8 +6271,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const start = this.floor.rooms[this.floor.startId];
     this.clearEventObjs();
     this.rivalWave = 0;
-    this.timeTrial?.label.destroy();
-    this.timeTrial = undefined;
     this.enemies.clear(true, true);
     this.shots.clear(true, true);
     this.foeShots.clear(true, true);
@@ -13399,7 +13419,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Monedas de la partida al limpiar la sala (solo si hay tienda en el piso)
     if (this.floor.shopId !== undefined) {
       const i = this.interior(room);
-      this.dropLoot(i.cx - 60, i.cy + 40, { kind: 'coin', value: roomClearCoins(Math.random, this.floorNum) });
+      const value = roomClearCoins(Math.random, this.floorNum);
+      if (value > 0) this.dropLoot(i.cx - 60, i.cy + 40, { kind: 'coin', value });
     }
 
     // A veces la sala limpiada deja un objeto, como en Isaac

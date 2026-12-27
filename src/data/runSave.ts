@@ -395,6 +395,21 @@ function cleanReactions(a: unknown): ReactionId[] | null {
 }
 
 /** Lee un guardado; si está corrupto o es de otra versión, devuelve null (hueco vacío). */
+/** Números que deben ser enteros y que se pueden arreglar quitando los decimales. */
+const WHOLE = ['maxHp', 'earned', 'coins', 'keys', 'bombs', 'potions', 'hpSacrificed', 'eggLeft', 'tiredRooms'] as const;
+
+/**
+ * Quita lo que está mal y no hace falta para seguir. Una moneda de valor 0 en el suelo bastaba para dar por mala la partida
+ * entera: el hueco salía vacío.
+ */
+function tidy(d: RunSave): RunSave {
+  const out = { ...d };
+  for (const k of WHOLE) if (typeof out[k] === 'number' && Number.isFinite(out[k])) out[k] = Math.floor(out[k]);
+  if (Array.isArray(d.floorItems)) out.floorItems = d.floorItems.filter((f) => !!f && isInt(f.roomId) && Number.isFinite(f.x) && Number.isFinite(f.y) && isDrop(f.drop));
+  if (Array.isArray(d.movePool)) out.movePool = d.movePool.filter(isMove);
+  return out;
+}
+
 export function parseRun(raw: string | null): RunSave | null {
   if (!raw) return null;
   let d: RunSave;
@@ -435,6 +450,7 @@ export function parseRun(raw: string | null): RunSave | null {
   if (d.version === 29) d = migrateV29(d);
   if (d.version === 30) d = migrateV30(d);
   if (d.version !== RUN_VERSION) return null;
+  d = tidy(d);
   const reactions = cleanReactions(d.reactionsFound);
   if (!reactions) return null;
   d = { ...d, reactionsFound: reactions };
@@ -445,9 +461,8 @@ export function parseRun(raw: string | null): RunSave | null {
     isIntArray(d.visited) && isIntArray(d.cleared) && typeof d.hp === 'number' && d.hp > 0 && isInt(d.maxHp) && d.maxHp > 0 &&
     Array.isArray(d.passives) && d.passives.every((p) => typeof p === 'string') &&
     Array.isArray(d.slots) && d.slots.every((m) => m === null || isMove(m)) &&
-    isInt(d.nextSlotReplace) && Array.isArray(d.movePool) && d.movePool.every(isMove) &&
+    isInt(d.nextSlotReplace) && Array.isArray(d.movePool) &&
     Array.isArray(d.floorItems) &&
-    d.floorItems.every((f) => !!f && isInt(f.roomId) && typeof f.x === 'number' && typeof f.y === 'number' && isDrop(f.drop)) &&
     isInt(d.earned) && isInt(d.coins) && d.coins >= 0 && typeof d.centerUsed === 'boolean' &&
     Array.isArray(d.shop) && d.shop.every(isShopSlot) && [1, 2, 3, 4].includes(d.layout) &&
     isInt(d.keys) && d.keys >= 0 && isInt(d.bombs) && d.bombs >= 0 && isIntArray(d.openedChests) &&

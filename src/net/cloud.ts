@@ -8,7 +8,7 @@ import { accountStart } from '../data/session';
 import { sessionTraces, setDistrust } from '../boot/session';
 import { isAdminEmail, setAdminAccount } from '../data/admin';
 import { clampMoney, parseStringMap, sanitizeName, sanitizeStringMap } from '../data/safeData';
-import { DEV_LOCAL_FLAG, gameData, MemoryStorage, pickInitialData, setActiveStorage, SyncedStorage } from '../data/storage';
+import { cloudDelta, DEV_LOCAL_FLAG, gameData, MemoryStorage, mergeRemote, pickInitialData, setActiveStorage, SyncedStorage } from '../data/storage';
 
 export type AccountMode = 'local' | 'guest' | 'cloud';
 
@@ -176,6 +176,7 @@ async function attach(f: Firebase, user: import('firebase/auth').User) {
   const { data, imported } = pickInitialData(cloud, pending, legacy);
   const store = new SyncedStorage(data, (d) => scheduleUpload(user.uid, d));
   setActiveStorage(store);
+  synced = cloud;
   info = {
     mode: 'cloud',
     configured: true,
@@ -196,17 +197,30 @@ async function attach(f: Firebase, user: import('firebase/auth').User) {
   if (cloud === null || imported === 'guest' || imported === 'legacy') scheduleUpload(user.uid, data, 0);
   // Al cerrar o esconder la pestaña, lo pendiente se sube ya
   addEventListener('pagehide', () => void flush());
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && void flush());
+  let hiddenAt = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      void flush();
+    } else if (Date.now() - hiddenAt > AWAY_MS) void pull(user.uid, store);
+  });
   addEventListener('online', () => void flush());
 }
 
 // --- Subida a la nube (juntando cambios seguidos y con reintentos) ---
-let pending: { uid: string; data: Record<string, string> } | null = null;
+type Upload = { uid: string; data: Record<string, string> } | null;
+let pending: Upload = null;
+/** Lo más nuevo que se ha pedido subir: si falla una subida, se reintenta con esto y no con lo que llevaba ella. */
+let latest: Upload = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let attempt = 0;
+/** Lo último que se sabe que tiene la nube. `null`: aún no hay documento, o falló una subida y no se sabe (se manda todo). */
+let synced: Record<string, string> | null = null;
+/** Tras este rato con el juego escondido se mira si se ha jugado en otro sitio. */
+const AWAY_MS = 20_000;
 
 function scheduleUpload(uid: string, data: Record<string, string>, delay = 1500) {
-  pending = { uid, data };
+  pending = latest = { uid, data };
   clearTimeout(timer);
   timer = setTimeout(() => void flush(), delay);
 }
@@ -216,16 +230,48 @@ async function flush(): Promise<void> {
   const { uid, data } = pending;
   pending = null;
   clearTimeout(timer);
+  const { deleteField, doc, serverTimestamp, setDoc } = fb.fsMod;
+  const now = clampMoney(data);
+  const was = synced;
+  const d = was && cloudDelta(was, now);
+  if (d && Object.keys(d.changed).length === 0 && d.gone.length === 0) return;
+  // Se da por hecho al mandarlo: si otro cambio sale antes de que conteste, se compara con esto
+  synced = now;
   try {
-    await fb.fsMod.setDoc(fb.fsMod.doc(fb.db, 'users', uid), { data: clampMoney(data), name: sanitizeName(info.name) ?? null, updatedAt: fb.fsMod.serverTimestamp() });
+    const more = { name: sanitizeName(info.name) ?? null, updatedAt: serverTimestamp() };
+    const ref = doc(fb.db, 'users', uid);
+    if (d) await setDoc(ref, { ...more, data: { ...d.changed, ...Object.fromEntries(d.gone.map((k) => [k, deleteField()])) } }, { merge: true });
+    else await setDoc(ref, { ...more, data: now });
     attempt = 0;
     info = { ...info, notSaving: false };
   } catch (err) {
     console.warn('[Poké Chronicles] No se pudo guardar en la nube, se reintentará:', err);
+    synced = null;
     if ((err as { code?: unknown })?.code === 'permission-denied' || attempt >= 2) info = { ...info, notSaving: true };
-    // Si mientras tanto hubo otro cambio, gana el más nuevo
-    pending ??= { uid, data };
+    pending ??= latest;
     timer = setTimeout(() => void flush(), retryDelay(attempt++));
+  }
+}
+
+/** Sube ya lo pendiente y espera a que llegue, también lo que iba de camino (antes de recargar la página). */
+export async function saveNowToCloud(): Promise<void> {
+  await flush();
+  if (fb && info.mode === 'cloud') await fb.fsMod.waitForPendingWrites(fb.db);
+}
+
+/** De vuelta al juego tras un rato: si se ha jugado en otro sitio, se trae lo que haya cambiado allí. */
+async function pull(uid: string, store: SyncedStorage): Promise<void> {
+  if (!fb || !synced || pending) return;
+  const was = synced;
+  try {
+    const snap = await fb.fsMod.getDocFromServer(fb.fsMod.doc(fb.db, 'users', uid));
+    const remote = sanitizeStringMap((snap.data() as { data?: unknown } | undefined)?.data);
+    // Si entretanto se ha guardado algo aquí, se deja para la próxima vez
+    if (!remote || synced !== was || pending) return;
+    store.replaceAll(mergeRemote(store.snapshot(), was, remote));
+    synced = remote;
+  } catch {
+    // sin conexión: se sigue con lo que hay
   }
 }
 
@@ -292,7 +338,7 @@ export async function deleteAccount(): Promise<void> {
   const f = await loadFirebase();
   const user = f.auth.currentUser;
   if (!user) return;
-  pending = null;
+  pending = latest = null;
   clearTimeout(timer);
   await f.fsMod.deleteDoc(f.fsMod.doc(f.db, 'users', user.uid));
   await f.authMod.deleteUser(user);
