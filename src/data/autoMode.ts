@@ -18,8 +18,12 @@ export interface AutoModeSetting {
   last: Exclude<AutoMode, 'off'>;
 }
 
-/** Por defecto: Completo en móvil (fuera de móvil el modo no existe). */
-export const DEFAULT_AUTO_MODE: Readonly<AutoModeSetting> = { mode: 'full', last: 'full' };
+/**
+ * Por defecto, apagado: con el botón grande de atacar (27/12) se juega a mano. Lo guardado antes de esos mandos (sin `v`) no
+ * cuenta: venía encendido de serie. El botón lo enciende en Completo.
+ */
+export const DEFAULT_AUTO_MODE: Readonly<AutoModeSetting> = { mode: 'off', last: 'full' };
+const SAVED_V = 2;
 
 const isMode = (v: unknown): v is AutoMode => (AUTO_MODES as readonly unknown[]).includes(v);
 
@@ -44,8 +48,8 @@ export function parseAutoMode(raw: string | null): AutoModeSetting {
   const out: AutoModeSetting = { ...DEFAULT_AUTO_MODE };
   if (!raw) return out;
   try {
-    const d = JSON.parse(raw) as Partial<AutoModeSetting> | null;
-    if (d && typeof d === 'object') {
+    const d = JSON.parse(raw) as (Partial<AutoModeSetting> & { v?: number }) | null;
+    if (d && typeof d === 'object' && d.v === SAVED_V) {
       if (isMode(d.mode)) out.mode = d.mode;
       const last: unknown = d.last;
       if (isMode(last) && last !== 'off') out.last = last;
@@ -76,7 +80,7 @@ export function loadAutoMode(store: Store | undefined = defaultStore()): AutoMod
 
 export function saveAutoMode(s: AutoModeSetting, store: Store | undefined = defaultStore()): void {
   try {
-    store?.setItem(AUTO_MODE_KEY, JSON.stringify({ mode: s.mode, last: s.last }));
+    store?.setItem(AUTO_MODE_KEY, JSON.stringify({ v: SAVED_V, mode: s.mode, last: s.last }));
   } catch {
     // sin almacenamiento: solo dura esta sesión
   }

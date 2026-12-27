@@ -10,10 +10,13 @@ const mem = () => {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
 };
 
-test('por defecto, Completo', () => {
+test('por defecto, apagado (y el botón lo pone en Completo); lo de antes de los mandos nuevos no cuenta', () => {
   assert.deepEqual(parseAutoMode(null), DEFAULT_AUTO_MODE);
-  assert.equal(parseAutoMode('{roto').mode, 'full');
-  assert.equal(parseAutoMode('{"mode":"raro"}').mode, 'full');
+  assert.equal(parseAutoMode('{roto').mode, 'off');
+  assert.equal(parseAutoMode('{"v":2,"mode":"raro"}').mode, 'off');
+  assert.equal(parseAutoMode('{"mode":"full","last":"full"}').mode, 'off');
+  assert.equal(parseAutoMode('{"v":2,"mode":"full","last":"full"}').mode, 'full');
+  assert.equal(quickToggle(DEFAULT_AUTO_MODE).mode, 'full');
 });
 
 test('guarda y carga', () => {

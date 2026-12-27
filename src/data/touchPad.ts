@@ -9,6 +9,8 @@ export interface PadRect {
   y: number;
   w: number;
   h: number;
+  /** Botón redondo: solo cuenta el círculo. */
+  round?: boolean;
 }
 
 /** Radio del joystick (base) y del pomo, en px de lienzo. */
@@ -33,6 +35,8 @@ export function stickVector(
   r = STICK_R,
   dead = STICK_DEAD,
   drag = STICK_DRAG,
+  /** Desde qué fracción del radio va a tope. */
+  full = STICK_FULL,
 ): { x: number; y: number; knobX: number; knobY: number; baseX: number; baseY: number } {
   let bx = origin.x;
   let by = origin.y;
@@ -53,11 +57,12 @@ export function stickVector(
   const ux = dx / len;
   const uy = dy / len;
   // De la zona muerta al tope va de 0 a 1 (sin salto al salir de la zona muerta)
-  const mag = Math.min(1, (l - r * dead) / (r * (STICK_FULL - dead)));
+  const mag = Math.min(1, (l - r * dead) / (r * (full - dead)));
   return { x: ux * mag, y: uy * mag, knobX: bx + ux * l, knobY: by + uy * l, baseX: bx, baseY: by };
 }
 
-const inRect = (x: number, y: number, r: PadRect) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+const inRect = (x: number, y: number, r: PadRect) =>
+  r.round ? Math.hypot(x - r.x - r.w / 2, y - r.y - r.h / 2) <= r.w / 2 : x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
 
 /**
  * Qué joystick nace con un dedo en (x, y): mitad izquierda = moverse, mitad derecha = apuntar. Nada si cae en
@@ -69,6 +74,9 @@ export function stickZone(x: number, y: number, screenW: number, blocked: readon
   return x < screenW / 2 ? 'move' : 'aim';
 }
 
+/** Atacar y los poderes: hasta esta fracción del radio, el dedo no apunta (sale solo hacia el más cercano). */
+export const AIM_DEAD = 0.3;
+
 /** Un toque es un dedo que se va antes de esto (ms)… */
 export const TAP_MS = 230;
 /** …sin haberse movido más de esto (× radio); si se ha movido más, es un gesto hacia un lado. */
@@ -79,6 +87,12 @@ export function tapOf(from: { x: number; y: number }, to: { x: number; y: number
   if (ms > TAP_MS) return undefined;
   const d = Math.hypot(to.x - from.x, to.y - from.y);
   return d <= r * TAP_MOVE ? null : { x: (to.x - from.x) / d, y: (to.y - from.y) / d };
+}
+
+/** Dedo sobre un poder: hacia dónde apunta, o `null` si aún no se ha arrastrado. */
+export function dragAim(from: { x: number; y: number }, to: { x: number; y: number }, r = STICK_R): { x: number; y: number } | null {
+  const d = Math.hypot(to.x - from.x, to.y - from.y);
+  return d <= r * AIM_DEAD ? null : { x: (to.x - from.x) / d, y: (to.y - from.y) / d };
 }
 
 /** Botones con dibujo propio (ui/art/touchIcons.ts). */

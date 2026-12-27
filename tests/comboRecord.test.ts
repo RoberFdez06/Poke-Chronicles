@@ -55,7 +55,7 @@ test('la esquiva sale en Controles con los cuatro modos y en los consejos (con v
   assert.match(sec.keyboard.dash, /Mayús/);
   assert.match(sec.mouse.dash, /clic derecho/);
   assert.equal(sec.gamepad.dash, 'Cruceta abajo');
-  assert.match(sec.touch.dash, /Toque rápido.*flecha/);
+  assert.match(sec.touch.dash, /flecha/);
   assert.ok(TIP_IDS.includes('defend'));
   assert.match(TIPS.defend.text, /RT/);
   assert.match(TIPS.defend.text, /clic/);

@@ -29,7 +29,9 @@ import {
 import { autoDashDir, autoMoveDir, SEEK_FROM, type AutoMoveInput, type Hazard, type MoveFoe, type MoveShot, type P as AutoP } from '../data/autoMove';
 import type { PadRect } from '../data/touchPad';
 import { touchOnlyDevice } from '../data/controls';
-import { homeBarCss } from '../ui/uiScale';
+import { touchLayoutNow } from '../ui/touchLayoutNow';
+import { aimLine } from '../ui/art/roundButton';
+import { PlayerTag } from '../ui/art/playerTag';
 import { setFitLine } from '../ui/fitText';
 import { distanceLabel, edgePlacement, guideModeOn, knownRooms, lootMarks, roomAtPoint, roomRoute, separate, type GuideKind } from '../data/guideArrows';
 import { FxBudget } from '../data/fxSettings';
@@ -257,7 +259,7 @@ import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';
 import { locomotionOf } from '../data/locomotion';
 import { CX, CY, DCX, DCY, gameViewport, H, LW, OFF, W } from '../ui/layout';
-import { bigBoss, BIG_HUD, BIG_LIFT, BIG_PROMPT, BIG_WALL, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, keepInside, pcLayoutBig, roomCovers, roomFits, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
+import { bigBoss, BIG_HUD, BIG_LIFT, BIG_PROMPT, BIG_WALL, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, keepInside, pcLayoutBig, roomCovers, roomFits, setBigLayout, type BigRoomKind } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { BigHud, type BigAction, type BigForm, type BigHudHost, type BigHudState } from './bigHud';
 import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialExits, tutorialFloor, tutorialPlan, tutorialStats, type TutExit, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
@@ -455,6 +457,10 @@ const NEAR = 120;
 const TOUCH = 46;
 /** Desde esta velocidad (px/s), un enemigo no anda: embiste. */
 const CHARGE_SPEED = 320;
+/** Largo de la línea de puntería de un poder (px): cada uno llega a lo suyo, esto solo enseña hacia dónde. */
+/** Lo que espera un toque de atacar a que el ataque esté listo. */
+const TAP_WAIT_MS = 500;
+const POWER_AIM_LEN = 340;
 /** Flechas a la vez hacia enemigos fuera de la vista (móvil). */
 const FOE_MARKS = 4;
 /** Distintivo ADMIN: franja de arriba, pegado a la izquierda de la sala (lejos del minimapa y los avisos de la
@@ -725,6 +731,12 @@ export class GameScene extends Phaser.Scene {
   private playerTypes: string[] = ['normal'];
   /** Joysticks y botones táctiles (T35): solo en móvil o tableta. */
   private touch?: TouchControls;
+  /** Con dedos: nombre y vida encima del Pokémon, línea de puntería y ataque de un toque (hasta cuándo y hacia dónde). */
+  private playerTag?: PlayerTag;
+  private tagUp = 30;
+  private aimG?: Phaser.GameObjects.Graphics;
+  private aimShown = '';
+  private tapShot: { at: number; dir: AutoP | null } = { at: -1e9, dir: null };
   /**
    * Rendimiento (T41): lo que se dibujó al construir cada sala. La cámara solo pinta la sala en la que estás (y la
    * siguiente mientras pasas la puerta); antes pintaba todas las del piso cada fotograma.
@@ -2545,6 +2557,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Lo que mira captureTarget: tipo de enemigo y vida (jefes, minijefes, élites, legendarios y los de evento no). */
+  /** ¿Hay cerca alguien a quien lanzarle la Poké Ball? (con dedos, su botón solo sale entonces) */
+  private preyNear(): boolean {
+    return (this.enemies.getChildren() as Sprite[]).some((e) => e.active && !e.getData('capturing') &&
+      (!!e.getData('legendHunt') || (Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y) < CAPTURE_RANGE * 1.4 && canCapture(this.captureTarget(e)))));
+  }
+
   private captureTarget(e: Sprite) {
     const id = (e.getData('speciesId') as number | undefined) ?? 0;
     return {
@@ -3150,7 +3168,18 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
     onGpuRestored(this, () => this.drawMap());
     if (touchOnlyDevice()) {
-      this.touch = new TouchControls(this, (o) => void hud(o), () => this.touchBlocked(), (d) => this.tapDodge(d), BIG_HUD.stick);
+      this.touch = new TouchControls(this, {
+        // Debajo de los botones, encima de la sala
+        add: (o) => (hud(o), this.hudLayer.sendToBack(o)),
+        blocked: () => this.touchBlocked(),
+        powerAt: (x, y) => (this.ended ? -1 : (this.bigHud?.powerAt(x, y) ?? -1)),
+        pressPower: (i) => this.bigHud?.pressPower(i),
+        power: (i, d) => void (!this.ended && !this.transitioning && this.castSlot(i, this.time.now, d ? new Phaser.Math.Vector2(d.x, d.y) : this.touchCastDir())),
+        tap: (d) => this.tapRight(d),
+        layout: BIG_HUD.stick!,
+      });
+      this.playerTag = new PlayerTag(this, (o) => (this.toHud(o), this.hudLayer.sendToBack(o)));
+      this.aimG = this.add.graphics().setDepth(1.6).setVisible(false);
       this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
         this.tapMinimap(p.x - OFF, p.y);
         // El cartel «comprar», «abrir»… se puede tocar, además del botón de la mano
@@ -3170,7 +3199,11 @@ export class GameScene extends Phaser.Scene {
         this.events.off(Phaser.Scenes.Events.WAKE, reload);
       });
       this.drawAutoBtn();
-    } else this.touch = undefined;
+    } else {
+      this.touch = undefined;
+      this.playerTag = undefined;
+      this.aimG = undefined;
+    }
     // Contador de FPS (Ajustes > Mostrar FPS), abajo a la derecha
     if (loadFx().showFps) this.fpsText = hud(this.add.text(W - 8, H - 6, '', { fontFamily: FONT, fontSize: '16px', color: '#9fe39a' }).setOrigin(1, 1));
     // Apagado con `alpha` y no con el relleno transparente: así Phaser no lo pinta (a pantalla completa) mientras no se ve
@@ -4316,6 +4349,36 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const y = Phaser.Math.Clamp(t ? (t.y - this.player.y) * 0.45 : this.moveDir.y * 50, -my, my);
     const k = 1 - Math.pow(0.97, delta / 16.7);
     cam.followOffset.set(cam.followOffset.x + (-x - cam.followOffset.x) * k, cam.followOffset.y + (-y - cam.followOffset.y) * k);
+  }
+
+  /** Con dedos: línea de puntería mientras se apunta (al atacar o con un poder) y el botón de atacar. */
+  private touchFx() {
+    const t = this.touch;
+    const g = this.aimG;
+    if (!t || !g) return;
+    const type = this.shotType();
+    const w = t.aiming;
+    const m = w ? this.slots[w.i] : null;
+    const dir = w ? w.dir : t.aim.lengthSq() > 0 ? t.aim : null;
+    g.setVisible(!!dir && !this.ended);
+    if (dir) {
+      const a = Math.atan2(dir.y, dir.x);
+      // Hasta donde llega el ataque, cortado en la primera pared o roca
+      const reach = w ? POWER_AIM_LEN : Math.min(620, (this.stats.shotSpeed * this.stats.range) / 1000);
+      const len = Math.round(this.beamLen(this.player.x, this.player.y, a, reach) / 12) * 12;
+      const color = typeColor(m?.type ?? type);
+      const key = `${len}:${color}:${!!w}`;
+      if (key !== this.aimShown) {
+        this.aimShown = key;
+        aimLine(g, len, w ? 30 : 18, color);
+      }
+      g.setPosition(this.player.x, this.player.y).setRotation(a);
+    }
+    const k = t.aim;
+    this.bigHud?.attack({
+      icon: bakeProjectile(this, type), color: typeColor(type), held: t.attacking,
+      x: k.x, y: k.y, angle: projRotation(type, k.lengthSq() > 0 ? Math.atan2(k.y, k.x) : -Math.PI / 4),
+    });
   }
 
   /** Flechas rojas pequeñas en el borde hacia los enemigos que no se ven (móvil: la cámara no enseña la sala entera). */
@@ -11051,8 +11114,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       this.autoCast(time);
       this.autoSave();
     }
-    if (this.touch) this.touch.hintAim = !autoFires(this.autoMode());
     this.leadCamera(delta);
+    this.touchFx();
     this.drawAutoBtn();
     if (this.mapTip?.t.visible && this.time.now > this.mapTip.until) this.mapTip.t.setVisible(false);
 
@@ -11118,7 +11181,16 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const foes = this.enemies.countActive(true);
     this.calmTick(delta, foes > 0 && !this.cleared.has(this.current.id));
     this.paintFoeRings();
-    this.bigHud?.update(this.bigHudState(time, foes));
+    const st = this.bigHudState(time, foes);
+    this.bigHud?.update(st);
+    if (this.playerTag && this.player) {
+      const cam = this.cameras.main;
+      const hide = this.time.now < this.cineUntil || this.falling || !this.player.visible;
+      // Encima de la cabeza de verdad, sin dar saltos con cada paso
+      const top = this.contentBox(this.player)?.top ?? this.player.y - this.player.displayHeight * 0.34;
+      this.tagUp += (this.player.y - top - this.tagUp) * 0.15;
+      this.playerTag.update({ x: st.at.x, y: st.at.y - (this.tagUp + 3) * cam.zoom, name: st.name, hp: st.hp, max: st.maxHp, alpha: hide ? 0 : 1 });
+    }
     this.paintPlayerBar(time);
     const bb = this.bossBar;
     if (bb) {
@@ -11237,6 +11309,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Vida del jugador debajo de su personaje (interfaz grande): solo cuando le falta, para no mirar a la esquina. */
   private playerBar?: Phaser.GameObjects.Graphics;
   private paintPlayerBar(time: number) {
+    if (this.playerTag) return; // con dedos, la vida va encima con su nombre
     const p = this.player;
     const r = Math.max(0, Math.min(1, this.hp / Math.max(1, this.stats.maxHp)));
     const show = p.active && p.visible && !this.falling && !this.ended && r < 0.999;
@@ -11271,9 +11344,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (!kit) return;
     const { hud, txt, over } = kit;
     const touch = touchOnlyDevice();
-    const ui = loadMobileView().uiSize / 100;
-    const css = this.scale.displaySize.width / LW;
-    setBigLayout(touch ? touchLayoutBig(OFF, ui, css, Math.max(0, homeBarCss() - 4) / css) : pcLayoutBig(OFF));
+    setBigLayout(touch ? touchLayoutNow(this) : pcLayoutBig(OFF));
     if (BIG_HUD.stick) this.touch?.place(BIG_HUD.stick);
     this.bigHud?.destroy();
     this.comboHud?.destroy();
@@ -11403,6 +11474,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       parry: { left: parryCooldownLeft(this.parry, loop), open: parryOpen(this.parry, loop), counter: this.parry.counterUntil > this.time.now },
       dash: dashCooldownLeft(this.dash, this.time.now),
       ball: canThrow(this.capture, time),
+      prey: !!this.touch && !this.capturing && this.preyNear(),
       form: this.bigForm(),
       active: a ? { id: a.id, name: a.name, charge: Math.min(a.charge, this.active!.charge), max: a.charge } : null,
       powers: this.slots.map((m, i) => {
@@ -11450,12 +11522,16 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const ax = (right.isDown ? 1 : 0) - (left.isDown ? 1 : 0);
     const ay = (down.isDown ? 1 : 0) - (up.isDown ? 1 : 0);
     if (ax !== 0 || ay !== 0) return new Phaser.Math.Vector2(ax, ay).normalize();
-    // Joystick táctil derecho (en móvil el dedo en la sala no dispara: lo hace el joystick)
+    // Botón de atacar: arrastrando se apunta; sin arrastrar (o de un toque), al enemigo más cercano o hacia donde miras
     if (this.touch) {
       const a = this.touch.aim;
-      if (a.lengthSq() > 0.04) return a.clone().normalize();
-      // Modo automático: sin tocar el joystick de apuntar, dispara solo al enemigo más cercano a tiro
-      if (autoFires(this.autoMode()) && !manualOverride(a.lengthSq())) {
+      if (a.lengthSq() > 0) return a.clone().normalize();
+      // El toque espera a que se pueda disparar (con poca cadencia se perdía) y vale para un solo ataque
+      const tap = this.lastShotAt <= this.tapShot.at && this.time.now - this.tapShot.at < TAP_WAIT_MS;
+      if (tap && this.tapShot.dir) return new Phaser.Math.Vector2(this.tapShot.dir.x, this.tapShot.dir.y);
+      if (tap || this.touch.attacking) return this.nearestAim() ?? this.aim.clone().normalize();
+      // Modo automático: dispara solo al enemigo más cercano a tiro
+      if (autoFires(this.autoMode())) {
         const d = this.nearestAim();
         if (d) return d;
       }
@@ -11824,9 +11900,15 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     return (this.autoPrev = autoMoveDir(this.autoInput()));
   }
 
-  /** Esquiva a mano con el dedo: hacia el gesto o, con un toque, hacia donde te mueves (en «Completo», a donde menos peligro haya). */
-  private tapDodge(d: AutoP | null) {
-    if (d && !autoFires(this.autoMode())) return; // apuntando a mano, un gesto corto es un disparo
+  /**
+   * Toque rápido a la derecha: un ataque (hacia el gesto o, sin él, al más cercano). Si tu Pokémon ya dispara solo, esquiva:
+   * hacia donde te mueves o, en «Completo», a donde menos peligro haya.
+   */
+  private tapRight(d: AutoP | null) {
+    if (!autoFires(this.autoMode())) {
+      this.tapShot = { at: this.time.now, dir: d };
+      return;
+    }
     const safe = d || !autoCasts(this.autoMode()) || manualOverride(this.touch!.move.lengthSq()) ? null : this.dodgeDir();
     this.doDash(d ?? safe ?? undefined);
   }
@@ -11906,12 +11988,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Zonas donde un dedo no hace nacer un joystick: todo lo que se toca de la interfaz y la tarjeta del consejo. */
   private touchBlocked(): PadRect[] {
     const b = BIG_HUD;
-    const out: PadRect[] = [b.map, ...(this.bigHud?.buttons() ?? [])];
-    if (b.auto) out.push(b.auto);
-    if (this.tipObjects.length > 0) out.push({ ...b.notice, h: 150 });
-    if (this.prompt?.hasText) out.push(this.prompt.rect);
+    const square: PadRect[] = [b.map, b.pause, ...(b.auto ? [b.auto] : []), ...(this.tipObjects.length > 0 ? [{ ...b.notice, h: 150 }] : []), ...(this.prompt?.hasText ? [this.prompt.rect] : [])];
+    const round = (this.bigHud?.buttons() ?? []).filter((r) => r !== b.pause);
     // Un poco más que el dibujo: un dedo que roza el borde de un botón no debe mover al Pokémon
-    return out.map((r) => ({ x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16 }));
+    const grow = (r: PadRect, isRound: boolean): PadRect => ({ x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16, round: isRound });
+    return [...square.map((r) => grow(r, false)), ...round.map((r) => grow(r, true))];
   }
 
   private castSlot(i: number, time: number, aimDir?: Phaser.Math.Vector2) {

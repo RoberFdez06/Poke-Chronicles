@@ -97,6 +97,8 @@ export interface BigLayout {
   combo: HudRect;
   /** Con dedos: usar lo que haya al lado y modo automático. */
   use?: HudRect;
+  /** El botón grande de atacar. */
+  attack?: HudRect;
   auto?: HudRect;
   /** Barra del jefe y nombre de su ataque, si no van en el sitio de siempre (BIG_BOSS). */
   boss?: { bar: HudRect; callout: { x: number; y: number } };
@@ -152,142 +154,108 @@ export function pcLayoutBig(off = 0): BigLayout {
 }
 const PC: BigLayout = pcLayoutBig();
 
-/** Desde aquí (px de diseño de más a cada lado) la pantalla es la de un móvil alargado: colocación propia (`phoneLayout`). */
-const WIDE_OFF = 110;
-/** Lado máximo de un botón: tres filas caben entre la puerta y el borde de abajo. */
-const TOUCH_BTN = 124;
-/** Un botón más pequeño que esto (px CSS) no se acierta con el dedo. */
-const TOUCH_MIN_CSS = 36;
-/** Ancho de cada grupo de botones: el de siempre, y el de las pantallas de 16:9, donde si no saldrían pequeños. */
-const TOUCH_SIDE = { normal: 200, small: 264 } as const;
-
 /** Entre `min` y `max`. */
 const within = (v: number, min: number, max: number): number => Math.round(Math.min(max, Math.max(min, v)));
 
+/** Botones táctiles que se pueden colocar a mano (Ajustes > Colocar los botones). */
+export const TOUCH_BTNS = ['attack', 'power0', 'power1', 'power2', 'power3', 'dash', 'parry', 'form', 'use', 'bomb', 'ball', 'potion', 'active'] as const;
+export type TouchBtn = (typeof TOUCH_BTNS)[number];
+/** Lo que mide cada uno (px CSS de diámetro). */
+const BTN_CSS: Record<TouchBtn, number> = { attack: 84, power0: 50, power1: 50, power2: 50, power3: 50, dash: 58, parry: 48, form: 42, use: 48, bomb: 42, ball: 42, potion: 46, active: 46 };
+/** Tamaños que se pueden elegir (%). */
+export const TOUCH_SIZES = [80, 90, 100, 110, 120] as const;
+export interface TouchEdits {
+  size: number;
+  /** Lo que se ha movido cada botón desde su sitio (px CSS). */
+  at: Partial<Record<TouchBtn, { x: number; y: number }>>;
+}
+export const NO_EDITS: Readonly<TouchEdits> = { size: 100, at: {} };
+
 /**
- * Móvil alargado. Un px del diseño son 0,3 px CSS, así que todo se mide en px CSS y se pasa al diseño: letra de 11, botones
- * de 44 y la esquiva de 58. La esquina de abajo a la izquierda, donde descansa el pulgar, queda para el joystick: antes la
- * ocupaban seis botones y al ir a moverse se tiraba una bomba. Pegados a ese borde quedan los dos que urgen; el resto, a la
- * derecha, con la esquiva justo bajo el otro pulgar.
+ * Colocación con dedos. Un px del diseño son 0,3 px CSS en un móvil, así que todo se mide en px CSS y se pasa al diseño: letra
+ * de 11, el botón de atacar de 84 y los demás de 42 a 58. A la izquierda, sitio para el pulgar que mueve; a la derecha, atacar,
+ * con los cuatro poderes en arco a su alrededor y la esquiva y el parry al lado.
+ * `off`: lo que la pantalla tiene de más a cada lado del diseño de 1920 (0 en 16:9 y en tabletas, unos 300 en un móvil alargado).
+ * `ui`: «Tamaño de la interfaz» de Ajustes, para la letra. `css`: px CSS que mide un px del diseño. `low`: lo que se suben los
+ * botones de abajo para no pisar la raya de inicio del iPhone (px del diseño). `edits`: lo que ha movido el jugador.
  */
-function phoneLayout(o: number, ui: number, css: number, low: number): BigLayout {
+export function touchLayoutBig(off: number, ui = 1, css = 0.36, low = 0, edits: Readonly<TouchEdits> = NO_EDITS): BigLayout {
+  const o = Math.max(0, off);
   const mm = 1 / Math.max(0.2, css);
   const L = 12 - o;
   const R = BIG_W + o - 12;
   const base = BIG_H - 12 - Math.min(60, Math.max(0, low));
-  const gap = 8;
-  const pow = within(46 * mm, 124, 150);
-  const dash = within(58 * mm, 150, 192);
-  const parry = within(48 * mm, 130, 158);
-  const extra = within(42 * mm, 112, 136);
+  const zoom = roomZoom(o);
+  // Los botones, algo mayores en una tableta (su px es menor); en 16:9, lo justo para no tapar la puerta de abajo
+  const fit = Math.min(Math.max(mm, 2.2), (R - BIG_W / 2 - doorHalf(zoom) - 60) / 287);
+  const u = fit * (edits.size / 100);
+  const btn = (id: TouchBtn, cx: number, cy: number): HudRect => {
+    const d = Math.round(BTN_CSS[id] * u);
+    const e = edits.at[id];
+    const x = cx + (e?.x ?? 0) * mm;
+    const y = cy + (e?.y ?? 0) * mm;
+    // Movido o agrandado, nunca se sale de la pantalla
+    return { x: Math.round(Math.min(R - d, Math.max(L, x - d / 2))), y: Math.round(Math.min(base - d, Math.max(TOP.y, y - d / 2))), w: d, h: d };
+  };
+  // Todo cuelga del centro del botón de atacar
+  const [ax, ay] = [R - 76 * u, base - 50 * u];
+  const near = (id: TouchBtn, x: number, y: number): HudRect => btn(id, ax + x * u, ay + y * u);
+  const power = (id: TouchBtn, deg: number): HudRect => near(id, 78 * Math.cos((deg * Math.PI) / 180), -78 * Math.sin((deg * Math.PI) / 180));
+  const edge = BTN_CSS.active / 2;
   const font = Math.min(1.75, Math.max(1.25, (11.5 * mm) / 20)) * Math.min(1.15, Math.max(1, ui));
-  const square = (x: number, y: number, s: number): HudRect => ({ x, y, w: s, h: s });
-  /** Rejilla pegada a la esquina de abajo a la derecha: columna `c` (0 = al borde) y fila `f` (0 = la de abajo). */
-  const power = (c: number, f: number): HudRect => square(R - pow - c * (pow + gap), base - pow - f * (pow + gap), pow);
-  const dashX = R - (pow + gap) * 2 - 4 - dash;
-  const more = (c: number, f: number): HudRect => square(dashX - 12 - extra - c * (extra + gap), base - extra - f * (extra + gap), extra);
-  const edge = (f: number): HudRect => square(L, base - pow - f * (pow + gap), pow);
   // Arriba a la izquierda: retrato y vida, debajo las dos barras, monedas y llaves, y los objetos
   const face = 118;
-  const w = Math.min(470, 470 - L - 262);
+  const w = 470;
+  const gap = 8;
   const half = (w - gap) / 2;
   const bars = TOP.y + face + 6;
   const chips = bars + 44 + 6;
   const items = { x: L, y: chips + 54 + 6 + 24, w, h: 100 };
   const mapW = 300;
-  const zoom = roomZoom(o);
   const notice = BIG_W / 2 + doorHalf(zoom) + 10;
   const side = 236;
+  const bossX = Math.max(370, L + w + 20);
+  const stick = within(46 * mm, STICK_R, 156);
   return {
     touch: true,
     zoom,
     font,
-    portrait: square(L, TOP.y, face),
+    portrait: { x: L, y: TOP.y, w: face, h: face },
     hp: { x: L + face + 4, y: TOP.y, w: w - face - 4, h: face },
-    name: { x: L + face + 22, y: TOP.y + 32, maxW: Math.max(90, w - face - 170) },
-    progress: { x: L + w - 18, y: TOP.y + 32, maxW: Math.min(128, w - face - 136) },
+    name: { x: L + face + 22, y: TOP.y + 32, maxW: w - face - 170 },
+    progress: { x: L + w - 18, y: TOP.y + 32, maxW: 128 },
     hpBar: { x: L + face + 18, y: TOP.y + 57, w: w - face - 32, h: 44 },
-    pause: square(L + w + 10, TOP.y, 112),
+    pause: { x: L + w + 10, y: TOP.y, w: 112, h: 112 },
     auto: { x: L + w + 130, y: TOP.y, w: 132, h: 112 },
     adrenaline: { x: L, y: bars, w: half, h: 44 },
     meter: { x: L + half + gap, y: bars, w: half, h: 44 },
-    counters: [{ x: L, y: chips, w: half, h: 54 }, { x: L + half + gap, y: chips, w: half, h: 54 }, more(0, 1), edge(1)],
+    counters: [{ x: L, y: chips, w: half, h: 54 }, { x: L + half + gap, y: chips, w: half, h: 54 }, near('bomb', -191, 24), btn('potion', L + edge * u, base - (edge * 3 + 8) * u)],
     itemsTitle: { x: L, y: chips + 60, w, h: 24 },
     items,
-    status: { x: L, y: items.y + items.h + 6, w: Math.max(180, o + 30), h: 200 },
-    active: edge(0),
-    use: more(1, 0),
-    actions: [square(dashX, base - dash, dash), square(dashX + (dash - parry) / 2, base - dash - gap - parry, parry), more(0, 0), more(1, 1)],
-    // El primero, pegado a la esquiva: al empezar solo hay uno
-    powers: [power(1, 0), power(1, 1), power(0, 0), power(0, 1)],
-    boss: { bar: { x: 370, y: 122, w: 1180, h: 74 }, callout: { x: 370, y: 224 } },
+    status: { x: L, y: items.y + items.h + 6, w: Math.max(180, o + 30), h: 180 },
+    active: btn('active', L + edge * u, base - edge * u),
+    use: near('use', -138, -97),
+    attack: btn('attack', ax, ay),
+    actions: [near('dash', -136, 18), near('parry', -127, -42), near('ball', -184, -24), near('form', -82, -90)],
+    powers: [power('power0', 192), power('power1', 152), power('power2', 112), power('power3', 72)],
+    boss: { bar: { x: bossX, y: 122, w: BIG_W - bossX * 2, h: 74 }, callout: { x: bossX, y: 224 } },
     notice: { x: notice, y: TOP.y, w: Math.min(700, R - mapW - 12 - notice), h: TOP.h + 12 },
     map: { x: R - mapW, y: TOP.y, w: mapW, h: 200 },
     foes: { x: R - side, y: 212, w: side, h: 60 },
     chain: { x: R - side, y: 278, w: side, h: 40 },
     combo: { x: R - side, y: 324, w: side, h: 104 },
-    stick: { r: within(46 * mm, STICK_R, 156), move: { x: L + pow + 36 + 46 * mm, y: base - 50 * mm }, aim: { x: R - 150 * mm, y: base - 135 * mm } },
+    stick: { r: stick, move: { x: L + BTN_CSS.active * u + 12 * mm + stick, y: base - 52 * mm }, aim: { x: ax, y: ay } },
   };
 }
 
-/**
- * Colocación con dedos. `off`: lo que la pantalla tiene de más a cada lado del diseño de 1920 (0 en 16:9 y en tabletas,
- * unos 200 en un móvil alargado). Los botones, grandes y pegados a los pulgares, van encima del suelo, algo transparentes.
- * `ui`: «Tamaño de la interfaz» de Ajustes, para la letra. `css`: px CSS que mide un px del diseño. `low`: lo que se suben los
- * botones de abajo para no pisar la raya de inicio del iPhone (px del diseño).
- */
-export function touchLayoutBig(off: number, ui = 1, css = 0.36, low = 0): BigLayout {
-  const o = Math.max(0, off);
-  if (o >= WIDE_OFF) return phoneLayout(o, ui, css, low);
-  const zoom = roomZoom(o);
-  const side = ((TOUCH_SIDE.normal + o - 26 - TILE_GAP) / 2) * css < TOUCH_MIN_CSS ? TOUCH_SIDE.small : TOUCH_SIDE.normal;
-  const L = 12 - o;
-  const R = BIG_W + o - 12;
-  const w = side + o - 26;
-  const cols = 2;
-  const s = Math.min(TOUCH_BTN, Math.floor((w - (cols - 1) * TILE_GAP) / cols));
-  const base = BIG_H - 10;
-  /** Botón de la columna `c` (0 = pegada al borde) y la fila `f` (0 = la de abajo). */
-  const left = (c: number, f: number): HudRect => ({ x: L + c * (s + TILE_GAP), y: base - s - f * (s + TILE_GAP), w: s, h: s });
-  const right = (c: number, f: number): HudRect => ({ x: R - s - c * (s + TILE_GAP), y: base - s - f * (s + TILE_GAP), w: s, h: s });
-  const half = (w - 8) / 2;
-  const chip = 56;
-  const top = 92;
-  const barX = L + 570;
-  const mapW = Math.min(w, 300);
-  const items = { x: L, y: top + chip + 36, w, h: 126 };
-  const notice = BIG_W / 2 + doorHalf(zoom) + 10;
-  return {
-    touch: true,
-    zoom,
-    font: 1.1 * Math.min(1.25, Math.max(1, ui)),
-    portrait: { x: L, y: TOP.y, w: 82, h: TOP.h + 4 },
-    hp: { x: L + 86, y: TOP.y, w: 400, h: TOP.h },
-    name: { x: L + 102, y: TOP.y + 19, maxW: 200 },
-    progress: { x: L + 470, y: TOP.y + 19, maxW: 160 },
-    hpBar: { x: L + 100, y: TOP.y + 33, w: 372, h: 24 },
-    pause: { x: L + 490, y: TOP.y, w: 74, h: TOP.h },
-    adrenaline: { x: barX, y: TOP.y, w: 240, h: 33 },
-    meter: { x: barX, y: TOP.y + 37, w: 240, h: 33 },
-    counters: [{ x: L, y: top, w: half, h: chip }, { x: L + half + 8, y: top, w: half, h: chip }, left(1, 1), left(0, 1)],
-    itemsTitle: { x: L, y: top + chip + 8, w, h: 24 },
-    items,
-    status: { x: L, y: items.y + items.h + 6, w, h: 402 - items.y - items.h },
-    active: left(0, 0),
-    use: left(1, 0),
-    // Pegados al suelo de la sala (a mano del pulgar que apunta), Esquiva y Parry; al borde, los poderes
-    actions: [right(1, 2), right(0, 2), left(0, 2), left(1, 2)],
-    powers: [right(1, 1), right(0, 1), right(1, 0), right(0, 0)],
-    notice: { x: notice, y: TOP.y, w: Math.min(616, R - mapW - 12 - notice), h: TOP.h },
-    map: { x: R - mapW, y: TOP.y, w: mapW, h: 200 },
-    foes: { x: R - 178, y: 216, w: 178, h: 48 },
-    chain: { x: R - 178, y: 270, w: 178, h: 34 },
-    // Sin las ventajas en letra pequeña: más alta taparía la puerta de la derecha
-    combo: { x: R - 178, y: 310, w: 178, h: 92 },
-    auto: { x: BIG_W - side - 190, y: BOTTOM.y + 6, w: 176, h: 58 },
-    stick: { r: STICK_R, move: { x: 385, y: 810 }, aim: { x: BIG_W - 385, y: 810 } },
-  };
-}
+/** ¿Está (x, y) en un botón redondo? `pad`: lo que se perdona alrededor. */
+export const onRound = (r: HudRect, x: number, y: number, pad = 0): boolean => Math.hypot(x - r.x - r.w / 2, y - r.y - r.h / 2) <= r.w / 2 + pad;
+
+/** Cada botón táctil con su sitio en una colocación. */
+export const touchButtons = (l: BigLayout): Record<TouchBtn, HudRect> => ({
+  attack: l.attack!, power0: l.powers[0], power1: l.powers[1], power2: l.powers[2], power3: l.powers[3], dash: l.actions[0], parry: l.actions[1], ball: l.actions[2], form: l.actions[3],
+  use: l.use!, bomb: l.counters[2], potion: l.counters[3], active: l.active,
+});
 
 /** Colocación en uso. Es un enlace vivo: la pone GameScene al montar la interfaz (ratón y mando, o dedos). */
 export let BIG_HUD: BigLayout = PC;
@@ -301,11 +269,11 @@ export const BIG_BOSS = { bar: { x: 480, y: 80, w: 960, h: 60 }, callout: { x: 4
 export const bigBoss = (l: BigLayout = BIG_HUD): { bar: HudRect; callout: { x: number; y: number } } => l.boss ?? BIG_BOSS;
 /** Cartel del tutorial: toda la franja de arriba entre la vida y el minimapa (sus salas no tienen puerta arriba). */
 export const bigTutorial = (l: BigLayout = BIG_HUD): HudRect => {
-  // En un móvil alargado, el botón del modo automático va al lado de la pausa
-  const last = l.auto && l.auto.y === l.pause.y ? l.auto : l.pause;
+  // Con dedos, el botón del modo automático va al lado de la pausa
+  const last = l.auto ?? l.pause;
   const x = last.x + last.w + 6;
   // En un móvil, más alto: su letra crece con él
-  return { x, y: TOP.y, w: l.map.x - 12 - x, h: last === l.auto ? 112 : TOP.h };
+  return { x, y: TOP.y, w: l.map.x - 12 - x, h: l.auto ? 112 : TOP.h };
 };
 /** Panel «Enter: comprar…»: centrado abajo. */
 export const BIG_PROMPT = { x: 960, y: 966, maxW: 900 } as const;
@@ -365,11 +333,10 @@ export function roomCovers(cells: readonly { gx: number; gy: number }[]): HudRec
 export type BigZone = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
 /** Qué va en cada esquina. */
 function zoneRects(l: BigLayout): Record<BigZone, HudRect[]> {
-  const up = l.auto && l.auto.y < BIG_H / 2;
   /** Con dedos, cada botón se apaga con los de su lado. */
-  const btns = [l.counters[2], l.counters[3], l.active, ...l.actions, ...l.powers, ...(l.use ? [l.use] : []), ...(l.auto && !up ? [l.auto] : [])];
+  const btns = [l.counters[2], l.counters[3], l.active, ...l.actions, ...l.powers, ...(l.use ? [l.use] : []), ...(l.attack ? [l.attack] : [])];
   return {
-    topLeft: [l.portrait, l.hp, l.pause, l.adrenaline, l.meter, l.counters[0], l.counters[1], l.status, ...(l.touch ? [l.itemsTitle, l.items, ...(l.auto && up ? [l.auto] : [])] : [l.counters[2], l.counters[3]])],
+    topLeft: [l.portrait, l.hp, l.pause, l.adrenaline, l.meter, l.counters[0], l.counters[1], l.status, ...(l.touch ? [l.itemsTitle, l.items, ...(l.auto ? [l.auto] : [])] : [l.counters[2], l.counters[3]])],
     topRight: [l.notice, l.map, l.foes, l.chain, ...(l.touch ? [l.combo] : [])],
     bottomLeft: l.touch ? btns.filter((r) => r.x <= BIG_W / 2) : [l.itemsTitle, l.items, l.active, ...l.actions],
     bottomRight: l.touch ? btns.filter((r) => r.x > BIG_W / 2) : [...l.powers, l.combo],
@@ -396,6 +363,7 @@ export function bigRects(b: BigLayout = BIG_HUD): Record<string, HudRect> {
   };
   if (b.use) out.use = b.use;
   if (b.auto) out.auto = b.auto;
+  if (b.attack) out.attack = b.attack;
   b.counters.forEach((r, i) => (out[`counter${i}`] = r));
   b.actions.forEach((r, i) => (out[`action${i}`] = r));
   b.powers.forEach((r, i) => (out[`power${i}`] = r));

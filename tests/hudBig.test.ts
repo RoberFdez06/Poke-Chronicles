@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BIG_BOSS, bigBoss, BIG_H, BIG_HUD, BIG_PROMPT, BIG_W, BIG_WALL, BIG_ZONES, NOTICE_QUEUE, NOTICE_WAIT_MS, bigBounds, bigDoors, bigFloor, bigItemGrid, bigRects, bigTutorial, coverZoom, itemRadius, nextNotice,
-  noticeParts, pcLayoutBig, queueNotice, roomCovers, roomFits, setBigLayout, touchLayoutBig, zoneAlpha, type BigLayout, type BigZone, type Notice,
+  noticeParts, pcLayoutBig, queueNotice, roomCovers, roomFits, setBigLayout, touchButtons, TOUCH_BTNS, touchLayoutBig, zoneAlpha, type BigLayout, type BigZone, type Notice,
 } from '../src/data/hudBig.ts';
 import type { HudRect } from '../src/data/hudLayout.ts';
+import { loadTouchEdits, moveBtn, parseTouchEdits, saveTouchEdits, stepSize } from '../src/data/touchEdits.ts';
 import { BIG_TIPS, bigTipText, TIP_IDS, tipText } from '../src/data/tutorial.ts';
 
 const hit = (a: HudRect, b: HudRect): boolean => a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
@@ -26,11 +27,19 @@ const LAYOUTS: { name: string; l: BigLayout; off: number; css: number }[] = [
   ),
 ];
 
+/** Botones redondos: se pisan si sus círculos se tocan (los cuadros que los contienen pueden montarse). */
+const ROUND = /^(attack|power\d|action\d|counter[23]|active|use)$/;
+const near = (a: HudRect, b: HudRect) => Math.hypot(a.x + a.w / 2 - b.x - b.w / 2, a.y + a.h / 2 - b.y - b.h / 2) - (a.w + b.w) / 2;
+
 test('nada se sale de la pantalla ni se pisa', () => {
   for (const { name, l, off } of LAYOUTS) {
     const all = Object.entries(bigRects(l));
     for (const [k, r] of all) assert.ok(r.x >= -off && r.y >= 0 && r.x + r.w <= BIG_W + off && r.y + r.h <= BIG_H && r.w > 0 && r.h > 0, `${name}: ${k}`);
-    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) assert.ok(!hit(all[i][1], all[j][1]), `${name}: ${all[i][0]} pisa ${all[j][0]}`);
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const [[a, p], [b, q]] = [all[i], all[j]];
+      const clash = l.touch && ROUND.test(a) && ROUND.test(b) ? near(p, q) < 2 : hit(p, q);
+      assert.ok(!clash, `${name}: ${a} pisa ${b}`);
+    }
   }
 });
 
@@ -63,45 +72,66 @@ test('el HUD no tapa las puertas y del suelo, muy poco', () => {
     if (off === 0) for (const [k, r] of Object.entries(bigRects(l))) for (const [d, q] of doors) if (!l.touch || d === 'up' || d === 'down') assert.ok(!hit(r, q), `${name}: ${k} tapa la puerta ${d}`);
     // El cartel del tutorial va arriba, donde sus salas no tienen puerta
     const t = bigTutorial(l);
-    assert.ok(t.w > 900, `${name}: ${t.w}`);
+    assert.ok(t.w > (l.touch ? 800 : 900), `${name}: ${t.w}`);
     for (const k of ['pause', 'hp', 'map'] as const) assert.ok(!hit(t, l[k]), `${name}: ${k}`);
   }
 });
 
-test('con dedos, los botones son cuadrados, grandes y están a los lados', () => {
+test('con dedos: atacar es el botón más grande, los poderes van a su alrededor y el pulgar izquierdo tiene sitio', () => {
   for (const { name, l, off, css } of LAYOUTS.filter((x) => x.l.touch)) {
-    const btns = [l.active, l.use!, ...l.actions, ...l.powers, l.counters[2], l.counters[3]];
-    for (const b of btns) {
-      assert.equal(b.w, b.h, name);
-      // 36 px CSS o más en cualquier móvil (con 390 px CSS de alto, 40)
-      assert.ok(b.w >= (off >= 180 ? 111 : 80), `${name}: ${b.w}`);
-      if (css >= 0.36) assert.ok(b.w * css >= 36, `${name}: ${b.w * css}`);
-      // Pegados a los lados: en medio, donde se pelea, no hay ninguno
-      assert.ok(b.x + b.w <= BIG_W * 0.21 || b.x >= BIG_W * (off >= 110 ? 0.62 : 0.79), `${name}: ${b.x}`);
+    const b = touchButtons(l);
+    const mid = (r: HudRect) => [r.x + r.w / 2, r.y + r.h / 2] as const;
+    for (const id of TOUCH_BTNS) {
+      assert.equal(b[id].w, b[id].h, name);
+      if (id !== 'attack') assert.ok(b[id].w < b.attack.w, `${name}: ${id}`);
+      // En un móvil alargado, 40 px CSS o más; en uno de 16:9 o 18:9, algo menos
+      if (off >= 200 && css >= 0.3) assert.ok(b[id].w * css >= 40, `${name}: ${id} ${b[id].w * css}`);
+      assert.ok(b[id].w * css >= 34 || css < 0.34, `${name}: ${id} ${b[id].w * css}`);
     }
-    // Moverse con la izquierda y pelear con la derecha
-    for (const b of [...l.powers, l.actions[0], l.actions[1]]) assert.ok(b.x > BIG_W / 2, name);
-    assert.ok(l.active.x < BIG_W / 2, name);
+    const [ax, ay] = mid(b.attack);
+    for (const p of l.powers) {
+      const gap = Math.hypot(mid(p)[0] - ax, mid(p)[1] - ay) - (p.w + b.attack.w) / 2;
+      assert.ok(gap > 0 && gap < b.attack.w * 0.25, `${name}: poder a ${gap}`);
+    }
+    // Pelear con la derecha, sin llegar a la puerta de abajo; a la izquierda solo dos, pegados al borde
+    for (const id of TOUCH_BTNS) {
+      if (id === 'potion' || id === 'active') assert.equal(b[id].x, 12 - off, name);
+      else assert.ok(b[id].x > BIG_W / 2 + 68 * l.zoom, `${name}: ${id}`);
+    }
+    const { move, r } = l.stick!;
+    assert.ok(move.x - r >= b.active.x + b.active.w - 12 && move.x + r < BIG_W / 2 - 68 * l.zoom, `${name}: joystick`);
+    // Con la raya de inicio del iPhone, los de abajo se suben lo que mide
+    assert.equal(touchLayoutBig(off, 1, css, 50).attack!.y, l.attack!.y - 50);
   }
 });
 
-test('en un móvil alargado, el pulgar izquierdo tiene sitio y la esquiva es el botón más grande', () => {
-  for (const { name, l, off, css } of LAYOUTS.filter((x) => x.l.touch && x.off >= 110)) {
-    const btns = [l.active, l.use!, ...l.actions, ...l.powers, l.counters[2], l.counters[3]];
-    const left = btns.filter((b) => b.x < BIG_W / 2);
-    // De los de la izquierda, solo una columna pegada al borde: a 50 px CSS de él ya se puede mover
-    for (const b of left) assert.ok(b.x === 12 - off && b.w <= Math.max(124, 47 / css), `${name}: ${b.x}`);
-    // Donde se insinúa el joystick no hay ningún botón, y cabe entero en su mitad
-    const { move, r } = l.stick!;
-    for (const b of left) assert.ok(move.x - r >= b.x + b.w, `${name}: joystick`);
-    assert.ok(move.x + r < BIG_W / 2);
-    const dash = l.actions[0];
-    for (const b of btns) if (b !== dash) assert.ok(b.w < dash.w, name);
-    if (css <= 0.36) assert.ok(dash.w * css >= 53 && l.actions[1].w * css >= 43, `${name}: ${dash.w * css}`);
-    // Con la raya de inicio del iPhone, los de abajo se suben lo que mide
-    const up = touchLayoutBig(off, 1, css, 50);
-    assert.equal(up.actions[0].y, l.actions[0].y - 50);
+test('los botones se pueden mover y agrandar, sin salirse nunca de la pantalla', () => {
+  const [off, css] = [309, 0.315];
+  const home = touchButtons(touchLayoutBig(off, 1, css));
+  const moved = moveBtn(moveBtn(parseTouchEdits(null), 'dash', -20, -10), 'dash', 0, -5);
+  const b = touchButtons(touchLayoutBig(off, 1, css, 0, moved));
+  assert.ok(Math.abs((b.dash.x - home.dash.x) * css + 20) < 0.7 && Math.abs((b.dash.y - home.dash.y) * css + 15) < 0.7);
+  assert.deepEqual(b.attack, home.attack);
+  for (const size of [80, 120]) for (const [dx, dy] of [[900, 900], [-900, -900]]) {
+    let e = { ...parseTouchEdits(null), size };
+    for (const id of TOUCH_BTNS) e = moveBtn(e, id, dx, dy);
+    for (const r of Object.values(touchButtons(touchLayoutBig(off, 1, css, 0, e)))) assert.ok(r.x >= -off && r.y >= 0 && r.x + r.w <= BIG_W + off && r.y + r.h <= BIG_H);
   }
+  // Tamaños de 80 a 120, sin dar la vuelta
+  let e = parseTouchEdits(null);
+  for (let i = 0; i < 9; i++) e = stepSize(e, 1);
+  assert.equal(e.size, 120);
+  assert.ok(touchLayoutBig(off, 1, css, 0, e).attack!.w > home.attack.w);
+});
+
+test('la colocación se guarda y lo roto se ignora', () => {
+  const m = new Map<string, string>();
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  const e = moveBtn(stepSize(parseTouchEdits(null), -1), 'power2', 12, -34);
+  saveTouchEdits(e, store);
+  assert.deepEqual(loadTouchEdits(store), e);
+  assert.deepEqual(parseTouchEdits('{roto'), { size: 100, at: {} });
+  assert.deepEqual(parseTouchEdits('{"size":7,"at":{"dash":{"x":"a","y":1},"raro":{"x":1,"y":1},"ball":{"x":3,"y":4}}}'), { size: 100, at: { ball: { x: 3, y: 4 } } });
 });
 
 test('la cámara del móvil se acerca de verdad en cualquier pantalla, y la mitad contra un jefe', () => {

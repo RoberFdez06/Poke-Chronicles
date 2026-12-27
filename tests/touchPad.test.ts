@@ -1,7 +1,7 @@
 // Ejecutar con `npm test`. Joysticks táctiles de la partida (los botones: tests/hudBig.test.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { stickVector, stickZone, STICK_DEAD, STICK_FULL, STICK_R, tapOf, TAP_MS, type PadRect } from '../src/data/touchPad.ts';
+import { dragAim, stickVector, stickZone, STICK_DEAD, STICK_FULL, STICK_R, tapOf, TAP_MS, type PadRect } from '../src/data/touchPad.ts';
 
 const W = 1920;
 const SLOTS: PadRect = { x: 1720, y: 780, w: 200, h: 300 };
@@ -51,4 +51,17 @@ test('toque rápido (sin dirección), gesto (con ella) o dedo que apunta (nada)'
   const d = tapOf(at, { x: 1500, y: 600 - STICK_R }, 120)!;
   assert.deepEqual([Math.round(d.x), Math.round(d.y)], [0, -1]);
   assert.equal(tapOf(at, at, TAP_MS + 1), undefined);
+});
+
+test('poder: sin arrastrar no apunta; arrastrando, sí', () => {
+  const at = { x: 1700, y: 900 };
+  assert.equal(dragAim(at, { x: 1710, y: 905 }), null);
+  const d = dragAim(at, { x: 1700, y: 900 - STICK_R })!;
+  assert.deepEqual([Math.round(d.x), Math.round(d.y)], [0, -1]);
+});
+
+test('un botón redondo solo tapa su círculo: en la esquina de su cuadro sí nace el joystick', () => {
+  const btn: PadRect = { x: 1500, y: 700, w: 200, h: 200, round: true };
+  assert.equal(stickZone(1600, 800, W, [btn]), null);
+  assert.equal(stickZone(1508, 708, W, [btn]), 'aim');
 });

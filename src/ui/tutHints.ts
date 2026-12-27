@@ -9,15 +9,15 @@ const MOUSE: Partial<Record<TutHint, string>> = { move: '{mouse:right}', shoot: 
 /** En táctil no hay teclas: se dice con palabras. */
 export const TOUCH_HINT: Readonly<Record<TutHint, string>> = {
   move: 'Arrastra el dedo por la izquierda',
-  shoot: 'Arrastra el dedo por la derecha',
+  shoot: 'Mantén el botón grande',
   power: 'Toca un poder',
-  active: 'Toca la estrella',
+  active: 'Toca el objeto, a la izquierda',
   dash: 'Toca la flecha',
   parry: 'Toca el escudo',
   use: 'Písalo',
   bomb: 'Toca la bomba',
   potion: 'Toca el frasco',
-  form: 'Toca una forma y luego su icono',
+  form: 'Toca el botón de la forma',
 };
 
 /** Glifos para GlyphText («{key:W}{key:A}…»); vacío en táctil. */
