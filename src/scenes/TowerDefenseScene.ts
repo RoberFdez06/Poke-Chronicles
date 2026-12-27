@@ -205,6 +205,8 @@ export class TowerDefenseScene extends Phaser.Scene {
   private sheets = new Map<number, PmdSheet>();
   /** Especies del nivel cuyo dibujo está de camino: las oleadas que las traen esperan a que llegue (`artReady`). */
   private coming = new Set<number>();
+  /** Lo que lleva parada la partida esperando esos dibujos (ms). */
+  private waitMs = 0;
   private names = new Map<number, string>();
   /** Oleada del último aviso de «Pokémon oscuro» normal (uno por oleada). */
   private darkToastWave = -1;
@@ -1641,7 +1643,12 @@ export class TowerDefenseScene extends Phaser.Scene {
     this.tmap?.update(delta);
     this.lessonTick();
     this.courseTick();
-    if (!this.paused && !this.ended && !this.overlay && this.artReady()) {
+    const playing = !this.paused && !this.ended && !this.overlay;
+    const waiting = playing && !this.artReady();
+    // Si la espera se nota, se dice (el aviso sigue puesto mientras dure)
+    this.waitMs = waiting ? this.waitMs + delta : 0;
+    if (this.waitMs > 600) this.toasts.show('Cargando los Pokémon de la oleada…', { kind: 'info', ms: 900 });
+    if (playing && !waiting) {
       this.td.step((Math.min(delta, 100) / 1000) * SPEEDS[this.speedIdx]);
       for (const e of this.td.drainEvents()) this.onEvent(e);
       if (this.td.over) this.finish();
