@@ -96,7 +96,11 @@ export class TouchControls {
   }
 
   private onWindowTouch = (e: TouchEvent) => {
-    if (noFingersLeft(e.type, e.touches.length)) this.releaseAll();
+    if (!noFingersLeft(e.type, e.touches.length)) return;
+    // Esto llega antes que el pointerup: el toque que se está soltando aún tiene que contar
+    const tap = e.type === 'touchend' ? this.tapFrom : undefined;
+    this.releaseAll();
+    this.tapFrom = tap;
   };
   private onPause = () => {
     this.releaseAll();
