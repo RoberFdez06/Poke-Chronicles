@@ -3,6 +3,7 @@
 // Teclado (flechas/Tab, Enter, Esc), ratón y mando (cruceta, A, B). El guardado no se toca.
 import Phaser from 'phaser';
 import { errorDetails, isBenignError, isOpaqueScriptError, shortMessage } from '../data/errorReport';
+import { saveNowToCloud } from '../net/cloud';
 import { FONT } from './theme';
 import { applyCss, buttonCss, PANEL_CSS } from './boxCss';
 
@@ -47,16 +48,27 @@ function handle(game: Phaser.Game, err: unknown) {
 /** Vuelve a arrancar el bucle del juego, para las pantallas que hubiera y abre el menú. */
 function backToMenu(game: Phaser.Game) {
   // Aún no se sabe de quién es el progreso (boot/startGame.ts): el menú se abriría como invitado
-  if (game.registry.get(ACCOUNT_PENDING)) return location.reload();
+  if (game.registry.get(ACCOUNT_PENDING)) return reload();
   try {
-    // Si el error fue dentro de un fotograma, el bucle se quedó parado: dormirlo y despertarlo lo reanuda
+    // Si el error fue dentro de un fotograma, Phaser cree que sigue en él y solo apunta lo que se le pide
+    (game.scene as unknown as { isProcessing: boolean }).isProcessing = false;
+    // Primero se paran las pantallas: si el bucle arrancara con la rota aún en marcha, volvería a fallar
+    for (const s of game.scene.getScenes(false)) {
+      const { status } = s.sys.settings;
+      if (status < Phaser.Scenes.START || status > Phaser.Scenes.SLEEPING || s.sys.settings.key === 'PadLegend') continue;
+      s.sys.shutdown();
+    }
     game.loop.sleep();
     game.loop.wake();
-    for (const key of activeScenes(game)) game.scene.stop(key);
     game.scene.start('Menu');
   } catch {
-    location.reload();
+    reload();
   }
+}
+
+/** Recargar es el último recurso: antes se sube lo que falte (con cuenta, al recargar se lee la nube). */
+function reload() {
+  void Promise.race([saveNowToCloud(), new Promise((r) => setTimeout(r, 4000))]).finally(() => location.reload());
 }
 
 export function showErrorScreen(game: Phaser.Game, message: string, details: string) {
