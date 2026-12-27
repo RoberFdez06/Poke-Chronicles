@@ -3238,3 +3238,19 @@ Que vaya más rápido haciendo lo mismo. Todo medido antes y después, con la li
 - Arreglado de antes: la suma de estadísticas de Growlithe y Arcanine de Hisui (450 y 565; son 350 y 555). Growlithe de Hisui pasa de
   raro a común en el gacha, como el de Kanto. Ahora una prueba compara todas las formas con los datos.
 - `scripts/medir.mjs` mide y corta todo lo que intente salir a internet. Sin dependencias nuevas.
+
+## 27/12/2026 · Móvil más jugable (rama `movil-facil`)
+
+Roberto juega en el iPhone con AUTO y le costaban los botones y lo pequeño que se veía todo. Medido a su tamaño real (750 × 340 px CSS
+con la barra de Safari): botones de 36 px y letra de 7.
+
+- **Cámara** al 125 % de serie. El ajuste «Zoom de la sala» no hacía nada en móviles alargados: ahora sí. Mira hacia el enemigo
+  más cercano y hay flechas a los que quedan fuera.
+- **Botones** (`phoneLayout`): esquiva de 58 px, el resto de 44, y la esquina del pulgar izquierdo libre (tenía seis botones). Lo que
+  no se puede usar no sale. Un toque rápido a la derecha también esquiva.
+- **Letra** de 11 px en la partida, avisos, consejos y tutorial.
+- **AUTO** esquiva, bebe pociones y ve los ataques de jefe, las embestidas y los choques. El robot que juega seis partidas enteras
+  pasa de morir 27 veces a 11.
+- **iPhone**: el juego llega hasta el borde de abajo y un aviso, una sola vez, cuenta cómo ponerlo a pantalla completa.
+- Arreglado de antes: al empezar otra partida tras salir de la sala de un jefe, `update()` buscaba la sala vieja en el piso nuevo y se
+  rompía («reading 'gx'» o «'group'», el informe de noviembre). Prueba nueva: `restart.spec.ts`.

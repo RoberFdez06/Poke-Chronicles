@@ -103,7 +103,7 @@ export class MenuScene extends Phaser.Scene {
     this.selected = -1;
     this.select(this.items.findIndex((o) => o.place === 'estadio'));
 
-    if (homeScreenTipDue()) new ToastStack(this, DCX - 220, 176, 440, (c) => c.setDepth(20)).show(`Pantalla completa en el iPhone\n${HOME_SCREEN_TIP}`, { kind: 'info', ms: 12000 });
+    if (homeScreenTipDue()) new ToastStack(this, fromLeft(12), 14, 300, (c) => c.setDepth(20)).show(`Pantalla completa en el iPhone\n${HOME_SCREEN_TIP}`, { kind: 'info', ms: 12000 });
 
     // Pokémon de tu colección paseando por el camino. Se cargan en segundo plano.
     this.addWalkers().catch(() => undefined);
