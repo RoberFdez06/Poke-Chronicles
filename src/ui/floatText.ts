@@ -164,11 +164,15 @@ export class PromptPanel {
     const g = this.box;
     const x = this.centered ? Math.round(this.x - w / 2) : this.x;
     if (this.centered) this.text.setX(x + 14);
+    this.rect = { x, y: this.y - h / 2, w, h };
     g.fillStyle(0x101828, 0.92).fillRect(x + 2, this.y - h / 2, w - 4, h).fillRect(x, this.y - h / 2 + 2, w, h - 4);
     g.fillStyle(0x3a4560, 1).fillRect(x + 2, this.y - h / 2 + 2, w - 4, 2);
     g.fillStyle(0xffd34d, 1).fillRect(x + 2, this.y - h / 2 + 4, 4, h - 8);
     return this;
   }
+
+  /** Dónde está ahora, para poder tocarlo con el dedo. */
+  rect = { x: 0, y: 0, w: 0, h: 0 };
 
   /** ¿Está enseñando algo? (en táctil, el botón «Usar» solo aparece entonces) */
   get hasText(): boolean {

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
+import { openTouchEdit } from './TouchEditScene';
 import { shrinkTo } from '../data/columns';
-import { enterFullscreen, exitFullscreen, setAutoFullscreenPref } from '../ui/screenFit';
+import { enterFullscreen, exitFullscreen, HOME_SCREEN_TIP, needsHomeScreen, setAutoFullscreenPref } from '../ui/screenFit';
 import { addHelpBar } from '../ui/helpBar';
 import { fitDesign, COVER_H, COVER_W, DCX, DCY } from '../ui/layout';
 import { openControls } from './ControlsScene';
@@ -34,13 +35,13 @@ export interface SettingsData {
 }
 
 type AssistRow = 'aDamage' | 'aSpeed' | 'aAim' | 'aShake';
-type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
+type Row = AssistRow | 'assist' | 'music' | 'sfx' | 'fullscreen' | 'effects' | 'fps' | 'texts' | 'guide' | 'roomZoom' | 'uiSize' | 'autoMode' | 'buttons' | 'controls' | 'account' | 'credits' | 'reset' | 'admin' | 'back';
 const ROWS: Row[] = ['music', 'sfx', 'fullscreen', 'effects', 'texts', 'guide', 'assist', 'fps', 'controls', 'account', 'credits', 'reset', 'back'];
 /** Página de ayudas. En el móvil el apuntado automático ya está en «Modo automático». */
 const ROWS_ASSIST: Row[] = ['aDamage', 'aSpeed', 'aAim', 'aShake', 'back'];
 const ROW_ASSIST = { w: 560, h: 52, gap: 14, top: 170 };
-/** Solo en el móvil: van detrás de las flechas guía. La interfaz grande, en cambio, es solo del ordenador. */
-const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 6), 'roomZoom', 'uiSize', 'autoMode', ...ROWS.slice(6)];
+/** Solo en el móvil: van detrás de las flechas guía. Los FPS, en cambio, son solo del ordenador. */
+const ROWS_MOBILE: Row[] = [...ROWS.slice(0, 6), 'roomZoom', 'uiSize', 'buttons', 'autoMode', ...ROWS.slice(6).filter((r) => r !== 'fps')];
 /** En dos columnas: en una sola ya no cabían con un tamaño cómodo (y en el móvil no se podían tocar bien). */
 const ROW = { w: 430, h: 44, gap: 7, top: 132, cols: 2 };
 const ROW_MOBILE = { w: 430, h: 50, gap: 4, top: 128, cols: 2 };
@@ -55,9 +56,10 @@ const HINT: Partial<Record<Row, string>> = {
   texts: 'Cuántos números y rótulos salen durante la pelea.',
   guide: 'Flechas en el borde que señalan al jefe y a la trampilla.',
   fps: 'Fotogramas por segundo, en una esquina de la partida.',
-  roomZoom: 'Cuánto se acerca la cámara a la sala.',
+  roomZoom: 'Cuánto se acerca la cámara. A 100 % se ve más sala y todo más pequeño.',
   uiSize: 'Tamaño de la letra de los datos de la partida.',
-  autoMode: 'Tu Pokémon dispara (y se mueve) solo.',
+  buttons: 'Mueve cada botón de la partida a donde te venga bien y cambia su tamaño.',
+  autoMode: 'Completo: se mueve, dispara, lanza poderes, esquiva y bebe pociones solo.',
   reset: 'Borra Pokémon, tickets, monedas y récords. Pide confirmación dos veces.',
 };
 type RowGeo = { w: number; h: number; gap: number; top: number; cols?: number };
@@ -178,7 +180,7 @@ export class SettingsScene extends Phaser.Scene {
       case 'sfx':
         return `Efectos   ◀ ${pct(a.sfx)} ▶`;
       case 'fullscreen':
-        return `Pantalla completa: ${this.scale.isFullscreen ? 'Sí' : 'No'}`;
+        return needsHomeScreen() ? 'Pantalla completa: cómo ponerla' : `Pantalla completa: ${this.scale.isFullscreen ? 'Sí' : 'No'}`;
       case 'assist':
         return 'Ayudas y accesibilidad';
       case 'aDamage':
@@ -201,6 +203,8 @@ export class SettingsScene extends Phaser.Scene {
         return `Zoom de la sala   ◀ ${loadMobileView().roomZoom} % ▶`;
       case 'uiSize':
         return `Tamaño de la interfaz   ◀ ${loadMobileView().uiSize} % ▶`;
+      case 'buttons':
+        return 'Colocar los botones';
       case 'autoMode':
         return `Modo automático   ◀ ${AUTO_MODE_LABEL[loadAutoMode().mode]} ▶`;
       case 'account': {
@@ -237,7 +241,7 @@ export class SettingsScene extends Phaser.Scene {
     const row = this.list[this.selected];
     // Con la partida en pausa, estos cambios se ven al cargar el siguiente piso
     const later = this.args.overlay && (row === 'effects' || row === 'fps');
-    this.hint.setText(`${HINT[row] ?? ''}${later ? ' Se aplica en el siguiente piso.' : ''}`);
+    this.hint.setText(`${row === 'fullscreen' && needsHomeScreen() ? HOME_SCREEN_TIP : (HINT[row] ?? '')}${later ? ' Se aplica en el siguiente piso.' : ''}`);
   }
 
   private select(i: number) {
@@ -307,6 +311,7 @@ export class SettingsScene extends Phaser.Scene {
     else if (this.isAssist(row)) this.stepAssist(row, 1);
     else if (row === 'assist') this.scene.restart({ ...this.args, assist: true });
     else if (row === 'effects' || row === 'fps' || row === 'texts' || row === 'guide') this.toggleFx(row);
+    else if (row === 'fullscreen' && needsHomeScreen()) this.refresh();
     else if (row === 'fullscreen') {
       // El navegador solo lo permite tras un gesto (Enter, A o clic lo son)
       // Si el jugador la quita a mano se guarda y no se vuelve a forzar en móvil; si la pone, vuelve a ser automática
@@ -319,7 +324,8 @@ export class SettingsScene extends Phaser.Scene {
         // no disponible
       }
       this.time.delayedCall(150, () => this.refresh());
-    } else if (row === 'controls') {
+    } else if (row === 'buttons') openTouchEdit(this);
+    else if (row === 'controls') {
       // Desde el menú se pueden cambiar las teclas (T44); encima de la pausa solo se enseñan
       if (this.args.overlay) this.showControls();
       else {

@@ -3238,3 +3238,49 @@ Que vaya más rápido haciendo lo mismo. Todo medido antes y después, con la li
 - Arreglado de antes: la suma de estadísticas de Growlithe y Arcanine de Hisui (450 y 565; son 350 y 555). Growlithe de Hisui pasa de
   raro a común en el gacha, como el de Kanto. Ahora una prueba compara todas las formas con los datos.
 - `scripts/medir.mjs` mide y corta todo lo que intente salir a internet. Sin dependencias nuevas.
+
+## 27/12/2026 · Móvil más jugable (rama `movil-facil`)
+
+Roberto juega en el iPhone con AUTO y le costaban los botones y lo pequeño que se veía todo. Medido a su tamaño real (750 × 340 px CSS
+con la barra de Safari): botones de 36 px y letra de 7.
+
+- **Cámara** al 125 % de serie. El ajuste «Zoom de la sala» no hacía nada en móviles alargados: ahora sí. Mira hacia el enemigo
+  más cercano y hay flechas a los que quedan fuera.
+- **Botones** (`phoneLayout`): esquiva de 58 px, el resto de 44, y la esquina del pulgar izquierdo libre (tenía seis botones). Lo que
+  no se puede usar no sale. Un toque rápido a la derecha también esquiva.
+- **Letra** de 11 px en la partida, avisos, consejos y tutorial.
+- **AUTO** esquiva, bebe pociones y ve los ataques de jefe, las embestidas y los choques. El robot que juega seis partidas enteras
+  pasa de morir 27 veces a 11.
+- **iPhone**: el juego llega hasta el borde de abajo y un aviso, una sola vez, cuenta cómo ponerlo a pantalla completa.
+- Arreglado de antes: al empezar otra partida tras salir de la sala de un jefe, `update()` buscaba la sala vieja en el piso nuevo y se
+  rompía («reading 'gx'» o «'group'», el informe de noviembre). Prueba nueva: `restart.spec.ts`.
+
+## 27/12/2026 · Mandos redondos en el móvil (rama `mandos-redondos`)
+
+Roberto pide una interfaz «más jugable tipo Brawl Stars». Los dibujos son propios; lo que se toma es la forma de manejarlo.
+
+- **Atacar** es un botón grande: mantenerlo dispara al más cercano y arrastrarlo apunta. Los **poderes** van en arco a su alrededor:
+  un toque los lanza y arrastrándolos se apunta con una línea; si vuelves al centro no salen.
+- **AUTO apagado** de serie (lo eligió él). Lo guardado antes de este cambio no cuenta; el botón para encenderlo sigue.
+- **Nombre y vida encima** de tu Pokémon (`ui/art/playerTag.ts`), y fuera la barrita de debajo.
+- **Colocar los botones** en Ajustes: se arrastran y se cambia su tamaño; con teclado y mando también. En el móvil ocupa el sitio del
+  contador de FPS, que queda solo para el ordenador.
+- Una sola colocación táctil en vez de dos (`touchLayoutBig`). Un toque rápido espera medio segundo a que el ataque esté listo: con poca
+  cadencia se perdía.
+- Arreglado de antes: la sala final de Normal se rompía al entrar según el piso (`lastfloor.spec.ts`).
+
+## 27/12/2026 · Partidas que se perdían y fallos entre salas (rama `fallos-guardado`)
+
+A Roberto se le rompió la sala final en el iPhone y luego la partida no estaba. Buscando más fallos de ese tipo:
+
+- **Una moneda de valor 0** (caía a veces al limpiar una sala, desde octubre) hacía que `parseRun` diera por mala la partida entera: el
+  hueco salía vacío. Ya no cae, y lo raro del suelo se quita sin tirar la partida (`tidy` en `runSave.ts`). Las guardadas así vuelven.
+- **Cada partida y cada piso empiezan de cero** (`GameScene.forget`): Phaser reutiliza la escena y lo que no se reiniciaba a mano seguía
+  con salas y dibujos que ya no existen. Un campo nuevo ya no hay que acordarse de reiniciarlo; lo que debe seguir va en `KEPT`.
+- **A la nube va solo lo que cambia** (`cloudDelta`) y al volver tras un rato se trae lo jugado en otro aparato (`mergeRemote`). Antes
+  se subía todo y un PC con el juego abierto de ayer pisaba lo de hoy en el móvil.
+- **«Volver al menú» tras un fallo** ya no recarga la página; si no queda otra, antes sube lo pendiente.
+- Escribir en un texto ya borrado (el reloj de la contrarreloj al salir de la sala) no para el juego.
+- Si en vez de un dibujo llega otra cosa (la página de entrada de un wifi), el enemigo ya no se queda sin dibujo (`spriteFallback.ts`).
+- Comprobado con un robot que juega al azar en todos los modos y pantallas, también con la red fallando y perdiendo la tarjeta gráfica.
+  La versión de antes falla en 4 de 5 tandas; esta, en ninguna.

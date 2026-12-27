@@ -1,5 +1,6 @@
 // «Modo automático» (solo móvil): el juego dispara solo al enemigo más cercano y, en «Completo», también lanza los
-// poderes listos y mueve al personaje (IA de data/autoMove.ts). Tocar el joystick de moverse o de apuntar siempre manda
+// poderes listos, mueve al personaje, esquiva lo que ya no se puede evitar andando (IA de data/autoMove.ts) y bebe una
+// poción si queda poca vida. Tocar el joystick de moverse o de apuntar siempre manda
 // mientras se use. Lógica pura y guardado en localStorage (con try/catch) para probarla con node --test.
 
 export const AUTO_MODES = ['off', 'shoot', 'full'] as const;
@@ -17,8 +18,12 @@ export interface AutoModeSetting {
   last: Exclude<AutoMode, 'off'>;
 }
 
-/** Por defecto: Completo en móvil (fuera de móvil el modo no existe). */
-export const DEFAULT_AUTO_MODE: Readonly<AutoModeSetting> = { mode: 'full', last: 'full' };
+/**
+ * Por defecto, apagado: con el botón grande de atacar (27/12) se juega a mano. Lo guardado antes de esos mandos (sin `v`) no
+ * cuenta: venía encendido de serie. El botón lo enciende en Completo.
+ */
+export const DEFAULT_AUTO_MODE: Readonly<AutoModeSetting> = { mode: 'off', last: 'full' };
+const SAVED_V = 2;
 
 const isMode = (v: unknown): v is AutoMode => (AUTO_MODES as readonly unknown[]).includes(v);
 
@@ -43,8 +48,8 @@ export function parseAutoMode(raw: string | null): AutoModeSetting {
   const out: AutoModeSetting = { ...DEFAULT_AUTO_MODE };
   if (!raw) return out;
   try {
-    const d = JSON.parse(raw) as Partial<AutoModeSetting> | null;
-    if (d && typeof d === 'object') {
+    const d = JSON.parse(raw) as (Partial<AutoModeSetting> & { v?: number }) | null;
+    if (d && typeof d === 'object' && d.v === SAVED_V) {
       if (isMode(d.mode)) out.mode = d.mode;
       const last: unknown = d.last;
       if (isMode(last) && last !== 'off') out.last = last;
@@ -75,7 +80,7 @@ export function loadAutoMode(store: Store | undefined = defaultStore()): AutoMod
 
 export function saveAutoMode(s: AutoModeSetting, store: Store | undefined = defaultStore()): void {
   try {
-    store?.setItem(AUTO_MODE_KEY, JSON.stringify({ mode: s.mode, last: s.last }));
+    store?.setItem(AUTO_MODE_KEY, JSON.stringify({ v: SAVED_V, mode: s.mode, last: s.last }));
   } catch {
     // sin almacenamiento: solo dura esta sesión
   }
@@ -93,6 +98,8 @@ export const AUTO_FIRE_RANGE = 900;
 export const AUTO_CAST_RANGE = 620;
 /** Separación mínima entre dos poderes automáticos (ms): no se vacían todas las ranuras a la vez. */
 export const AUTO_CAST_GAP = 450;
+/** En «Completo» se bebe una poción sola con menos vida que esto (parte del total). */
+export const AUTO_POTION_AT = 0.35;
 /** Largo mínimo (al cuadrado) de un joystick para que el control manual mande. */
 export const MANUAL_STICK_SQ = 0.0225;
 

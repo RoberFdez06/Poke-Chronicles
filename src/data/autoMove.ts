@@ -29,6 +29,10 @@ export type Hazard =
 export interface MoveFoe extends P {
   /** Cuerpo a cuerpo (persigue, embiste…): se le guarda más distancia. */
   melee: boolean;
+  /** Radio de su cuerpo (tocarlo hace daño) y su velocidad. */
+  r?: number;
+  vx?: number;
+  vy?: number;
 }
 
 export interface AutoMoveInput {
@@ -115,6 +119,13 @@ export function scoreDir(o: AutoMoveInput, d: P): number {
       const dep = hazardDepth(h, q.x, q.y);
       if (dep > 0) s += 600 * (0.4 + near) + dep * 6;
     }
+    // Chocar con un enemigo también duele: cuenta por dónde se pasa, no solo dónde se acaba
+    for (const f of o.foes ?? []) {
+      if (f.r === undefined) continue;
+      const gap = Math.hypot(q.x - f.x - (f.vx ?? 0) * t, q.y - f.y - (f.vy ?? 0) * t) - f.r - PLAYER_R;
+      if (gap < 0) s += 700 * (0.5 + near) - gap * 6;
+      else if (gap < 30) s += 90 * (1 - gap / 30) * (0.5 + near);
+    }
   }
   // Proyectiles que vienen hacia ti: mejor no acabar en su trayectoria (más allá de lo simulado)
   for (const sh of o.shots ?? []) {
@@ -157,6 +168,72 @@ export function autoMoveDir(o: AutoMoveInput, dirs = AUTO_DIRS): P {
     const sc = scoreDir(o, d);
     if (sc < bestS - 1e-9) {
       bestS = sc;
+      best = d;
+    }
+  }
+  return best;
+}
+
+// --- Esquiva sola (modo automático completo) ---
+
+export interface AutoDashInput extends AutoMoveInput {
+  /** Hacia dónde se mueve ahora (unitaria o cero): con el joystick o con la IA. */
+  dir: P;
+  /** Lo que recorre la esquiva (px) y lo que dura sin que te puedan dar (s). */
+  reach: number;
+  safe: number;
+}
+
+/** Con cuánta antelación (s) se esquiva un proyectil, y lo que se da para salir andando de una zona de peligro. */
+export const DASH_LOOK = 0.2;
+const WALK_OUT = 0.4;
+/** Un enemigo a menos de esto (px) y encima de ti también cuenta. */
+const BODY = 34;
+
+/** ¿Te da algo si sigues andando en `d` durante `s` segundos? */
+function shotSoon(o: AutoMoveInput, d: P, s: number): boolean {
+  for (let t = 0; t <= s + 1e-9; t += 0.04) {
+    const x = o.player.x + d.x * o.speed * t;
+    const y = o.player.y + d.y * o.speed * t;
+    for (const sh of o.shots ?? []) if (Math.hypot(x - sh.x - sh.vx * t, y - sh.y - sh.vy * t) < (sh.r ?? 8) + PLAYER_R * 0.8) return true;
+  }
+  return false;
+}
+
+/** Hacia dónde esquivar ahora mismo, o null si andando basta (así no se gasta la recarga por nada). */
+export function autoDashDir(o: AutoDashInput, dirs = AUTO_DIRS): P | null {
+  const p = o.player;
+  const walk = o.walkable ?? (() => true);
+  const at = (d: P, s: number): P => ({ x: p.x + d.x * o.speed * s, y: p.y + d.y * o.speed * s });
+  const deep = (q: P) => (o.hazards ?? []).reduce((a, h) => a + hazardDepth(h, q.x, q.y), 0);
+  const out = at(o.dir, WALK_OUT);
+  const trapped = deep(p) > 0 && deep(out) > 0;
+  const touching = (o.foes ?? []).some((f) => Math.hypot(f.x - p.x, f.y - p.y) < (f.r === undefined ? (f.melee ? BODY : 0) : f.r + PLAYER_R * 0.6));
+  if (!trapped && !touching && !shotSoon(o, o.dir, DASH_LOOK)) return null;
+  let best: P | null = null;
+  // Si ninguna esquiva deja en mejor sitio, no se esquiva
+  let bestS = trapped ? deep(p) * 6 : Infinity;
+  for (let i = 0; i < dirs; i++) {
+    const a = (i / dirs) * Math.PI * 2;
+    const d = { x: Math.cos(a), y: Math.sin(a) };
+    const end = { x: p.x + d.x * o.reach, y: p.y + d.y * o.reach };
+    if (!walk(end.x, end.y) || !walk((p.x + end.x) / 2, (p.y + end.y) / 2)) continue;
+    let s = deep(end) * 6 - (d.x * o.dir.x + d.y * o.dir.y) * 8;
+    // Al acabar lo que protege, que no venga otro disparo a donde caes
+    for (const sh of o.shots ?? []) {
+      for (const t of [o.safe, o.safe + 0.15]) {
+        const g = Math.hypot(end.x - sh.x - sh.vx * t, end.y - sh.y - sh.vy * t) - (sh.r ?? 8) - PLAYER_R;
+        if (g < 0) s += 300;
+        else if (g < 40) s += (40 - g) * 2;
+      }
+    }
+    for (const f of o.foes ?? []) {
+      const keep = f.melee ? MELEE_KEEP : RANGED_KEEP;
+      const dist = Math.hypot(end.x - f.x, end.y - f.y);
+      if (dist < keep) s += ((keep - dist) / keep) * 60;
+    }
+    if (s < bestS) {
+      bestS = s;
       best = d;
     }
   }

@@ -19,6 +19,22 @@ const installed = (): boolean => {
   }
 };
 
+/** iPhone en Safari: no deja pedir pantalla completa; solo se consigue añadiendo el juego a la pantalla de inicio. */
+export const needsHomeScreen = (): boolean => touchOnlyDevice() && !fsSupported() && !installed();
+export const HOME_SCREEN_TIP = 'En Safari: Compartir y «Añadir a pantalla de inicio». Abierto desde ahí se ve más grande.';
+const TIP_SEEN = 'pokeisaac.avisoInicio';
+
+/** ¿Toca enseñar ese consejo en el menú? Una vez por móvil. */
+export function homeScreenTipDue(): boolean {
+  try {
+    if (!needsHomeScreen() || localStorage.getItem(TIP_SEEN) === '1') return false;
+    localStorage.setItem(TIP_SEEN, '1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const readOptedOut = (): boolean => {
   try {
     return !parseAutoFs(localStorage.getItem(KEY));

@@ -23,12 +23,16 @@ import { feetOf } from '../ui/art/spriteFeet';
 import { loadMobileView, MOBILE_MAP, MOBILE_VIEW_CHANGED, saveMobileView, viewFactor } from '../data/mobileView';
 import { pickAimTarget, touchAimDir } from '../data/touchAim';
 import {
-  AUTO_FIRE_RANGE, AUTO_MODE_LABEL, AUTO_MODE_SHORT, autoCasts, autoFires, autoMoves, effectiveAutoMode, loadAutoMode, manualOverride,
+  AUTO_FIRE_RANGE, AUTO_MODE_LABEL, AUTO_MODE_SHORT, AUTO_POTION_AT, autoCasts, autoFires, autoMoves, effectiveAutoMode, loadAutoMode, manualOverride,
   pickAutoCast, quickToggle, saveAutoMode, withMode, AUTO_MODES, type AutoMode, type AutoModeSetting,
 } from '../data/autoMode';
-import { autoMoveDir, SEEK_FROM, type MoveFoe, type MoveShot, type P as AutoP } from '../data/autoMove';
+import { autoDashDir, autoMoveDir, SEEK_FROM, type AutoMoveInput, type Hazard, type MoveFoe, type MoveShot, type P as AutoP } from '../data/autoMove';
 import type { PadRect } from '../data/touchPad';
 import { touchOnlyDevice } from '../data/controls';
+import { touchLayoutNow } from '../ui/touchLayoutNow';
+import { aimLine } from '../ui/art/roundButton';
+import { PlayerTag } from '../ui/art/playerTag';
+import { setFitLine } from '../ui/fitText';
 import { distanceLabel, edgePlacement, guideModeOn, knownRooms, lootMarks, roomAtPoint, roomRoute, separate, type GuideKind } from '../data/guideArrows';
 import { FxBudget } from '../data/fxSettings';
 import {
@@ -255,7 +259,7 @@ import { pmdAvailable, pmdMega, pmdShiny } from '../data/pmdForms';
 import { applyPose, dressLoose, liftSprite, poseFor, procAnimate, resetLift } from '../ui/locoAnim';
 import { locomotionOf } from '../data/locomotion';
 import { CX, CY, DCX, DCY, gameViewport, H, LW, OFF, W } from '../ui/layout';
-import { BIG_BOSS, BIG_HUD, BIG_LIFT, BIG_PROMPT, BIG_WALL, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, keepInside, pcLayoutBig, roomCovers, roomFits, setBigLayout, touchLayoutBig, type BigRoomKind } from '../data/hudBig';
+import { bigBoss, BIG_HUD, BIG_LIFT, BIG_PROMPT, BIG_WALL, BIG_ZOOM, bigBounds, bigTutorial, coverZoom, keepInside, pcLayoutBig, roomCovers, roomFits, setBigLayout, type BigRoomKind } from '../data/hudBig';
 import type { HudRect } from '../data/hudLayout';
 import { BigHud, type BigAction, type BigForm, type BigHudHost, type BigHudState } from './bigHud';
 import { bossHpFloor, currentStep, enterSandbox, hasTutorial, isLesson, knowsBasics, leaveSandbox, nextWave, pageText, pendingTalk, PRACTICE_FOES, refillHp, shortCooldown, stageOfRoom, LOOT_ROCKS, TUTORIAL_ACTIVE, TUTORIAL_BONUS, TUTORIAL_MODES, TUTORIAL_STARTER, tutorialExits, tutorialFloor, tutorialPlan, tutorialStats, type TutExit, type TutorialMode, type TutSpot, type TutStage } from '../data/bossTutorial';
@@ -302,7 +306,7 @@ import {
 } from '../data/loot';
 import { canReact, consumeStatus, discover, discoveredLine, findReaction, reactionDamage, type ReactionId } from '../data/reactions';
 import { comboBonus, comboHit, comboHurt, comboLevelIndex, newCombo, tickCombo, type ComboLevel, type ComboState } from '../data/combo';
-import { DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashing, newDash, startDash, type DashState } from '../data/dash';
+import { canDash, DASH_INVULN_MS, DASH_MS, dashCooldownLeft, dashDistance, dashing, newDash, startDash, type DashState } from '../data/dash';
 import { dashBurst, dashPuff, dashSparks, dashTrail, parryBurst, parryShield, threatMark } from '../ui/art/parryFx';
 import { ComboHud } from '../ui/art/comboHud';
 import { drawBox, fadeCameraIn, fadeIn, FONT, goTo, HEX, hpColor, lowFx, pixOval, pixRound, strokePixelOval, twoLines } from '../ui/theme';
@@ -407,7 +411,7 @@ import { accountInfo } from '../net/cloud';
 import { assist, assistedDamage } from '../data/assist';
 import { CASCADE_LABEL, CASCADE_SHAPES, cascadePlan, cascadeShapesFor, cascadeSpec, comboPlan, comboSpec, chaseSpec, frenzyRest, isFrenzyAttack, lightningPlan, lightningSpec, normalizeShape, pickFrenzy, pickShape, stormPlan, stormSpec, type CascadeShape, type FrenzyAttack } from '../data/bossFrenzy';
 import { bossRamp } from '../data/bossRamp';
-import { frenzyHazards, runCascade, runChase, runCombo, runLightning, type FrenzyHost } from './frenzyRuntime';
+import { addHazard, frenzyHazards, rayHazard, waveHazard, runCascade, runChase, runCombo, runLightning, type FrenzyHost } from './frenzyRuntime';
 import { bodyCircle, circle, FOE_SHOT_HIT, hitboxDebugEnabled, hitsCircle, hitsPlayer, outline, ray, HITBOX_DEBUG_KEY, PLAYER_HURT_R, type Shape } from '../data/hitbox';
 import { beamHalf, bossLaserHit, dashHit, emergeHit, megaBlastHit, meteorHit, miasmaHit, novaHit, shockHit } from '../data/attackHitboxes';
 import { blitzAttacksFor, bounceAngles, bounceSpec, bounceStep, crossArms, crossMinePlaces, crossSpec, dashEnd, dashSpec, gridBeams, gridHits, gridSpec, helixAngles, helixSpec, isBlitzAttack, meteorSpec, meteorSpots, miasmaSpec, wallHits, wallPlan, wallPos, wallSpec, wallTravelMs, BLITZ_MIN_WARN, type BlitzAttack, type Orb } from '../data/bossBlitz';
@@ -451,6 +455,14 @@ const CENTER_PINK = 0xff6fae;
 /** Distancia para usar el mostrador o un artículo con Enter / A, y para usarlo al pisarlo. */
 const NEAR = 120;
 const TOUCH = 46;
+/** Desde esta velocidad (px/s), un enemigo no anda: embiste. */
+const CHARGE_SPEED = 320;
+/** Largo de la línea de puntería de un poder (px): cada uno llega a lo suyo, esto solo enseña hacia dónde. */
+/** Lo que espera un toque de atacar a que el ataque esté listo. */
+const TAP_WAIT_MS = 500;
+const POWER_AIM_LEN = 340;
+/** Flechas a la vez hacia enemigos fuera de la vista (móvil). */
+const FOE_MARKS = 4;
 /** Distintivo ADMIN: franja de arriba, pegado a la izquierda de la sala (lejos del minimapa y los avisos de la
  * derecha, y a la izquierda de la barra del jefe, que empieza en CX − 440). */
 const ADMIN_BADGE = { x: CX - 58, y: 6, w: 116, h: 28 } as const;
@@ -581,6 +593,9 @@ interface ShotOpts {
 
 /** Modo admin: formas de poder que se pueden forzar desde el panel. */
 const ADMIN_FORMS: readonly [PowerChoice, string][] = [['dynamax', 'Dinamax'], ['gigamax', 'Gigamax'], ['tera', 'Teracristal'], ['z', 'Movimiento Z']];
+
+/** Lo que GameScene conserva entre partidas y pisos: medidas y hojas ya cargadas, el panel de administrador, la cadena shiny y la semilla de la Torre (init y boot ya las renuevan). */
+const KEPT: ReadonlySet<string> = new Set(['bornWith', 'boxCache', 'pmdAsked', 'adminNames', 'adminUi', 'shinyChain', 'towerSeed']);
 
 export class GameScene extends Phaser.Scene {
   private player!: Sprite;
@@ -719,6 +734,12 @@ export class GameScene extends Phaser.Scene {
   private playerTypes: string[] = ['normal'];
   /** Joysticks y botones táctiles (T35): solo en móvil o tableta. */
   private touch?: TouchControls;
+  /** Con dedos: nombre y vida encima del Pokémon, línea de puntería y ataque de un toque (hasta cuándo y hacia dónde). */
+  private playerTag?: PlayerTag;
+  private tagUp = 30;
+  private aimG?: Phaser.GameObjects.Graphics;
+  private aimShown = '';
+  private tapShot: { at: number; dir: AutoP | null } = { at: -1e9, dir: null };
   /**
    * Rendimiento (T41): lo que se dibujó al construir cada sala. La cámara solo pinta la sala en la que estás (y la
    * siguiente mientras pasas la puerta); antes pintaba todas las del piso cada fotograma.
@@ -1076,7 +1097,24 @@ export class GameScene extends Phaser.Scene {
     super('Game');
   }
 
+  /**
+   * Phaser reutiliza la escena de una partida a otra y de un piso al siguiente: lo que no se reiniciaba a mano seguía ahí, con
+   * salas y dibujos que ya no existen (así se rompía la sala final). Aquí vuelve todo a como nace, menos lo de `KEPT`.
+   */
+  private bornWith?: Set<string>;
+  private forget() {
+    const own = this as unknown as Record<string, unknown>;
+    if (!this.bornWith) return void (this.bornWith = new Set([...Object.keys(own), 'bornWith']));
+    const fresh = new GameScene() as unknown as Record<string, unknown>;
+    for (const k of Object.keys(own)) {
+      if (KEPT.has(k)) continue;
+      if (!this.bornWith.has(k)) own[k] = undefined;
+      else if (k in fresh && k !== 'sys' && typeof fresh[k] !== 'function') own[k] = fresh[k];
+    }
+  }
+
   init(data?: GameData) {
+    this.forget();
     this.resume = data?.resume ?? null;
     this.carry = data?.carry ?? null;
     this.slot = data?.slot ?? 0;
@@ -1276,6 +1314,7 @@ export class GameScene extends Phaser.Scene {
     this.roomZoom = viewFactor(view.roomZoom, mobileView);
     this.bigHud = undefined;
     this.foeRings = [];
+    this.foeMarks = [];
     this.covers = [];
     this.stages.clear();
     this.camZoom = BIG_HUD.zoom * this.roomZoom;
@@ -2235,6 +2274,8 @@ export class GameScene extends Phaser.Scene {
     this.runaway = undefined;
     this.thief?.label.destroy();
     this.thief = undefined;
+    this.timeTrial?.label.destroy();
+    this.timeTrial = undefined;
     this.fishLine = undefined; // T69: al salir, la caña echada se recoge sola (sin premio)
   }
 
@@ -2538,6 +2579,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Lo que mira captureTarget: tipo de enemigo y vida (jefes, minijefes, élites, legendarios y los de evento no). */
+  /** ¿Hay cerca alguien a quien lanzarle la Poké Ball? (con dedos, su botón solo sale entonces) */
+  private preyNear(): boolean {
+    return (this.enemies.getChildren() as Sprite[]).some((e) => e.active && !e.getData('capturing') &&
+      (!!e.getData('legendHunt') || (Phaser.Math.Distance.Between(this.player.x, this.player.y, e.x, e.y) < CAPTURE_RANGE * 1.4 && canCapture(this.captureTarget(e)))));
+  }
+
   private captureTarget(e: Sprite) {
     const id = (e.getData('speciesId') as number | undefined) ?? 0;
     return {
@@ -3143,8 +3190,24 @@ export class GameScene extends Phaser.Scene {
     this.buildHud();
     onGpuRestored(this, () => this.drawMap());
     if (touchOnlyDevice()) {
-      this.touch = new TouchControls(this, (o) => void hud(o), () => this.touchBlocked());
-      this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.tapMinimap(p.x - OFF, p.y));
+      this.touch = new TouchControls(this, {
+        // Debajo de los botones, encima de la sala
+        add: (o) => (hud(o), this.hudLayer.sendToBack(o)),
+        blocked: () => this.touchBlocked(),
+        powerAt: (x, y) => (this.ended ? -1 : (this.bigHud?.powerAt(x, y) ?? -1)),
+        pressPower: (i) => this.bigHud?.pressPower(i),
+        power: (i, d) => void (!this.ended && !this.transitioning && this.castSlot(i, this.time.now, d ? new Phaser.Math.Vector2(d.x, d.y) : this.touchCastDir())),
+        tap: (d) => this.tapRight(d),
+        layout: BIG_HUD.stick!,
+      });
+      this.playerTag = new PlayerTag(this, (o) => (this.toHud(o), this.hudLayer.sendToBack(o)));
+      this.aimG = this.add.graphics().setDepth(1.6).setVisible(false);
+      this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+        this.tapMinimap(p.x - OFF, p.y);
+        // El cartel «comprar», «abrir»… se puede tocar, además del botón de la mano
+        const r = this.prompt?.hasText ? this.prompt.rect : null;
+        if (r && p.x - OFF > r.x - 20 && p.x - OFF < r.x + r.w + 20 && p.y > r.y - 20 && p.y < r.y + r.h + 20) this.useTapped = true;
+      });
       // Se vuelve a leer al empezar y al volver de la pausa (se puede cambiar en Ajustes desde ella)
       this.auto = loadAutoMode();
       const reload = () => {
@@ -3158,7 +3221,11 @@ export class GameScene extends Phaser.Scene {
         this.events.off(Phaser.Scenes.Events.WAKE, reload);
       });
       this.drawAutoBtn();
-    } else this.touch = undefined;
+    } else {
+      this.touch = undefined;
+      this.playerTag = undefined;
+      this.aimG = undefined;
+    }
     // Contador de FPS (Ajustes > Mostrar FPS), abajo a la derecha
     if (loadFx().showFps) this.fpsText = hud(this.add.text(W - 8, H - 6, '', { fontFamily: FONT, fontSize: '16px', color: '#9fe39a' }).setOrigin(1, 1));
     // Apagado con `alpha` y no con el relleno transparente: así Phaser no lo pinta (a pantalla completa) mientras no se ve
@@ -3201,7 +3268,7 @@ export class GameScene extends Phaser.Scene {
       this.buildFor(shop, () => this.buildShop(shop));
     }
     // «Enter / A / clic: …» en un panel fijo abajo, en el centro (antes flotaba sobre cada cosa)
-    this.prompt = new PromptPanel(this, BIG_PROMPT.x, BIG_PROMPT.y, BIG_PROMPT.maxW, (o) => this.toHud(o), 24, true);
+    this.prompt = new PromptPanel(this, BIG_PROMPT.x, BIG_PROMPT.y, BIG_PROMPT.maxW, (o) => this.toHud(o), Math.round(24 * Math.max(1, BIG_HUD.font * 0.85)), true);
 
     // La sala actual tiene que estar puesta antes de la trampilla: su búsqueda de sitio mira en qué sala está cada punto
     // (al continuar una partida con el jefe vencido, this.current aún no existía y el juego se colgaba)
@@ -4291,6 +4358,72 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     cam.startFollow(this.player, true, 0.12, 0.12);
   }
 
+  /**
+   * En el móvil la cámara va cerca y no se ve la sala entera: se adelanta hacia el enemigo más cercano (o hacia donde andas),
+   * sin perder nunca de vista a tu Pokémon.
+   */
+  private leadCamera(delta: number) {
+    const cam = this.cameras.main as Phaser.Cameras.Scene2D.Camera & { _follow: unknown };
+    if (!this.touch || cam._follow !== this.player) return;
+    const t = this.time.now < this.cineUntil ? null : pickAimTarget({ x: this.player.x, y: this.player.y }, this.autoTargets());
+    const [mx, my] = [cam.width / cam.zoom / 5, cam.height / cam.zoom / 5];
+    const x = Phaser.Math.Clamp(t ? (t.x - this.player.x) * 0.45 : this.moveDir.x * 50, -mx, mx);
+    const y = Phaser.Math.Clamp(t ? (t.y - this.player.y) * 0.45 : this.moveDir.y * 50, -my, my);
+    const k = 1 - Math.pow(0.97, delta / 16.7);
+    cam.followOffset.set(cam.followOffset.x + (-x - cam.followOffset.x) * k, cam.followOffset.y + (-y - cam.followOffset.y) * k);
+  }
+
+  /** Con dedos: línea de puntería mientras se apunta (al atacar o con un poder) y el botón de atacar. */
+  private touchFx() {
+    const t = this.touch;
+    const g = this.aimG;
+    if (!t || !g) return;
+    const type = this.shotType();
+    const w = t.aiming;
+    const m = w ? this.slots[w.i] : null;
+    const dir = w ? w.dir : t.aim.lengthSq() > 0 ? t.aim : null;
+    g.setVisible(!!dir && !this.ended);
+    if (dir) {
+      const a = Math.atan2(dir.y, dir.x);
+      // Hasta donde llega el ataque, cortado en la primera pared o roca
+      const reach = w ? POWER_AIM_LEN : Math.min(620, (this.stats.shotSpeed * this.stats.range) / 1000);
+      const len = Math.round(this.beamLen(this.player.x, this.player.y, a, reach) / 12) * 12;
+      const color = typeColor(m?.type ?? type);
+      const key = `${len}:${color}:${!!w}`;
+      if (key !== this.aimShown) {
+        this.aimShown = key;
+        aimLine(g, len, w ? 30 : 18, color);
+      }
+      g.setPosition(this.player.x, this.player.y).setRotation(a);
+    }
+    const k = t.aim;
+    this.bigHud?.attack({
+      icon: bakeProjectile(this, type), color: typeColor(type), held: t.attacking,
+      x: k.x, y: k.y, angle: projRotation(type, k.lengthSq() > 0 ? Math.atan2(k.y, k.x) : -Math.PI / 4),
+    });
+  }
+
+  /** Flechas rojas pequeñas en el borde hacia los enemigos que no se ven (móvil: la cámara no enseña la sala entera). */
+  private foeMarks: Phaser.GameObjects.Image[] = [];
+  private markFoes(view: { x: number; y: number; w: number; h: number }) {
+    if (!this.touch) return;
+    const cam = this.cameras.main;
+    const spots: { x: number; y: number; angle: number; d: number }[] = [];
+    for (const t of this.ended ? [] : this.autoTargets()) {
+      const sx = view.x + (t.x - cam.worldView.x) * cam.zoom;
+      const sy = view.y + (t.y - cam.worldView.y) * cam.zoom;
+      const e = edgePlacement(view, sx, sy, 30, -10);
+      if (t.ok && !e.onScreen) spots.push({ ...e, d: Math.hypot(t.x - this.player.x, t.y - this.player.y) });
+    }
+    spots.sort((a, b) => a.d - b.d).splice(FOE_MARKS);
+    while (this.foeMarks.length < spots.length) this.foeMarks.push(this.toHud(this.add.image(0, 0, 'guide-arrow-boss').setScale(4).setDepth(39)));
+    this.foeMarks.forEach((m, i) => {
+      const s = spots[i];
+      m.setVisible(!!s);
+      if (s) m.setPosition(Math.round(s.x), Math.round(s.y)).setRotation(s.angle);
+    });
+  }
+
   /** Zoom de cada sala (la normal se ve entera; las grandes y las arenas de jefe se recorren). */
   private bigKind(room: Room): BigRoomKind {
     return room.group === undefined ? 'room' : room.kind === 'boss' ? 'boss' : 'big';
@@ -5288,7 +5421,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     };
     const map: Record<TutSpot, HudRect> = {
       powers: join(B.powers), active: B.active, dash: B.actions[0], parry: B.actions[1], ball: B.actions[2], form: B.actions[3],
-      counters: join(B.counters), items: join([B.itemsTitle, { ...B.items, h: 60 }]), hp: join([B.portrait, B.hp]), map: { ...B.map, h: Math.max(40, this.mapBottom - B.map.y) }, boss: BIG_BOSS.bar,
+      counters: join(B.counters), items: join([B.itemsTitle, { ...B.items, h: 60 }]), hp: join([B.portrait, B.hp]), map: { ...B.map, h: Math.max(40, this.mapBottom - B.map.y) }, boss: bigBoss().bar,
     };
     const r = map[spot];
     return { x: r.x + OFF, y: r.y, w: r.w, h: r.h };
@@ -6138,8 +6271,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const start = this.floor.rooms[this.floor.startId];
     this.clearEventObjs();
     this.rivalWave = 0;
-    this.timeTrial?.label.destroy();
-    this.timeTrial = undefined;
     this.enemies.clear(true, true);
     this.shots.clear(true, true);
     this.foeShots.clear(true, true);
@@ -8043,6 +8174,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         b.setVelocity(0, 0);
         const g = stageGraphics(this, 6);
         const st = { r: 30 };
+        this.danger(((spec.maxRadius - 30) / spec.speed) * 1000, () => [waveHazard(cx, cy, st.r, spec.speed * 0.35, gapAt, spec.gap)]);
         this.tweens.add({
           targets: st, r: spec.maxRadius, duration: ((spec.maxRadius - 30) / spec.speed) * 1000,
           onUpdate: () => {
@@ -8854,6 +8986,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         // Cortados en el borde y en la primera estructura (rocas, muros): los rayos no atraviesan nada
         const lenOf = (a: number) => this.beamLen(cx, cy, a, spec.length, arenaB);
         laserWarn(this, () => ({ x: cx, y: cy }), angles, lenOf, color, spec.warnMs);
+        const rays = angles.map((a) => rayHazard(cx, cy, a, lenOf(a), MEGA_BLAST_WIDTH * 2));
+        this.danger(spec.warnMs + 50, () => rays);
         this.time.delayedCall(spec.warnMs, () => {
           if (!b.active || this.ended) return;
           megaBlastFx(this, cx, cy, angles, spec.length, MEGA_BLAST_WIDTH, color, 12, lenOf);
@@ -8958,6 +9092,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     });
   }
 
+  /** Zona de peligro que el modo automático debe ver (solo en el móvil, donde existe). */
+  private danger(ms: number, f: () => Hazard[]) {
+    if (this.touch) addHazard(this, ms, f);
+  }
+  private dangerSpots(ms: number, spots: readonly { x: number; y: number }[], r: number) {
+    this.danger(ms, () => spots.map((p) => ({ kind: 'circle', x: p.x, y: p.y, r })));
+  }
+
   /** Lluvia: círculos de aviso en el suelo (uno donde estás); al caer, quien esté dentro recibe daño. */
   private bossRain(b: Sprite, ai: EnemyAI) {
     const i = this.arena();
@@ -8972,6 +9114,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     );
     const color = typeColor(ai.type);
     for (const p of spots) meteorWarn(this, p.x, p.y, R, color, TELEGRAPH_MS + 150);
+    this.dangerSpots(TELEGRAPH_MS + 200, spots, R);
     this.time.delayedCall(TELEGRAPH_MS + 150, () => {
       if (this.ended) return;
       for (const p of spots) {
@@ -9040,6 +9183,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
           const g = stageGraphics(this, 6);
           const st = { r: 30 };
           if (!low) shockLaunch(this, cx, cy, ai.type, color);
+          this.danger(((sw.maxRadius - 30) / sw.speed) * 1000, () => [waveHazard(cx, cy, st.r, sw.speed * 0.35, gapAt, sw.gap)]);
           this.tweens.add({
             targets: st, r: sw.maxRadius, duration: ((sw.maxRadius - 30) / sw.speed) * 1000,
             onUpdate: () => {
@@ -9062,6 +9206,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Los rayos se cortan en el borde de la arena (dibujo y hitbox)
       const lenAt = (a: number) => this.beamLen(b.x, b.y, a, ls.length);
       laserWarn(this, () => b, angles(0), lenAt, color, TELEGRAPH_MS);
+      // Por dónde va cada rayo y por dónde irá enseguida
+      const fire = this.time.now + TELEGRAPH_MS;
+      this.danger(TELEGRAPH_MS + ls.durationMs, () => {
+        const t = Math.max(0, this.time.now - fire) / 1000;
+        return [...angles(t), ...angles(t + 0.2)].map((a) => rayHazard(b.x, b.y, a, lenAt(a), 30));
+      });
       ai.knockUntil = this.time.now + TELEGRAPH_MS + ls.durationMs;
       b.setVelocity(0, 0);
       this.time.delayedCall(TELEGRAPH_MS, () => {
@@ -9095,6 +9245,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         : { x: Phaser.Math.Between(i.x0 + R, i.x1 - R), y: Phaser.Math.Between(i.y0 + R, i.y1 - R) },
     );
     for (const sp of spots) hazardWarn(this, sp.x, sp.y, R, color, TELEGRAPH_MS + hz.warnMs);
+    this.dangerSpots(TELEGRAPH_MS + hz.warnMs + 50, spots, R);
     this.time.delayedCall(TELEGRAPH_MS + hz.warnMs, () => {
       if (this.ended) return;
       this.cameras.main.shake(140, 0.005);
@@ -9236,6 +9387,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         after(w * sp.everyMs, () => {
           const spots = meteorSpots(A, sp.perWave, sp.radius, this.player, Math.random);
           for (const p of spots) meteorWarn(this, p.x, p.y, sp.radius, color, sp.warnMs);
+          this.dangerSpots(sp.warnMs + 50, spots, sp.radius);
           after(sp.warnMs, () => {
             this.cameras.main.shake(120, 0.005);
             sfx('boom');
@@ -9290,6 +9442,17 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         total = Math.max(total, w * sp.everyMs + sp.warnMs + travel);
         after(w * sp.everyMs, () => {
           wallWarn(this, A, plan, sp.thick, color, sp.warnMs);
+          // La pared y lo que va a pisar enseguida, a los dos lados del hueco
+          const from = this.time.now + sp.warnMs;
+          this.danger(sp.warnMs + travel, () => {
+            const pos = wallPos(A, plan, sp.speed, Math.max(0, this.time.now - from) / 1000);
+            if (pos === null) return [];
+            const lead = sp.speed * 0.45;
+            const at = pos + (plan.dir * lead) / 2;
+            const x = plan.axis === 'x';
+            const side = (a: number, z: number): Hazard => ({ kind: 'seg', x1: x ? at : a, y1: x ? a : at, x2: x ? at : z, y2: x ? z : at, w: sp.thick + lead });
+            return [side(x ? A.y0 : A.x0, plan.gapStart), side(plan.gapEnd, x ? A.y1 : A.x1)];
+          });
           after(sp.warnMs, () => loop((g, _dt, t) => {
             const pos = wallPos(A, plan, sp.speed, t / 1000);
             if (pos === null) return false;
@@ -9311,6 +9474,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       // Brazos cortados en el borde y en la primera estructura
       const arms = mines.map((m) => crossArms(m, sp.length, A).map(([a, l]) => [a, clipSegmentToRects(m.x, m.y, a, l, this.structRects())] as [number, number]));
       mines.forEach((m, k) => mineWarn(this, m, arms[k], sp.width, color, sp.fuseMs));
+      const cross = mines.flatMap((m, k) => arms[k].map(([a, l]) => rayHazard(m.x, m.y, a, l, sp.width)));
+      this.danger(sp.fuseMs + 380, () => cross);
       after(sp.fuseMs, () => {
         sfx('boom');
         this.cameras.main.shake(140, 0.006);
@@ -9340,6 +9505,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
             return { ...A, x1: A.x0 + clipSegmentToRects(A.x0, bm.at, 0, A.x1 - A.x0, this.structRects()) };
           });
           beams.forEach((bm, k) => gridWarn(this, cut[k], [bm], sp.width, color, sp.warnMs));
+          const bars = beams.map((bm, k) => (bm.axis === 'x' ? rayHazard(bm.at, A.y0, Math.PI / 2, cut[k].y1 - A.y0, sp.width) : rayHazard(A.x0, bm.at, 0, cut[k].x1 - A.x0, sp.width)));
+          this.danger(sp.warnMs + sp.onMs, () => bars);
           after(sp.warnMs, () => loop((g, _dt, t) => {
             beams.forEach((bm, k) => {
               const C = cut[k];
@@ -10334,6 +10501,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const targets = gd.on ? this.guideTargets() : {};
     const cam = this.cameras.main;
     const view = { x: cam.x - OFF, y: cam.y, w: cam.width, h: cam.height };
+    this.markFoes(view);
     const px = this.touch ? 5 : 4;
     const size = 11 * px;
     const margin = size / 2 + 10;
@@ -10962,7 +11130,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     }
     // Modo automático completo (móvil): los poderes listos salen solos hacia el enemigo más cercano (misma recarga que a
     // mano, así que tocar la ranura sigue funcionando; si está recargando, ni uno ni otro la lanzan)
-    if (this.touch && autoCasts(this.autoMode())) this.autoCast(time);
+    if (this.touch && autoCasts(this.autoMode())) {
+      this.autoCast(time);
+      this.autoSave();
+    }
+    this.leadCamera(delta);
+    this.touchFx();
     this.drawAutoBtn();
     if (this.mapTip?.t.visible && this.time.now > this.mapTip.until) this.mapTip.t.setVisible(false);
 
@@ -11028,7 +11201,16 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const foes = this.enemies.countActive(true);
     this.calmTick(delta, foes > 0 && !this.cleared.has(this.current.id));
     this.paintFoeRings();
-    this.bigHud?.update(this.bigHudState(time, foes));
+    const st = this.bigHudState(time, foes);
+    this.bigHud?.update(st);
+    if (this.playerTag && this.player) {
+      const cam = this.cameras.main;
+      const hide = this.time.now < this.cineUntil || this.falling || !this.player.visible;
+      // Encima de la cabeza de verdad, sin dar saltos con cada paso
+      const top = this.contentBox(this.player)?.top ?? this.player.y - this.player.displayHeight * 0.34;
+      this.tagUp += (this.player.y - top - this.tagUp) * 0.15;
+      this.playerTag.update({ x: st.at.x, y: st.at.y - (this.tagUp + 3) * cam.zoom, name: st.name, hp: st.hp, max: st.maxHp, alpha: hide ? 0 : 1 });
+    }
     this.paintPlayerBar(time);
     const bb = this.bossBar;
     if (bb) {
@@ -11039,7 +11221,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       bb.bar.set(hp / Math.max(1, max));
       // La barra también se apaga si pasas por debajo
       const at = { x: (this.player.x - this.cameras.main.worldView.x) * this.cameras.main.zoom - OFF, y: (this.player.y - this.cameras.main.worldView.y) * this.cameras.main.zoom };
-      const B = BIG_BOSS.bar;
+      const B = bigBoss().bar;
       const under = at.x > B.x - 30 && at.x < B.x + B.w + 30 && at.y < B.y + B.h + 34;
       bb.box.setAlpha(Phaser.Math.Linear(bb.box.alpha, under ? 0.3 : 1, 0.2));
       // Fase 2: la sala se intensifica y la música acelera
@@ -11147,6 +11329,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Vida del jugador debajo de su personaje (interfaz grande): solo cuando le falta, para no mirar a la esquina. */
   private playerBar?: Phaser.GameObjects.Graphics;
   private paintPlayerBar(time: number) {
+    if (this.playerTag) return; // con dedos, la vida va encima con su nombre
     const p = this.player;
     const r = Math.max(0, Math.min(1, this.hp / Math.max(1, this.stats.maxHp)));
     const show = p.active && p.visible && !this.falling && !this.ended && r < 0.999;
@@ -11181,8 +11364,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     if (!kit) return;
     const { hud, txt, over } = kit;
     const touch = touchOnlyDevice();
-    const ui = loadMobileView().uiSize / 100;
-    setBigLayout(touch ? touchLayoutBig(OFF, ui, this.scale.displaySize.width / LW) : pcLayoutBig(OFF));
+    setBigLayout(touch ? touchLayoutNow(this) : pcLayoutBig(OFF));
+    if (BIG_HUD.stick) this.touch?.place(BIG_HUD.stick);
     this.bigHud?.destroy();
     this.comboHud?.destroy();
     for (const o of this.hudParts) o.destroy();
@@ -11211,10 +11394,12 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     this.autoBtn = undefined;
     if (BIG_HUD.auto) {
       const r = BIG_HUD.auto;
-      const g = part(big.adoptIn('bottomRight', this.add.graphics()));
-      const t = part(big.adoptIn('bottomRight', txt(r.x + r.w / 2 + 14, r.y + r.h / 2, 24, '#f8f8f8', true).setOrigin(0.5)));
+      const zone = r.h > r.w * 0.6 ? 'topLeft' : 'bottomRight';
+      const g = part(big.adoptIn(zone, this.add.graphics()));
+      const tall = r.h > r.w * 0.6;
+      const t = part(big.adoptIn(zone, txt(r.x + r.w / 2 + (tall ? 0 : 14), r.y + r.h * (tall ? 0.7 : 0.5), tall ? 34 : 24, '#f8f8f8', true).setOrigin(0.5)));
       this.autoBtn = { g, t, shown: '' };
-      part(big.adoptIn('bottomRight', this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive())).on('pointerdown', () => this.toggleAuto());
+      part(big.adoptIn(zone, this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h).setInteractive())).on('pointerdown', () => this.toggleAuto());
       const tip = part(txt(0, 0, 24, '#ffe9a8', true).setOrigin(1, 0).setShadow(2, 2, '#000000', 0).setDepth(5).setVisible(false));
       this.mapTip = { t: tip, until: 0 };
       this.drawAutoBtn();
@@ -11264,7 +11449,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const on = powerFormActive(this.powerForm);
     const { sel } = this.powerChoices();
     const shown = on ? (this.powerForm.active as PowerSel | null) : sel;
-    if (!shown) return { icon: itemIconKey(TERA_GEM_ID), mega: false, label: 'Elegir', state: 'idle', fill: 0, color: 0x8a94a8 };
+    if (!shown) return { icon: itemIconKey(TERA_GEM_ID), mega: false, label: 'Elegir', pick: true, state: 'idle', fill: 0, color: 0x8a94a8 };
     const used = this.powerForm.usedThisFloor && !on;
     const ready = !!sel && this.powerWhy(sel) === null;
     const look: Record<PowerSel, [string, number]> = {
@@ -11289,6 +11474,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const cam = this.cameras.main;
     const a = this.active ? activeById(this.active.id) : undefined;
     const loop = this.game.loop.time;
+    /** En pantalla (coordenadas del diseño). */
+    const at = (o: { x: number; y: number }) => ({ x: (o.x - cam.worldView.x) * cam.zoom + cam.x - OFF, y: (o.y - cam.worldView.y) * cam.zoom + cam.y });
     const status: string[] = [];
     if (this.weather) status.push(WEATHER_LABEL[this.weather]);
     if (this.eggLeft > 0) status.push(`Huevo: ${this.eggLeft}`);
@@ -11307,6 +11494,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       parry: { left: parryCooldownLeft(this.parry, loop), open: parryOpen(this.parry, loop), counter: this.parry.counterUntil > this.time.now },
       dash: dashCooldownLeft(this.dash, this.time.now),
       ball: canThrow(this.capture, time),
+      prey: !!this.touch && !this.capturing && this.preyNear(),
       form: this.bigForm(),
       active: a ? { id: a.id, name: a.name, charge: Math.min(a.charge, this.active!.charge), max: a.charge } : null,
       powers: this.slots.map((m, i) => {
@@ -11319,7 +11507,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       }),
       canUse: !!this.touch && this.prompt.hasText,
       fighting: foes > 0 && !this.cleared.has(this.current.id),
-      at: { x: (this.player.x - cam.worldView.x) * cam.zoom + cam.x - OFF, y: (this.player.y - cam.worldView.y) * cam.zoom + cam.y },
+      at: at(this.player),
+      foesAt: this.touch ? this.autoTargets().filter((t) => t.ok).map(at) : [],
     };
   }
 
@@ -11353,12 +11542,16 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const ax = (right.isDown ? 1 : 0) - (left.isDown ? 1 : 0);
     const ay = (down.isDown ? 1 : 0) - (up.isDown ? 1 : 0);
     if (ax !== 0 || ay !== 0) return new Phaser.Math.Vector2(ax, ay).normalize();
-    // Joystick táctil derecho (en móvil el dedo en la sala no dispara: lo hace el joystick)
+    // Botón de atacar: arrastrando se apunta; sin arrastrar (o de un toque), al enemigo más cercano o hacia donde miras
     if (this.touch) {
       const a = this.touch.aim;
-      if (a.lengthSq() > 0.04) return a.clone().normalize();
-      // Modo automático: sin tocar el joystick de apuntar, dispara solo al enemigo más cercano a tiro
-      if (autoFires(this.autoMode()) && !manualOverride(a.lengthSq())) {
+      if (a.lengthSq() > 0) return a.clone().normalize();
+      // El toque espera a que se pueda disparar (con poca cadencia se perdía) y vale para un solo ataque
+      const tap = this.lastShotAt <= this.tapShot.at && this.time.now - this.tapShot.at < TAP_WAIT_MS;
+      if (tap && this.tapShot.dir) return new Phaser.Math.Vector2(this.tapShot.dir.x, this.tapShot.dir.y);
+      if (tap || this.touch.attacking) return this.nearestAim() ?? this.aim.clone().normalize();
+      // Modo automático: dispara solo al enemigo más cercano a tiro
+      if (autoFires(this.autoMode())) {
         const d = this.nearestAim();
         if (d) return d;
       }
@@ -11554,6 +11747,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
         this.invulnUntil = Math.max(this.invulnUntil, this.time.now + ms + 120);
       },
       alive: () => !this.ended && !this.transitioning && !!this.player?.active,
+      danger: (ms, f) => this.danger(ms, f),
     };
   }
 
@@ -11649,11 +11843,13 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const g = b.g.clear();
     drawHudFrame(g, x, y, w, h, on ? 0x3fbf6a : undefined);
     // Luz redonda con brillo
-    const [lx, ly] = [x + 26, y + h / 2];
+    const tall = h > w * 0.6;
+    const [lx, ly] = tall ? [x + w / 2, y + h * 0.32] : [x + 26, y + h / 2];
     socket(g, lx, ly, 12, on ? 0x3fbf6a : undefined);
     g.fillStyle(on ? 0x5cff8a : 0x3a4672, 1).fillRect(lx - 6, ly - 3, 12, 6).fillRect(lx - 3, ly - 6, 6, 12);
     g.fillStyle(on ? 0xeaffee : 0x6a78a8, 1).fillRect(lx - 3, ly - 3, 3, 3);
-    b.t.setText(AUTO_MODE_SHORT[m]).setColor(on ? '#f8f8f8' : '#9aa3b5');
+    setFitLine(b.t, tall ? AUTO_MODE_SHORT[m].replace('AUTO: ', '') : AUTO_MODE_SHORT[m], w - 20, 16);
+    b.t.setColor(on ? '#f8f8f8' : '#9aa3b5');
   }
 
   /** Enemigos a los que se puede apuntar (los mismos que el auto-apuntado de los poderes). */
@@ -11719,8 +11915,40 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     return pathDir(p, near, nav.rects, NAV_R_SMALL, nav.small, field);
   }
 
-  /** Un paso de la IA de movimiento con lo que hay en la sala. */
+  /** Un paso de la IA de movimiento. */
   private autoMoveStep(): AutoP {
+    return (this.autoPrev = autoMoveDir(this.autoInput()));
+  }
+
+  /**
+   * Toque rápido a la derecha: un ataque (hacia el gesto o, sin él, al más cercano). Si tu Pokémon ya dispara solo, esquiva:
+   * hacia donde te mueves o, en «Completo», a donde menos peligro haya.
+   */
+  private tapRight(d: AutoP | null) {
+    if (!autoFires(this.autoMode())) {
+      this.tapShot = { at: this.time.now, dir: d };
+      return;
+    }
+    const safe = d || !autoCasts(this.autoMode()) || manualOverride(this.touch!.move.lengthSq()) ? null : this.dodgeDir();
+    this.doDash(d ?? safe ?? undefined);
+  }
+
+  private dodgeDir(): AutoP | null {
+    return autoDashDir({ ...this.autoInput(), dir: { x: this.moveDir.x, y: this.moveDir.y }, reach: dashDistance(this.moveSpeedNow()), safe: DASH_INVULN_MS / 1000 });
+  }
+
+  /** Modo automático completo: esquiva lo que ya no se puede evitar andando y bebe una poción si queda poca vida. */
+  private autoSave() {
+    if (this.enemies.countActive(true) === 0) return;
+    if (canDash(this.dash, this.time.now) && this.time.now >= this.invulnUntil) {
+      const d = this.dodgeDir();
+      if (d) this.doDash(d);
+    }
+    if (this.potions > 0 && this.hp > 0 && this.hp < this.stats.maxHp * AUTO_POTION_AT) this.drinkPotion();
+  }
+
+  /** Lo que hay en la sala, para la IA de movimiento y la esquiva. */
+  private autoInput(): AutoMoveInput {
     const p = this.player;
     const shots: MoveShot[] = [];
     for (const o of (this.foeShots?.getChildren() ?? []) as Sprite[]) {
@@ -11733,7 +11961,14 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (!e.active || !e.visible || e.getData('capturing')) continue;
       const ai = e.getData('ai') as EnemyAI | undefined;
       const b = ai?.behavior;
-      foes.push({ x: e.x, y: e.y, melee: !!ai?.boss || !(b === 'shoot' || b === 'orbitShooter' || b === 'healer') });
+      const eb = e.body as Body | null;
+      const v = eb?.velocity;
+      foes.push({
+        x: e.x, y: e.y, melee: !!ai?.boss || !(b === 'shoot' || b === 'orbitShooter' || b === 'healer'),
+        r: Math.max(12, Math.min(eb?.halfWidth ?? 16, eb?.halfHeight ?? 16)), vx: v?.x ?? 0, vy: v?.y ?? 0,
+      });
+      // Una embestida es como un disparo grande: hay que apartarse de su línea
+      if (v && Math.hypot(v.x, v.y) > CHARGE_SPEED) shots.push({ x: e.x, y: e.y, vx: v.x, vy: v.y, r: Math.max(20, (e.getData('size') as number) * 0.35) });
     }
     const pickups: AutoP[] = [];
     for (const o of (this.loot?.getChildren() ?? []) as Sprite[]) if (o.active) pickups.push({ x: o.x, y: o.y });
@@ -11743,7 +11978,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (o.active && it && it.kind !== 'move' && it.kind !== 'active') pickups.push({ x: o.x, y: o.y });
     }
     const i = this.interior(this.cellRoom(p.x, p.y));
-    const d = autoMoveDir({
+    return {
       player: { x: p.x, y: p.y },
       speed: this.moveSpeedNow(),
       shots,
@@ -11754,9 +11989,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       center: { x: i.cx, y: i.cy },
       prev: this.autoPrev,
       seek: this.autoSeek(foes),
-    });
-    this.autoPrev = d;
-    return d;
+    };
   }
 
   /** Toque en el minimapa (móvil): dice qué sala es. */
@@ -11775,12 +12008,11 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
   /** Zonas donde un dedo no hace nacer un joystick: todo lo que se toca de la interfaz y la tarjeta del consejo. */
   private touchBlocked(): PadRect[] {
     const b = BIG_HUD;
-    const out: PadRect[] = [b.pause, b.map, b.active, b.counters[2], b.counters[3], ...b.actions, ...b.powers];
-    if (b.use && this.prompt.hasText) out.push(b.use);
-    if (b.auto) out.push(b.auto);
-    if (this.tipObjects.length > 0) out.push(b.notice);
+    const square: PadRect[] = [b.map, b.pause, ...(b.auto ? [b.auto] : []), ...(this.tipObjects.length > 0 ? [{ ...b.notice, h: 150 }] : []), ...(this.prompt?.hasText ? [this.prompt.rect] : [])];
+    const round = (this.bigHud?.buttons() ?? []).filter((r) => r !== b.pause);
     // Un poco más que el dibujo: un dedo que roza el borde de un botón no debe mover al Pokémon
-    return out.map((r) => ({ x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16 }));
+    const grow = (r: PadRect, isRound: boolean): PadRect => ({ x: r.x - 8, y: r.y - 8, w: r.w + 16, h: r.h + 16, round: isRound });
+    return [...square.map((r) => grow(r, false)), ...round.map((r) => grow(r, true))];
   }
 
   private castSlot(i: number, time: number, aimDir?: Phaser.Math.Vector2) {
@@ -12524,7 +12756,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
       if (this.hudCam) o.cameraFilter &= ~this.hudCam.id;
     }
     // Algo mayor que su dibujo y debajo de la franja de arriba
-    const b = BIG_BOSS.bar;
+    const b = bigBoss().bar;
     const k = b.w / 880;
     const box = this.toHud(this.add.container(b.x - (CX - 440) * k, b.y - 4 * k, objects)).setScale(k);
     objects.push(box);
@@ -12981,7 +13213,7 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
 
   /** Nombre del ataque del jefe: en una franja fija bajo su barra, no sobre su cabeza. */
   private bossLabel(text: string, color: number) {
-    const at = BIG_BOSS.callout;
+    const at = bigBoss().callout;
     bossCallout(this, at.x, at.y, text, color, (o) => this.toHud(o));
   }
 
@@ -13187,7 +13419,8 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     // Monedas de la partida al limpiar la sala (solo si hay tienda en el piso)
     if (this.floor.shopId !== undefined) {
       const i = this.interior(room);
-      this.dropLoot(i.cx - 60, i.cy + 40, { kind: 'coin', value: roomClearCoins(Math.random, this.floorNum) });
+      const value = roomClearCoins(Math.random, this.floorNum);
+      if (value > 0) this.dropLoot(i.cx - 60, i.cy + 40, { kind: 'coin', value });
     }
 
     // A veces la sala limpiada deja un objeto, como en Isaac

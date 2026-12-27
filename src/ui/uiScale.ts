@@ -56,6 +56,12 @@ export function viewportCssPerPx(): number {
   return cssPerGamePx(window.innerWidth, window.innerHeight);
 }
 
+/** Alto (px CSS) de la raya de inicio del iPhone, que ahora queda encima del borde de abajo del juego (index.html). */
+export function homeBarCss(): number {
+  if (typeof document === 'undefined') return 0;
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--raya')) || 0;
+}
+
 /** Zona de toque buscada en móvil para botones sueltos (px CSS de lado): la de los dedos, no la de un cursor. */
 export const TOUCH_TARGET_CSS = 56;
 

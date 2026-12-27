@@ -28,15 +28,20 @@ export function bossHud(sc: Phaser.Scene, o: BossHudOpts) {
     .setOrigin(0, 0.5).setStroke('#101828', 5);
   const title = sc.add.text(o.x + 24, 44, o.title, { fontFamily: FONT, fontSize: '14px', fontStyle: 'bold', color: '#' + lightOf(accent).toString(16).padStart(6, '0') })
     .setOrigin(0, 0.5).setStroke('#101828', 4);
+  // En el móvil las letras crecen: las dos líneas se juntan lo justo para no pisar el marco
+  const px = (t: Phaser.GameObjects.Text) => parseFloat(String(t.style.fontSize));
+  title.y = Math.min(44, 51 - px(title) * 0.5);
+  name.y = Math.min(22, title.y - px(title) * 0.42 - px(name) * 0.36);
   const left = o.x + 22 + Math.max(name.width, title.width) + 14;
   // Ficha del tipo (pixel)
   const chip = sc.add.graphics();
-  const cw = 96;
+  const chipT = sc.add.text(0, 28, o.typeLabel.toUpperCase(), { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#101828', 3);
+  const cw = Math.max(96, Math.ceil(chipT.width) + 12);
+  chipT.x = left + cw / 2;
   chip.fillStyle(0x101828, 1).fillRect(left - 2, 14, cw + 4, 28);
   chip.fillStyle(o.color, 1).fillRect(left, 16, cw, 24);
   chip.fillStyle(lightOf(o.color), 1).fillRect(left, 16, cw, 4);
   chip.fillStyle(darkOf(o.color), 1).fillRect(left, 36, cw, 4);
-  const chipT = sc.add.text(left + cw / 2, 28, o.typeLabel.toUpperCase(), { fontFamily: FONT, fontSize: '15px', fontStyle: 'bold', color: '#ffffff' }).setOrigin(0.5).setStroke('#101828', 3);
   const bx = left + cw + 16;
   const bw = o.x + o.w - 20 - bx;
   const bh = final ? 20 : 16;

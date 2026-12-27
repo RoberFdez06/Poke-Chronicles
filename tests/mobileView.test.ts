@@ -12,7 +12,7 @@ test('vista móvil: por defecto 100 %', () => {
   assert.deepEqual(parseMobileView('{roto'), DEFAULT_MOBILE_VIEW);
 });
 test('vista móvil: valores no permitidos se ignoran', () => {
-  assert.deepEqual(parseMobileView(JSON.stringify({ roomZoom: 175, uiSize: 125 })), { roomZoom: 100, uiSize: 125 });
+  assert.deepEqual(parseMobileView(JSON.stringify({ roomZoom: 175, uiSize: 125 })), { roomZoom: DEFAULT_MOBILE_VIEW.roomZoom, uiSize: 125 });
 });
 test('vista móvil: pasos 100 -> 125 -> 150 -> 100 y al revés', () => {
   assert.equal(stepPct(100), 125);

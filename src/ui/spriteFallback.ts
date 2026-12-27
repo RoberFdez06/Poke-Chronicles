@@ -27,3 +27,15 @@ Phaser.Loader.FileTypesManager.register('image', function (this: Phaser.Loader.L
   if (!this.listeners(E).includes(useCopy)) this.on(E, useCopy, this);
   return loadImage.apply(this, args);
 });
+
+// Si llega algo que no es una imagen (la página de entrada de un wifi, un fichero a medias), Phaser solo lo apunta en la consola y
+// ese Pokémon se quedaba sin dibujo: se hace lo mismo que si no hubiera llegado
+const imageFile = (Phaser.Loader.FileTypes as unknown as { ImageFile: { prototype: Phaser.Loader.File } }).ImageFile.prototype;
+const { onProcessError } = imageFile;
+imageFile.onProcessError = function (this: Phaser.Loader.File) {
+  if (!CARD_KEY.test(this.key) || this.url === PLACEHOLDER_SPRITE) return onProcessError.call(this);
+  this.state = Phaser.Loader.FILE_ERRORED;
+  this.loader.queue.delete(this);
+  useCopy.call(this.loader, this);
+  this.loader.fileProcessComplete(this);
+};

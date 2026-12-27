@@ -37,6 +37,12 @@ Phaser.GameObjects.GameObjectFactory.prototype.text = function (this: Phaser.Gam
   return makeText.apply(this, args).setResolution(TEXT_RESOLUTION);
 };
 
+// Escribir en un texto ya borrado (un reloj o un letrero de una sala que se acaba de dejar) paraba el juego: no se hace nada
+const updateText = Phaser.GameObjects.Text.prototype.updateText;
+Phaser.GameObjects.Text.prototype.updateText = function (this: Phaser.GameObjects.Text) {
+  return this.canvas && this.scene ? updateText.call(this) : this;
+};
+
 // T42: si una imagen no carga (sin conexión o servidor caído), se pone la Poké Ball genérica con la misma clave,
 // así ninguna pantalla se queda sin sprite. Vale para todas las escenas.
 const loadImage = Phaser.Loader.LoaderPlugin.prototype.image;

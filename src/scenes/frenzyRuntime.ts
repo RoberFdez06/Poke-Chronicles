@@ -40,6 +40,24 @@ export function frenzyHazards(): Hazard[] {
   return out;
 }
 
+/** Otra zona de peligro durante `ms` (los ataques de jefe que no pasan por aquí). `f` se pregunta en cada fotograma. */
+export function addHazard(sc: Phaser.Scene, ms: number, f: () => Hazard[]) {
+  const until = sc.time.now + ms;
+  const live = () => {
+    if (sc.time.now < until) return f();
+    liveHazards.delete(live);
+    return [];
+  };
+  liveHazards.add(live);
+  sc.events.once(Phaser.Scenes.Events.SHUTDOWN, () => liveHazards.delete(live));
+}
+
+/** Rayo desde (x, y) con ángulo `a` como zona de peligro. */
+export const rayHazard = (x: number, y: number, a: number, len: number, w: number): Hazard => ({ kind: 'seg', x1: x, y1: y, x2: x + Math.cos(a) * len, y2: y + Math.sin(a) * len, w });
+
+/** Onda que se abre: cuenta también lo que va a pisar en el siguiente momento (`ahead` px). */
+export const waveHazard = (cx: number, cy: number, r: number, ahead: number, gapAng: number, gapW: number): Hazard => ({ kind: 'ring', cx, cy, rMin: r - 14, rMax: r + ahead, gapAng, gapW });
+
 /** Línea de la cascada como zona de peligro. */
 function laneHazard(l: CascadePlan['lanes'][number]): Hazard {
   return { kind: 'seg', x1: l.x1, y1: l.y1, x2: l.x2, y2: l.y2, w: l.width };

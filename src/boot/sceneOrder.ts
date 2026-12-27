@@ -5,7 +5,7 @@
 export const SCENE_ORDER: readonly string[] = [
   'Title', 'Menu', 'Slots', 'Starter', 'Game', 'Gacha', 'FirstStarter', 'Mode', 'Settings', 'Pokedex', 'Upgrades', 'Missions', 'Garden', 'RunDex', 'Summary',
   'History', 'Keys', 'BossIntro', 'GymPuzzle', 'FloorIntro', 'FinalPrompt', 'Route', 'SlotSwap', 'Fusion', 'ItemChoice', 'Confirm', 'Controls', 'SecondChance',
-  'SeedCode', 'Pause', 'Account', 'PadLegend', 'TowerDefenseMenu', 'TowerDefense', 'Admin', 'SynergyBook', 'Legal', 'TutorTalk',
+  'SeedCode', 'Pause', 'Account', 'PadLegend', 'TowerDefenseMenu', 'TowerDefense', 'Admin', 'SynergyBook', 'Legal', 'TutorTalk', 'TouchEdit',
 ];
 
 /** Evento del juego (game.events): ha llegado un grupo de pantallas. */

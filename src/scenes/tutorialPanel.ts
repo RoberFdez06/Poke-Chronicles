@@ -120,18 +120,20 @@ export class TutorialPanel {
     const info = stageInfo(this.progress);
     const s = this.scene;
     const r = this.opts.strip;
-    const size = 25;
+    // En un móvil el cartel es más alto y la letra crece con él
+    const k = Math.min(1.5, Math.max(1, r.h / 64));
+    const size = Math.round(25 * k);
     const mid = r.y + r.h / 2;
     const g = drawBox(s.add.graphics(), r.x, r.y, r.w, r.h, { border: 0xe8b04c });
     const pad = 22;
     // A la izquierda, la sala
     const room = s.add.text(r.x + pad, mid, `Sala ${info.n} de ${info.of}\n${info.label}`, { fontFamily: FONT, fontSize: `${Math.round(size * 0.76)}px`, fontStyle: 'bold', color: HEX.gold, lineSpacing: -2 }).setOrigin(0, 0.5);
-    fitTextBox(room, 210, r.h - 12, 12);
+    fitTextBox(room, 210 * k, r.h - 12, 12);
     let x = r.x + pad + Math.max(190, room.width) + 16;
     g.fillStyle(0x4a5c9c, 1).fillRect(x, r.y + 14, 3, r.h - 28);
     x += 20;
     // A la derecha, saltar
-    const btnW = 230;
+    const btnW = 230 * k;
     const right = r.x + r.w - 12;
     const labels = tutButtons(touch);
     const button = (by: number, label: string, onClick: () => void) => {

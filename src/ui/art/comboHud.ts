@@ -43,7 +43,8 @@ export class ComboHud {
       adopt(scene.add.text(this.x, y, '', { fontFamily: font, fontStyle: 'bold', color: '#ffffff', fontSize: `${size}px` }).setOrigin(0, 0.5).setStroke('#0b1120', stroke));
     this.g = adopt(scene.add.graphics());
     this.num = text(this.y, 46, 7);
-    this.label = text(r.y + 64, 21, 5);
+    // En el móvil la placa es más ancha y la letra, mayor
+    this.label = text(r.y + 64, r.w >= 230 ? 29 : 21, 5);
     this.bonus = text(r.y + 96, 17, 4).setOrigin(0, 0).setColor('#e8ecf6').setLineSpacing(-3);
     this.setVisible(false);
   }
@@ -126,7 +127,7 @@ export class ComboHud {
   /** Subida de nivel: destello del contador, chispas pixel y el nombre encima de la placa (en la esquina, no en el centro). */
   levelUp(l: ComboLevel) {
     const sc = this.scene;
-    const t = this.adopt(sc.add.text(this.r.x + this.r.w - 4, this.top - 16, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: '26px', color: l.hex })
+    const t = this.adopt(sc.add.text(this.r.x + this.r.w - 4, this.top - 16, `¡${l.name}!`, { fontFamily: this.num.style.fontFamily, fontStyle: 'bold', fontSize: this.r.w >= 230 ? '38px' : '26px', color: l.hex })
       .setOrigin(1, 0.5).setDepth(12).setStroke('#1d2848', 6));
     sc.tweens.add({ targets: t, y: t.y - 26, alpha: { from: 1, to: 0 }, duration: 1100, ease: 'Quad.easeIn', onComplete: () => t.destroy() });
     if (lowFx()) return;
