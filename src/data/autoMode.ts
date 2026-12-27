@@ -1,5 +1,6 @@
 // «Modo automático» (solo móvil): el juego dispara solo al enemigo más cercano y, en «Completo», también lanza los
-// poderes listos y mueve al personaje (IA de data/autoMove.ts). Tocar el joystick de moverse o de apuntar siempre manda
+// poderes listos, mueve al personaje, esquiva lo que ya no se puede evitar andando (IA de data/autoMove.ts) y bebe una
+// poción si queda poca vida. Tocar el joystick de moverse o de apuntar siempre manda
 // mientras se use. Lógica pura y guardado en localStorage (con try/catch) para probarla con node --test.
 
 export const AUTO_MODES = ['off', 'shoot', 'full'] as const;
@@ -93,6 +94,8 @@ export const AUTO_FIRE_RANGE = 900;
 export const AUTO_CAST_RANGE = 620;
 /** Separación mínima entre dos poderes automáticos (ms): no se vacían todas las ranuras a la vez. */
 export const AUTO_CAST_GAP = 450;
+/** En «Completo» se bebe una poción sola con menos vida que esto (parte del total). */
+export const AUTO_POTION_AT = 0.35;
 /** Largo mínimo (al cuadrado) de un joystick para que el control manual mande. */
 export const MANUAL_STICK_SQ = 0.0225;
 

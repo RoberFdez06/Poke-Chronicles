@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autoMoveDir, inHazard, MELEE_KEEP, SEEK_FROM } from '../src/data/autoMove.ts';
+import { autoDashDir, autoMoveDir, inHazard, MELEE_KEEP, SEEK_FROM } from '../src/data/autoMove.ts';
 
 const P = { x: 500, y: 500 };
 const speed = 260;
@@ -68,4 +68,38 @@ test('con los enemigos lejos va hacia ellos, y esquivar sigue mandando', () => {
   // Un golpe avisado justo delante: no se mete en él
   const h = autoMoveDir({ player: P, speed, foes, seek: { x: 1, y: 0 }, hazards: [{ kind: 'circle', x: 620, y: 500, r: 90 }] });
   assert.ok(h.x < 0.6, JSON.stringify(h));
+});
+
+// --- Esquiva sola ---
+
+const dash = { player: P, speed, dir: { x: 0, y: 0 }, reach: 60, safe: 0.25 };
+
+test('esquiva sola: solo cuando el disparo ya está encima, y hacia un lado', () => {
+  assert.equal(autoDashDir(dash), null);
+  // Aún lejos: ya se apartará andando
+  assert.equal(autoDashDir({ ...dash, shots: [{ x: 100, y: 500, vx: 400, vy: 0, r: 10 }] }), null);
+  const d = autoDashDir({ ...dash, shots: [{ x: 440, y: 500, vx: 400, vy: 0, r: 10 }] })!;
+  assert.ok(d, 'debería esquivar');
+  // Que pase de largo no cuenta
+  assert.equal(autoDashDir({ ...dash, shots: [{ x: 440, y: 440, vx: 400, vy: 0, r: 10 }] }), null);
+});
+
+test('esquiva sola: sale de una zona de la que no da tiempo a salir andando, nunca contra la pared', () => {
+  const zone = [{ kind: 'circle' as const, x: 470, y: 500, r: 150 }];
+  const d = autoDashDir({ ...dash, speed: 100, dir: { x: 1, y: 0 }, hazards: zone })!;
+  assert.ok(d.x > 0.5, JSON.stringify(d));
+  // Con sitio para salir andando, no la gasta
+  assert.equal(autoDashDir({ ...dash, dir: { x: 1, y: 0 }, hazards: [{ kind: 'circle', x: 440, y: 500, r: 90 }] }), null);
+  const e = autoDashDir({ ...dash, speed: 100, dir: { x: 1, y: 0 }, hazards: zone, walkable: (x) => x < 530 });
+  assert.ok(!e || P.x + e.x * 60 < 530, JSON.stringify(e));
+});
+
+test('no atraviesa a un enemigo para llegar a una moneda', () => {
+  const o = { player: P, speed, foes: [{ x: 580, y: 500, melee: false, r: 24, vx: 0, vy: 0 }], pickups: [{ x: 660, y: 500 }] };
+  let p = { ...P };
+  for (let i = 0; i < 40; i++) {
+    const d = autoMoveDir({ ...o, player: p });
+    p = { x: p.x + d.x * speed * 0.05, y: p.y + d.y * speed * 0.05 };
+    assert.ok(Math.hypot(p.x - 580, p.y - 500) > 24 + 10, `paso ${i}: ${JSON.stringify(p)}`);
+  }
 });

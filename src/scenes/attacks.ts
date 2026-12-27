@@ -17,6 +17,8 @@ import { lowFx } from '../ui/theme';
 import { onStage, stageGraphics } from '../ui/art/pixelStage';
 import { skyBolt, stormCloud } from '../ui/art/zapFx';
 import { clipBeamToBounds } from '../level/bounds';
+import type { Hazard } from '../data/autoMove';
+import { rayHazard } from './frenzyRuntime';
 import { drawBow, drawFallTrail, drawFissure, drawJetFx, drawOrbit, drawQuakeWave, drawTornado, drawTrail, drawVine, drawWake, drawWaveFx, mineBlastFx, trapFx, waveBreakFx, waveLaunchFx } from '../ui/art/flowFx';
 
 type Sprite = Phaser.Physics.Arcade.Sprite;
@@ -66,7 +68,14 @@ export interface AttackHost {
    * cuerpo ya chocan por la física; lo que vuela y cae (lob, rain, quake, eruption, mine, vortex) no las mira.
    */
   blockers(): readonly Box[];
+  /** Avisa durante `ms` de una zona donde un ataque enemigo va a dar (modo automático del móvil). */
+  danger?(ms: number, f: () => Hazard[]): void;
 }
+
+/** Zona redonda en el suelo de un ataque enemigo. */
+const warnSpot = (h: AttackHost, side: Side, ms: number, x: number, y: number, r: number) => {
+  if (side === 'foe') h.danger?.(ms, () => [{ kind: 'circle', x, y, r }]);
+};
 
 const now = (h: AttackHost) => h.scene.time.now;
 /** Zona del suelo de radio r: la de los enemigos se marca con pixMarker (elipse); la tuya estalla en círculo (pixBlast). */
@@ -248,6 +257,13 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
       const warn = side === 'foe' ? 600 : 90;
       const t0 = now(h) + warn;
       const hits = new Map<object, number>();
+      if (side === 'foe') h.danger?.(warn + p.ms, () => {
+        if (!src.active) return [];
+        // Por dónde va el rayo y, si barre, por dónde irá enseguida
+        const a = Math.atan2(dir.y, dir.x);
+        const at = (t: number) => a + (p.sweep ? (Math.min(1, Math.max(0, t - t0) / p.ms) - 0.5) * p.sweep : 0);
+        return (p.sweep ? [0, 150, 300] : [0]).map((d) => rayHazard(src.x, src.y, at(now(h) + d), p.length, p.width + 8));
+      });
       const draw = () => {
         const t = now(h);
         const d = side === 'player' ? h.aim() : dir;
@@ -339,6 +355,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
       const warn = side === 'foe' ? 500 : 0;
       if (warn) {
         const w = pixMarker(sc, cx, cy, p.radius, color);
+        warnSpot(h, side, warn + p.ms, cx, cy, p.radius);
         sc.tweens.add({ targets: w, alpha: 0.3, yoyo: true, repeat: 2, duration: warn / 6, onComplete: () => w.destroy() });
       }
       // Arte (enemigos): el suelo se carga antes de romper: anillo que se cierra hacia el centro
@@ -397,6 +414,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
           const x = Phaser.Math.Clamp(base.x + (first ? 0 : Phaser.Math.Between(-p.area / 2, p.area / 2)), rm.x0 + 30, rm.x1 - 30);
           const y = Phaser.Math.Clamp(base.y + (first ? 0 : Phaser.Math.Between(-p.area / 2, p.area / 2)), rm.y0 + 30, rm.y1 - 30);
           const mark = pixMarker(sc, x, y, p.radius, color);
+          warnSpot(h, side, p.delay + 60, x, y, p.radius);
           sc.tweens.add({ targets: mark, scale: { from: 1.3, to: 1 }, duration: p.delay });
           // Eléctrico: se forma una nube y, al acabar el aviso, cae un rayo de verdad (no un objeto)
           if (type === 'electric') {
@@ -452,6 +470,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
         const ms = (side === 'foe' ? 900 : 620) / slow;
         const shadow = onStage(sc.add.ellipse(x0, y0 + 20, 38, 15, 0x101020, 0.45).setDepth(1.5));
         const mark = side === 'foe' ? pixMarker(sc, tx, ty, p.radius, color) : !lowFx() ? pixMarker(sc, tx, ty, p.radius * 0.6, color).setAlpha(0.55) : undefined;
+        warnSpot(h, side, ms + 60, tx, ty, p.radius);
         const ball = onStage(sc.add.image(x0, y0, bakeProjectile(sc, type, look)).setScale(2.9).setDepth(12));
         // Arte: la cola que deja por el aire
         const glow = lowFx() ? undefined : stageGraphics(sc, 11.9);
@@ -604,6 +623,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
         if (warn) {
           const m = pixMarker(sc, x, y, p.radius, color);
           later(h, warn + i * p.every, () => m.destroy());
+          warnSpot(h, side, warn + i * p.every + 60, x, y, p.radius);
         }
         later(h, warn + i * p.every, () => {
           // Géiser de lava, columna de agua o pincho de roca, según el tipo
@@ -711,6 +731,7 @@ export function castPattern(h: AttackHost, side: Side, src: Sprite, dir: Phaser.
       };
       draw();
       const spin = sc.time.addEvent({ delay: 30, loop: true, callback: () => (c.active ? draw() : spin.remove()) });
+      if (side === 'foe') h.danger?.(p.ms, () => (c.active ? [{ kind: 'circle', x: c.x, y: c.y, r: p.radius }] : []));
       sc.tweens.add({ targets: c, x: tx, y: ty, duration: 550 / slow, ease: 'Cubic.easeOut' });
       c.setScale(0.3);
       sc.tweens.add({ targets: c, scale: 1, duration: 300 });
