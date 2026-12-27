@@ -9,6 +9,9 @@ import { applyCss, buttonCss, PANEL_CSS } from './boxCss';
 let open = false;
 
 /** Engancha los errores globales (window.onerror y promesas sin capturar) a la pantalla de error. */
+/** En `game.registry`: se está leyendo la cuenta. */
+export const ACCOUNT_PENDING = 'cuentaPendiente';
+
 export function installErrorScreen(game: Phaser.Game) {
   window.addEventListener('error', (e) => {
     if (isOpaqueScriptError(e)) return console.warn('[Poké Chronicles] «Script error.» de otro origen (ignorado):', e.message);
@@ -43,6 +46,8 @@ function handle(game: Phaser.Game, err: unknown) {
 
 /** Vuelve a arrancar el bucle del juego, para las pantallas que hubiera y abre el menú. */
 function backToMenu(game: Phaser.Game) {
+  // Aún no se sabe de quién es el progreso (boot/startGame.ts): el menú se abriría como invitado
+  if (game.registry.get(ACCOUNT_PENDING)) return location.reload();
   try {
     // Si el error fue dentro de un fotograma, el bucle se quedó parado: dormirlo y despertarlo lo reanuda
     game.loop.sleep();

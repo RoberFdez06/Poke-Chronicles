@@ -15,7 +15,7 @@ import { refreshControls, touchOnlyDevice } from '../data/controls';
 import { boostedSize, mobileUi, parseFontPx, setMobileUi, viewportCssPerPx } from '../ui/uiScale';
 import { H, U } from '../ui/layout';
 import { PLACEHOLDER_SPRITE } from '../data/offline';
-import { installErrorScreen } from '../ui/errorScreen';
+import { ACCOUNT_PENDING, installErrorScreen } from '../ui/errorScreen';
 import { accountInfo } from '../net/cloud';
 import type { Ahead } from './ahead';
 import { LateScenes, loadScenes } from './lateScenes';
@@ -141,6 +141,8 @@ export function startGame(o: BootWork) {
   installWideScreen(game);
   // T43: un error no deja el juego colgado: pantalla "Algo ha fallado" con vuelta al menú
   installErrorScreen(game);
+  game.registry.set(ACCOUNT_PENDING, !accountReady);
+  void account.then(() => game.registry.set(ACCOUNT_PENDING, false));
   // Para las pruebas de navegador (npm run e2e): saber qué pantalla está activa
   (window as Window & { __POKEISAAC__?: Phaser.Game }).__POKEISAAC__ = game;
 
