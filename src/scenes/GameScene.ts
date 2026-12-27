@@ -2255,6 +2255,8 @@ export class GameScene extends Phaser.Scene {
     this.runaway = undefined;
     this.thief?.label.destroy();
     this.thief = undefined;
+    this.timeTrial?.label.destroy();
+    this.timeTrial = undefined;
     this.fishLine = undefined; // T69: al salir, la caña echada se recoge sola (sin premio)
   }
 
@@ -6158,8 +6160,6 @@ ${where} — ${this.biome.name}${rested}`, { kind: 'info', icon: 'trapdoor' });
     const start = this.floor.rooms[this.floor.startId];
     this.clearEventObjs();
     this.rivalWave = 0;
-    this.timeTrial?.label.destroy();
-    this.timeTrial = undefined;
     this.enemies.clear(true, true);
     this.shots.clear(true, true);
     this.foeShots.clear(true, true);

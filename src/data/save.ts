@@ -133,8 +133,8 @@ export const CANDIES_KEY = 'pokeisaac.candies';
 export const CANDY_PER_TICKET = 2;
 
 export function parseCandies(raw: string | null): number {
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  const n = Math.floor(Number(raw)); // con decimales se redondea: antes se quedaba en 0
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 export function loadCandies(storage: StorageLike | null = browserStorage()): number {
@@ -168,8 +168,8 @@ export function spendCandies(amount: number, storage: StorageLike | null = brows
 }
 
 export function parseTickets(raw: string | null): number {
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : 0;
+  const n = Math.floor(Number(raw)); // con decimales se redondea: antes se quedaba en 0
+  return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
 export function loadTickets(storage: StorageLike | null = browserStorage()): number {
