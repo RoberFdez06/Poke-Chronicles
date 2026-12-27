@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_NAME_LENGTH, parseStringMap, sanitizeName, sanitizeStringMap } from '../src/data/safeData.ts';
+import { addCandies, addTickets } from '../src/data/save.ts';
+import { clampMoney, MAX_NAME_LENGTH, MONEY_CAPS, parseStringMap, sanitizeName, sanitizeStringMap } from '../src/data/safeData.ts';
 
 test('sanitizeStringMap: solo acepta objetos', () => {
   for (const v of [null, undefined, 3, 'x', [], [1], true]) assert.equal(sanitizeStringMap(v), null);
@@ -37,4 +39,21 @@ test('sanitizeName: tipo, control y longitud', () => {
   assert.equal(sanitizeName(' Ash\u0000‮ '), 'Ash');
   assert.equal(sanitizeName('x'.repeat(100))!.length, MAX_NAME_LENGTH);
   assert.equal(sanitizeName('<img src=x onerror=alert(1)>'), '<img src=x onerror=alert(1)>'.slice(0, MAX_NAME_LENGTH));
+});
+
+test('las monedas se quedan en lo que admite la nube: con una cifra de más se rechazaba el guardado entero', () => {
+  const run = '{"version":31}';
+  assert.deepEqual(clampMoney({ 'pokeisaac.tickets': '1000007', 'pokeisaac.candies': '12', 'pokeisaac.coins': '', 'pokeisaac.run.0': run }), {
+    'pokeisaac.tickets': '999999', 'pokeisaac.candies': '12', 'pokeisaac.run.0': run,
+  });
+  assert.deepEqual(clampMoney({ 'pokeisaac.tickets': 'NaN', 'pokeisaac.coins': '-3', 'pokeisaac.candies': '7.9' }), { 'pokeisaac.candies': '7' });
+  // Los topes son los de las reglas de Firestore
+  const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  for (const [key, cap] of Object.entries(MONEY_CAPS)) assert.equal(Number(rules.match(new RegExp(`'${key}', (\\d+)`))![1]), String(cap).length, key);
+  // Y con el saldo del panel de administrador (999 999), ganar más no se pasa
+  const m = new Map<string, string>([['pokeisaac.tickets', '999999'], ['pokeisaac.candies', '9999998']]);
+  const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  assert.equal(addTickets(50, store), 999_999);
+  assert.equal(addCandies(50, store), 9_999_999);
+  assert.deepEqual(clampMoney(Object.fromEntries(m)), Object.fromEntries(m));
 });

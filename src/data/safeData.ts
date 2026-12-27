@@ -10,6 +10,28 @@ export const SAVE_LIMITS = {
   maxTotalLength: 900_000,
 } as const;
 
+/**
+ * Lo más que admite la nube de cada moneda (moneyFieldOk en firestore.rules: solo cifras y hasta 6 o 7). Con una de más, o
+ * con algo que no sea un número, Firestore rechaza el documento entero y no se guardaba nada: ni la partida en curso.
+ */
+export const MONEY_CAPS: Readonly<Record<string, number>> = {
+  'pokeisaac.tickets': 999_999,
+  'pokeisaac.coins': 999_999,
+  'pokeisaac.candies': 9_999_999,
+};
+
+/** Copia del guardado con las monedas dentro de lo que admite la nube (lo que no es un número se quita). */
+export function clampMoney(data: Readonly<Record<string, string>>): Record<string, string> {
+  const out = { ...data };
+  for (const [key, cap] of Object.entries(MONEY_CAPS)) {
+    if (!(key in out)) continue;
+    const n = Math.floor(Number(out[key]));
+    if (out[key].trim() === '' || Number.isNaN(n) || n < 0) delete out[key];
+    else out[key] = String(Math.min(cap, n));
+  }
+  return out;
+}
+
 /** Nombre visible de la cuenta: máximo de caracteres. */
 export const MAX_NAME_LENGTH = 40;
 
