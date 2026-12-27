@@ -3224,3 +3224,17 @@ puertas y las paredes, que el gameplay sea bonito».
 - Capturas nuevas en el README, con una de la Defensa de torres.
 - Arreglado: la zona que se pulsa del botón «Tutorial» medía 32 píxeles aunque el botón fuera más ancho.
 - Sin dependencias nuevas.
+
+## 27/12/2026 · Velocidad (rama `velocidad`)
+
+Que vaya más rápido haciendo lo mismo. Todo medido antes y después, con la lista y los números en `OPTIMIZACION.md`.
+
+- **Datos** en un fichero propio (`public/data/pokedata.json`, `scripts/buildPokeData.ts`) en vez de preguntar a PokeAPI Pokémon a
+  Pokémon. Entrar en una partida: de 3,2 s a 0,8 s. Lo del piso siguiente se pide durante la caída.
+- **Arranque** (`src/boot/`): primero Phaser y el título, el resto por detrás. Primera visita: de 2,1 s a 0,8 s.
+- **Defensa**: empieza con el equipo y la primera oleada. De 2,7 s a 0,9 s.
+- **Pintar el piso** con menos cuentas y los mismos píxeles; las salas que no se ven, en ratos libres.
+- **Sin conexión**: el recambio de sprites (`ui/spriteFallback.ts`) vale en todos los pisos; la prueba baja hasta el tercero.
+- Arreglado de antes: la suma de estadísticas de Growlithe y Arcanine de Hisui (450 y 565; son 350 y 555). Growlithe de Hisui pasa de
+  raro a común en el gacha, como el de Kanto. Ahora una prueba compara todas las formas con los datos.
+- `scripts/medir.mjs` mide y corta todo lo que intente salir a internet. Sin dependencias nuevas.
