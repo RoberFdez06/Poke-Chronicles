@@ -4,6 +4,9 @@ import { NETWORK_TIMEOUT_MS, withTimeout } from './offline';
 import { loadSpeciesNames } from './speciesIndex';
 
 let cached: Promise<PackedDex> | null = null;
+/** Si no ha podido ser, cuánto se tarda en volver a probar (mientras, cada dato se pregunta a PokeAPI sin esperar otra vez). */
+const RETRY_MS = 60_000;
+let failedAt = -Infinity;
 
 function load(): Promise<PackedDex> {
   cached ??= (async () => {
@@ -16,6 +19,7 @@ function load(): Promise<PackedDex> {
     return readPackedDex(await withTimeout(get(), NETWORK_TIMEOUT_MS, 'pokedata.json'));
   })().catch((err) => {
     cached = null; // se podrá reintentar
+    failedAt = performance.now();
     throw err;
   });
   return cached;
@@ -23,6 +27,7 @@ function load(): Promise<PackedDex> {
 
 /** Lo que diga el fichero, o undefined si no lo tiene (o no ha cargado): entonces se pregunta a la red. */
 export async function packed<T>(read: (d: PackedDex) => T | undefined): Promise<T | undefined> {
+  if (!cached && performance.now() - failedAt < RETRY_MS) return undefined;
   try {
     return read(await load());
   } catch {
